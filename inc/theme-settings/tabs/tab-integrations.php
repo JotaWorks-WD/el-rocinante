@@ -4,8 +4,12 @@
  *
  * Included by settings-page.php inside roci_settings_page().
  *
+ * 1.2.0 (8.17.2): warnings above the Analytics fields from
+ * roci_analytics_notices() (inc/analytics.php) — GA skipped because GTM is
+ * set, or an invalid GA / GTM ID. manage_options only.
+ *
  * File:    inc/theme-settings/tabs/tab-integrations.php
- * Version: 1.1.3
+ * Version: 1.2.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -17,6 +21,9 @@ settings_fields( 'roci_integrations_group' );
 $integrations = get_option( 'roci_integrations', array() );
 ?>
 <h2 class="roci-section-title"><?php esc_html_e( 'Analytics', 'rocinante' ); ?></h2>
+<?php foreach ( function_exists( 'roci_analytics_notices' ) ? roci_analytics_notices() : array() as $roci_analytics_notice ) : ?>
+<div class="notice notice-warning inline"><p><?php echo esc_html( $roci_analytics_notice ); ?></p></div>
+<?php endforeach; ?>
 <table class="form-table">
     <tr>
         <th><label for="roci_ga_id"><?php esc_html_e( 'Google Analytics ID', 'rocinante' ); ?></label></th>

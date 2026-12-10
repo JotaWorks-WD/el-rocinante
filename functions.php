@@ -5,8 +5,12 @@
  * Registers theme support, nav menus, enqueues styles/scripts,
  * loads includes, and outputs analytics/integration scripts.
  *
+ * 1.28.0 (8.17.2): el_rocinante_analytics() takes its IDs from
+ * roci_analytics_ids() (inc/analytics.php, required here): GTM wins over
+ * direct GA, invalid IDs print nothing.
+ *
  * File:    functions.php
- * Version: 1.27.1
+ * Version: 1.28.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -779,11 +783,21 @@ function roci_get_field( $field_id, $object_id = null ) {
 // ============================================================
 // OUTPUT ANALYTICS & INTEGRATIONS
 // ============================================================
+//
+// GTM WINS OVER DIRECT GA (v8.17.2). Which Google tags print, ID validation,
+// the GTM <noscript> (wp_body_open, priority 0) and the Integrations tab's
+// notices live in inc/analytics.php — roci_analytics_ids(). With a valid GTM
+// ID the direct GA tag below is skipped unless roci_analytics_load_ga_with_gtm
+// returns true; an invalid ID prints nothing. The markup below is unchanged,
+// so a GA-only site prints exactly what it did in 8.17.1.
+
+require_once get_template_directory() . '/inc/analytics.php';
 
 function el_rocinante_analytics() {
 
-    $ga_id       = roci_setting( 'integrations', 'ga_id' );
-    $gtm_id      = roci_setting( 'integrations', 'gtm_id' );
+    $roci_analytics = roci_analytics_ids();
+    $ga_id       = $roci_analytics['load_ga'] ? $roci_analytics['ga'] : '';
+    $gtm_id      = $roci_analytics['load_gtm'] ? $roci_analytics['gtm'] : '';
     $fb_pixel    = roci_setting( 'integrations', 'fb_pixel_id' );
     $head_script = roci_setting( 'integrations', 'custom_head_script' );
 

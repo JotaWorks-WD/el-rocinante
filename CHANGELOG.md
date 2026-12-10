@@ -4,6 +4,45 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.17.2] — 2026-12-10
+
+**FIX: analytics — when a Google Tag Manager ID is set, only Tag Manager loads; GTM gets its `<noscript>`; both IDs are validated (cleanup list item 23).**
+
+**In plain English (2026-12-10):** If a site uses Google Tag Manager, the theme no longer also loads Google Analytics separately, so visits aren't counted twice.
+
+PATCH. **Purge the page cache on any site with a GTM ID** so cached pages pick up the change. A GA-only site's output is unchanged. Consent gating stays parked (decided 2026-12-10).
+
+### The rule
+
+Theme Settings → Integrations stores `ga_id` and `gtm_id` in `roci_integrations`. `el_rocinante_analytics()` (`wp_head`, priority 10) prints the head tags as before. Which ones print is now decided by the new **`roci_analytics_ids()`** (new file `inc/analytics.php` 1.0.0, required from `functions.php` 1.28.0):
+
+| IDs set | Head | First thing in `<body>` |
+|---|---|---|
+| GA only | the GA tag, **byte-identical to 8.17.1** | nothing |
+| GTM only | the GTM snippet, unchanged | **new:** GTM's `<noscript>` iframe |
+| Both | **GTM only**; the direct GA tag is skipped | GTM's `<noscript>` |
+| Both, with the filter returning true | both, as in 8.17.1 | GTM's `<noscript>` |
+| Neither | nothing | nothing |
+
+- **New filter `roci_analytics_load_ga_with_gtm( false, $ga_id, $gtm_id )`.** Return true to load the direct GA tag next to GTM, for a site whose GTM container has no GA tag of its own. Default false, because GA set up inside GTM plus the direct tag counts every visit twice.
+- **IDs are validated before output:**
+  - GA must be `G-` plus 4–20 upper-case letters or digits;
+  - GTM must be `GTM-` plus 4–12.
+  - An invalid ID counts as not set: it prints nothing, and the Integrations tab says so. An old `UA-…` ID no longer prints (Universal Analytics stopped processing in 2023). A lower-case ID is invalid, because Google issues them upper case. With an invalid GTM ID, a valid GA ID still loads.
+- **The noscript** is `roci_gtm_noscript()` on `wp_body_open` priority 0, ahead of the skip link (1) and the loader (5). It is `display:none` and not focusable, so the skip link is still the first tab stop. Google's snippet, plus `title="Google Tag Manager"` on the iframe.
+- **Children without `wp_body_open()` don't get the GTM noscript.** Today every child (jota-works, casa-jicaro, rjk-splendor, coco-atv, Fish Potrero) uses the parent's `header.php`, which calls it right after `<body>`.
+- **Logged-in users, administrators included, still get the tags**, as before; nothing is skipped for them.
+
+### The Integrations tab (`inc/theme-settings/tabs/tab-integrations.php` 1.2.0)
+
+Warnings above the Analytics fields, for `manage_options` users only (`roci_analytics_notices()`):
+- **Both IDs set:** "Google Tag Manager is set, so the separate Google Analytics tag is skipped. Add GA inside Tag Manager instead."
+- **An invalid GA or GTM ID:** it names the ID and the expected form, and says nothing is printed.
+
+Saving is unchanged: the sanitiser still stores what was typed.
+
+---
+
 ## [8.17.1] — 2026-12-10
 
 **CHORE: hygiene from the 2026-12-10 cleanup list (items 7–24). One deprecation, one `<head>` change, sixteen empty files deleted, and the rest documentation.**
