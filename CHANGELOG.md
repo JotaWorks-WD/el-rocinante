@@ -4,6 +4,50 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.18.0] — 2026-12-10
+
+**FEAT: a visitor text-size button (features list F7), opt-in with the flag `roci-text-size`.**
+
+**In plain English (2026-12-10):** Sites can now offer visitors a button to make the text larger, remembered as they move between pages.
+
+MINOR. **No site switches it on in this release.** A site without the flag renders byte-identical to 8.17.3. Browser zoom already meets WCAG 1.4.4; this is a convenience.
+
+### How it works
+
+- **The flag:** `add_theme_support( 'roci-text-size' )`. `el_rocinante_load_text_size()` (`after_setup_theme` 100) then loads the new `inc/text-size.php` 1.0.0.
+- **The steps.** Each click goes 100% → 115% → 130% → 100%. The family sizes everything in rem on a 62.5% root, so the only mechanism is the root font-size: 62.5% → 71.875% → 81.25%. 100% sets no attribute, so the child's own root applies.
+  - **Filter `roci_text_size_steps`** (step => root font-size) is for a site whose root isn't 62.5%.
+  - Keys must be whole numbers other than 100, and values plain lengths or percentages. Anything else is dropped.
+- **Storage key `roci-text-size`** (localStorage).
+  - The existing pre-paint script (`#roci-pre-paint`, `wp_head` 1, still `data-no-optimize`) reads it in a try/catch and sets `data-text-size="115"` or `"130"` on `<html>` before first paint. It accepts only a known step.
+  - With dark mode also on, it is still one script carrying both lines.
+- **An inline `<style id="roci-text-size-css">`**, printed once right after that script (no Build change). It holds:
+  - `:root[data-text-size="115"]{font-size:71.875%}` and the 130 rule;
+  - the button's rules, all `:where()`, so the child's skin wins.
+- **`roci_text_size_toggle( $class = '' )`** is always defined and **returns** the button markup ('' without the flag); the child places it, e.g. `echo roci_text_size_toggle();` beside `roci_theme_toggle()`.
+  - It is a real `<button type="button" data-roci-text-size>` with a small and a large "A" (aria-hidden).
+  - Its box is at least `--target-min` (24px at 100%), and it is hidden until `html.js`, like the theme toggle.
+  - It carries one screen-reader label per step: "Text size 100%. Make text larger", "Text size 115%. Make text larger", "Text size 130%. Reset text size". The inline CSS displays only the current one, so the accessible name is right on first paint. There is no `aria-pressed`.
+- **`dist/js/text-size.js` 1.0.0**, hand-written, enqueued in the footer only with the flag. On click it:
+  - steps to the next size;
+  - sets or removes `data-text-size`;
+  - saves the size, or removes the key at 100% (try/catch);
+  - sets each button's `aria-label` to the new label;
+  - announces "Text size 115%" (and so on) through one polite live region, which it creates on load.
+- **Cache-safe:** the HTML is the same for every visitor; the choice is applied in the browser.
+
+### For a site that enables it
+
+**Children place `roci_text_size_toggle()` and check reflow at 130%.** Anything sized in px won't scale, and fixed-height boxes may clip.
+
+### Files
+
+- `inc/text-size.php` — 1.0.0 (new)
+- `dist/js/text-size.js` — 1.0.0 (new)
+- `functions.php` — 1.29.0 → 1.30.0
+
+---
+
 ## [8.17.3] — 2026-12-10
 
 **SECURITY: wp-admin's Theme File Editor and Plugin File Editor are off on every site; committed code is the only way to re-enable them.**

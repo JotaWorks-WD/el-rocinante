@@ -12,8 +12,12 @@
  * 1.29.0 (8.17.3): requires inc/file-edit-lock.php (theme and plugin file
  * editors off; roci_allow_file_edit is the only override).
  *
+ * 1.30.0 (8.18.0): the roci-text-size flag — el_rocinante_load_text_size()
+ * loads inc/text-size.php; the pre-paint script gains its line and prints its
+ * inline style; roci_text_size_toggle() is always defined.
+ *
  * File:    functions.php
- * Version: 1.29.0
+ * Version: 1.30.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -307,6 +311,16 @@ function el_rocinante_pre_paint_script() {
         }
     }
 
+    // Text size (v8.18.0): the saved step, ahead of first paint. The function
+    // exists only when the child declares roci-text-size, so every other
+    // site's script is byte-identical.
+    if ( function_exists( 'roci_text_size_pre_paint' ) ) {
+        $roci_size_line = roci_text_size_pre_paint();
+        if ( '' !== $roci_size_line ) {
+            $roci_lines[] = $roci_size_line;
+        }
+    }
+
     wp_print_inline_script_tag(
         '(function(d){var r=d.documentElement;' . implode( '', $roci_lines ) . '})(document);',
         array(
@@ -314,6 +328,12 @@ function el_rocinante_pre_paint_script() {
             'data-no-optimize' => '1',
         )
     );
+
+    // Text size (v8.18.0): its step root sizes and button rules, once, right
+    // after the script, so they apply before first paint.
+    if ( function_exists( 'roci_text_size_print_css' ) ) {
+        roci_text_size_print_css();
+    }
 }
 add_action( 'wp_head', 'el_rocinante_pre_paint_script', 1 );
 
@@ -367,6 +387,41 @@ function roci_get_theme_toggle( $class = '' ) {
  */
 function roci_theme_toggle( $class = '' ) {
     echo roci_get_theme_toggle( $class ); // Escaped where it is built.
+}
+
+
+// ============================================================
+// TEXT SIZE — opt-in via add_theme_support( 'roci-text-size' ) (v8.18.0)
+// ============================================================
+//
+// A visitor button cycling text size 100% → 115% → 130%, remembered in
+// localStorage 'roci-text-size'. Without the flag inc/text-size.php is never
+// loaded and a site's output is unchanged. Loaded on after_setup_theme at
+// priority 100 for the same reason as dark mode above.
+
+function el_rocinante_load_text_size() {
+
+    if ( ! current_theme_supports( 'roci-text-size' ) ) {
+        return;
+    }
+
+    require_once get_template_directory() . '/inc/text-size.php';
+}
+add_action( 'after_setup_theme', 'el_rocinante_load_text_size', 100 );
+
+/**
+ * roci_text_size_toggle()
+ *
+ * RETURNS the visitor's text-size button for a child to place (beside its
+ * theme toggle, for instance): echo roci_text_size_toggle();. ALWAYS
+ * DEFINED, so a child may call it unconditionally: it returns '' without the
+ * roci-text-size flag. The markup is built by inc/text-size.php.
+ *
+ * @param  string $class Extra class(es) for the button.
+ * @return string
+ */
+function roci_text_size_toggle( $class = '' ) {
+    return function_exists( 'roci_text_size_toggle_markup' ) ? roci_text_size_toggle_markup( $class ) : '';
 }
 
 
