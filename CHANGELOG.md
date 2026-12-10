@@ -4,11 +4,65 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.19.0] — 2026-12-10
+
+**FEAT: child catch-up tracking. A child records the parent version it was last caught up to; Site Health and WP-CLI show how far behind it is and what to do.**
+
+**In plain English (2026-12-10):** Site Health now shows when a site's design theme is behind the main theme and what needs doing to catch it up.
+
+**Child action:** add `El Rocinante Tested: 8.19.0` to style.css at the end of your catch-up.
+
+MINOR. Decided 2026-12-10. Admin and WP-CLI only; no front-end change. **No setting changes and no cache purge needed.** All five children have no header yet, so each shows as "not recorded" until its catch-up.
+
+### The child header
+
+- **`El Rocinante Tested: X.Y.Z`** in the child's `style.css` header: the parent version the child was last caught up to. Registered through `extra_theme_headers` and read with `wp_get_theme()->get( 'El Rocinante Tested' )`, falling back to reading the file when the theme object was built before the filter.
+- **Missing, or not a plain X.Y.Z, means "not recorded".** Then every release back to 7.4.0 is listed.
+
+### Child action lines
+
+- **Every release entry now carries `**Child action:** none` or `**Child action:** <what to do>`**, right after the "In plain English" line (or the title line on older entries). Backfilled for every entry from 7.4.0 to 8.18.0 from the entries themselves, the 2026-12-10 recons and CONVENTIONS. An action that applies to only some children says which ("if the child overrides `template-parts/form.php`: …").
+- **The rule** is in CONVENTIONS → "Child catch-up tracking": no release entry without the line. An entry without it counts as an action.
+
+### `inc/catch-up.php` 1.0.0 (new)
+
+- **`roci_catch_up_status()`** returns:
+  - the parent version, the child's name and version;
+  - the tested version (or null) and the header as written;
+  - releases behind, and the list of releases after the tested version with their date and child action (all since 7.4.0 when not recorded);
+  - the count whose action isn't "none".
+- **Up to date:** a parent-only site, or a child tested at the parent's version or later. Releases newer than the deployed `style.css` are ignored.
+- **The CHANGELOG is parsed once and cached** in a transient keyed on the parent version and the file's mtime (`roci_catch_up_{md5}`, a week), so a deploy or an edit re-reads it.
+- Helpers: `roci_catch_up_summary()` (one plain-text line), `roci_catch_up_parse()`, `roci_catch_up_releases()`, `roci_catch_up_tested_raw()`.
+
+### Site Health
+
+- **A direct test, "Child theme is caught up with El Rocinante"** (`site_status_tests`), badge "El Rocinante".
+  - **Good:** up to date, or behind with no action pending.
+  - **Recommended:** actions pending, or the header isn't recorded.
+  - The description gives the counts and the actions (version → action), capped at ten with "and N more", and links to the Info tab.
+- **Info → "El Rocinante"** (`debug_information`): parent version, child theme and version, El Rocinante Tested, releases behind, actions pending.
+- No dashboard notice: the Site Health widget already counts a recommended item.
+
+### WP-CLI
+
+**`wp roci catch-up [--all] [--format=<table|json>]`**, registered only under WP-CLI. It prints the summary, then a table of version | date | child action for every release after the tested version. Rows whose action is "none" show only with `--all`. `--format=json` prints the status, the summary and the same rows. It always exits 0.
+
+### Files
+
+- `inc/catch-up.php` — 1.0.0 (new)
+- `functions.php` — 1.30.0 → 1.31.0
+- `CHANGELOG.md` — a Child action line in every entry from 7.4.0
+
+---
+
 ## [8.18.0] — 2026-12-10
 
 **FEAT: a visitor text-size button (features list F7), opt-in with the flag `roci-text-size`.**
 
 **In plain English (2026-12-10):** Sites can now offer visitors a button to make the text larger, remembered as they move between pages.
+
+**Child action:** none
 
 MINOR. **No site switches it on in this release.** A site without the flag renders byte-identical to 8.17.3. Browser zoom already meets WCAG 1.4.4; this is a convenience.
 
@@ -54,6 +108,8 @@ MINOR. **No site switches it on in this release.** A site without the flag rende
 
 **In plain English (2026-12-10):** The code editors in the WordPress dashboard are now switched off on every site, so a stolen admin login can't be used to change the site's code.
 
+**Child action:** add `define( 'DISALLOW_FILE_EDIT', true );` to the site's wp-config.php as the backup for when roci-standby is active (no theme change).
+
 PATCH. Decided 2026-12-10. Nothing to do per site beyond deploying; the editors disappear from Appearance and Plugins on the next request.
 
 ### What changed
@@ -75,6 +131,8 @@ PATCH. Decided 2026-12-10. Nothing to do per site beyond deploying; the editors 
 **FIX: analytics — when a Google Tag Manager ID is set, only Tag Manager loads; GTM gets its `<noscript>`; both IDs are validated (cleanup list item 23).**
 
 **In plain English (2026-12-10):** If a site uses Google Tag Manager, the theme no longer also loads Google Analytics separately, so visits aren't counted twice.
+
+**Child action:** if the site has a GTM ID: purge the page cache after deploying (no theme change).
 
 PATCH. **Purge the page cache on any site with a GTM ID** so cached pages pick up the change. A GA-only site's output is unchanged. Consent gating stays parked (decided 2026-12-10).
 
@@ -114,6 +172,8 @@ Saving is unchanged: the sanitiser still stores what was typed.
 **CHORE: hygiene from the 2026-12-10 cleanup list (items 7–24). One deprecation, one `<head>` change, sixteen empty files deleted, and the rest documentation.**
 
 **In plain English (2026-12-10):** A behind-the-scenes tidy-up. The only visible change: single-language sites no longer print two unneeded language tags.
+
+**Child action:** if the child calls `roci_get_setting()`: switch to `roci_get_setting_raw()`, or `rwmb_meta()` for hydration; if the site is multilingual: declare `roci-i18n` to keep its hreflang tags.
 
 PATCH. **No setting changes and no cache purge needed.** The hreflang change reaches each page as its cache refreshes. Out of scope: item 10 (FAQ accordion), 17 (text domain), 21 (done in 8.12.1), 23 (analytics policy).
 
@@ -172,6 +232,8 @@ Every PHP file under `inc/` (82) now opens with its docblock and then `defined( 
 
 **In plain English (2026-12-10):** You can now fix a broken link straight from the 404 report by sending it to the right page.
 
+**Child action:** if the site redirects URLs with a plugin or mu-plugin: declare `roci-404-log`, move the rules into Insights → Redirects, and remove the plugin.
+
 **⚠ Sites with a redirects mu-plugin: move its rules into Insights → Redirects at the site's catch-up.** None are in the repos. A plugin or mu-plugin that redirects the same URL on `init`, `parse_request` or `template_redirect` priority 0 runs first and wins; one on `template_redirect` after priority 1 never sees a URL this list redirects.
 
 MINOR. Only sites with `roci-404-log` declared are affected (jota.works today); without the flag nothing new is loaded, hooked or shown. **No setting changes and no cache purge needed.** New files (all 1.0.0): `inc/404-log/redirects.php`, `inc/404-log/redirects-admin.php`, `inc/404-log/class-roci-redirects-table.php`. Changed: `inc/404-log/404-log.php` 1.2.0, `inc/404-log/class-roci-404-log-table.php` 1.2.0, `inc/insights/insights.php` 1.1.0, `inc/cache-purge.php` 1.0.1 (docblock only).
@@ -200,6 +262,8 @@ MINOR. Only sites with `roci-404-log` declared are affected (jota.works today); 
 
 **In plain English (2026-12-10):** You can now review held messages, send the real ones to your inbox with one click, and mark the rest as spam.
 
+**Child action:** none
+
 MINOR. Only sites with `roci-forms` declared are affected. **No setting changes and no cache purge needed** (admin only; the front end is unchanged). New `inc/forms/forms-review.php` 1.0.0. Changed: `inc/forms/forms-cpt.php` 1.5.0, `inc/forms/forms-privacy.php` 1.3.0, `inc/forms/forms-verdict.php` 1.1.0, `inc/forms/forms-loader.php` 1.5.0.
 
 - **New status `spam`.** It lives in `_roci_form_status` like the others (`new` | `read` | `held` | `spam`), with no new post status. `held` now reads "Held" (it read "Held — unverified"); the Verdict column says why.
@@ -224,6 +288,8 @@ MINOR. Only sites with `roci-forms` declared are affected. **No setting changes 
 **FEAT: layered pass / flag / block for the forms — suspicious messages are kept aside for review, never thrown away.**
 
 **In plain English (2026-12-10):** Suspicious form messages are now kept aside for you to review instead of landing in your inbox, and real messages are never thrown away.
+
+**Child action:** none
 
 **⚠ Deploy note: Switching a site needs a Breeze purge (forms.js changed)** (`wp breeze purge --cache=all`). Cached pages keep loading the old forms.js until the purge. Nothing breaks before it: those pages just send no timing, so the "sent too fast" signal stays quiet on them.
 
@@ -256,6 +322,8 @@ MINOR. Only sites with `roci-forms` declared are affected. New `inc/forms/forms-
 **FEAT: the forms' bot check is now a choice of provider — Cloudflare Turnstile (the default), Google reCAPTCHA v3, or none.**
 
 **In plain English (2026-12-10):** Forms can now use Google reCAPTCHA instead of Cloudflare Turnstile if a site needs it; nothing changes on sites already using Turnstile.
+
+**Child action:** if the child overrides `template-parts/form.php`: print the `antibot` arg after the honeypot and call `roci_antibot_enqueue()`.
 
 MINOR. Only sites with `roci-forms` declared are affected. **No setting changes and no cache purge needed:** with `ROCI_ANTIBOT_PROVIDER` unset, the form markup, the enqueued scripts and every check behave exactly as in 8.13.1, and Turnstile keeps its `cf-turnstile-response` field and `roci-form-{id}` action, so cached pages keep working.
 
@@ -291,6 +359,8 @@ New files (all 1.0.0): `inc/forms/antibot/antibot.php`, `class-roci-antibot-turn
 
 **In plain English (2026-12-10):** Spam bots that skip the security check no longer reach your inbox, failed attempts now count against the sender's limit, and the form screen shows how much spam was blocked.
 
+**Child action:** if the child overrides `template-parts/form.php`: print `roci_forms_turnstile_action( $form_id )` as the Turnstile widget's `data-action`.
+
 **⚠ Deploy note: purge the page cache after updating** (`wp breeze purge --cache=all`). The Turnstile widget's action changed to `roci-form-{id}`, and the server now requires it. A page cached before the update still carries the old action, so its JavaScript submissions fail the security check until the cache is purged.
 
 PATCH. `inc/forms/forms-handler.php` 1.3.1, `inc/forms/forms-cpt.php` 1.2.1, `inc/forms/forms-loader.php` 1.2.1, `template-parts/form.php` 1.0.2. Only sites with `roci-forms` declared are affected.
@@ -319,6 +389,8 @@ PATCH. `inc/forms/forms-handler.php` 1.3.1, `inc/forms/forms-cpt.php` 1.2.1, `in
 **FEAT: standard security headers, sent from PHP on every site; accurate Design-tab notes.**
 
 **In plain English (2026-12-10):** Every site now sends standard security headers that help browsers block clickjacking and other common attacks.
+
+**Child action:** if the site has a security-headers mu-plugin: delete it (the theme sends the same headers now).
 
 **⚠ Release note — Fish Potrero: after updating to 8.13.0, delete `wp-content/mu-plugins/roci-security-headers.php`.** The theme now sends the same headers. Until the file is deleted, the theme sends with replace = true, so a header the mu-plugin set first is replaced, not repeated.
 
@@ -353,6 +425,8 @@ MINOR. New `inc/security-headers.php` 1.0.0; `functions.php` 1.27.0 (requires it
 
 **In plain English (2026-12-10):** If an SEO plugin is ever installed, the theme steps aside instead of doubling up, and the logo now always saves with the rest of Theme Settings.
 
+**Child action:** none
+
 PATCH. New `inc/seo-plugins.php` 1.0.0; `header.php` 2.11.0, `functions.php` 1.26.0, `inc/helpers.php` 1.26.0, `inc/theme-settings/settings-page.php` 1.4.0, `inc/theme-settings/settings-ajax.php` 1.2.0, `inc/theme-settings/settings-sanitize.php` 1.17.1 (docblock only).
 
 - **SEO-plugin guard (A3).** The parent's SEO output was unconditional, so with Yoast, Rank Math, SEOPress, AIOSEO or The SEO Framework installed every tag and JSON-LD node printed twice.
@@ -386,6 +460,8 @@ PATCH. New `inc/seo-plugins.php` 1.0.0; `header.php` 2.11.0, `functions.php` 1.2
 
 **In plain English (2026-12-10):** Google can now show large image previews from your pages, and tour and charter pages are no longer labelled as blog articles when shared.
 
+**Child action:** none
+
 PATCH. `header.php` 2.10.0, `inc/metabox/metabox-seo-fields.php` 1.7.0, `inc/schema/article-schema.php` 1.2.1 (docblock only).
 
 - **Robots (A1).** `functions.php` unhooks core's `wp_robots()`, and with it core's `max-image-preview:large`, so every site lost large image previews in Google Search and Discover.
@@ -408,6 +484,8 @@ PATCH. `header.php` 2.10.0, `inc/metabox/metabox-seo-fields.php` 1.7.0, `inc/sch
 **FIX: page-cache purges work on any host (Breeze + Varnish on Cloudways), the 404 log sends its own no-cache, and IndexNow accepts a supplied key.**
 
 **In plain English (2026-12-10):** Turning maintenance mode or dark mode on or off now clears the page cache on the new hosting, so visitors see the change right away.
+
+**Child action:** replace any `litespeed_purge_all` / `litespeed_purge_url` call in the child with `roci_purge_page_cache()` (or hook the `roci_purge_page_cache` action).
 
 PATCH. Every site now runs on Cloudways (Nginx, Breeze 2.6.6 + Varnish, Object Cache Pro), where every `litespeed_*` action is a silent no-op.
 
@@ -443,6 +521,8 @@ PATCH. Every site now runs on Cloudways (Nginx, Breeze 2.6.6 + Varnish, Object C
 
 **In plain English (2026-12-10):** Fixes theme updates failing on some sites because the updater looked for the wrong branch.
 
+**Child action:** none
+
 PATCH. `style.css` header only; no code change.
 
 - **The symptom:** every site logged `el-rocinante:master - No commit found for the ref master`. Git Updater no longer reads the `GitHub Branch:` header, so it fell back to its default branch, `master`, which this repo does not have (its branch is `main`).
@@ -457,6 +537,8 @@ PATCH. `style.css` header only; no code change.
 **FEAT: the site-level business node carries `areaServed`, from Theme Settings → Business → Areas Served.**
 
 **In plain English (2026-11-21):** You can now tell search engines which region and country your business serves, right from Theme Settings.
+
+**Child action:** none
 
 MINOR (a new settings group and a new schema property; nothing changes until it is filled). `header.php` 2.9.0, `inc/theme-settings/tabs/tab-business.php` 1.11.0, `inc/theme-settings/settings-sanitize.php` 1.17.0.
 
@@ -496,6 +578,8 @@ CONVENTIONS: schema outputs block 2 (`areaServed`), the Business settings keys, 
 
 **In plain English (2026-11-21):** Shared links on X (Twitter) now carry the image description, the same as on Facebook and LinkedIn.
 
+**Child action:** none
+
 PATCH. `<head>` only (`header.php` 2.8.1).
 
 - **The tag:** `<meta name="twitter:image:alt" content="…">`, printed directly after `twitter:image`.
@@ -516,6 +600,8 @@ PATCH. `<head>` only (`header.php` 2.8.1).
 **FIX: the XML sitemap no longer lists pages and posts set to noindex.**
 
 **In plain English (2026-11-19):** Pages you've told search engines not to index (like a privacy policy set to "No Index") are no longer listed in your sitemap.
+
+**Child action:** none
 
 PATCH. Sitemap only (`inc/sitemap.php` 1.2.0).
 
@@ -547,6 +633,8 @@ PATCH. Sitemap only (`inc/sitemap.php` 1.2.0).
 
 **In plain English (2026-11-19):** The Maintenance tab no longer triggers a hidden PHP warning; nothing you see on it changes.
 
+**Child action:** none
+
 PATCH. Admin only; no front-end change.
 
 - **The cause:** three Standby status rows had no `action` key: Default theme, Brand snapshot, and the Active theme row (shown only while roci-standby is active). The tab's `wp_list_pluck( $roci_rows, 'action' )` read the key on every row, so a normal site logged the warning twice and a site running on standby three times (Query Monitor on jota.works staging, 8.11.0).
@@ -566,6 +654,8 @@ PATCH. Admin only; no front-end change.
 **FEAT: two schema links. Every BlogPosting now says which site it belongs to (`isPartOf` → the WebSite node), and the site-level business node points to its map (`hasMap`).**
 
 **In plain English (2026-11-19):** Search engines now see that every blog post belongs to your site, and your business listing points to your map.
+
+**Child action:** if a `roci_schema_data` callback sets a non-Place `@type`: unset `hasMap` there.
 
 MINOR. JSON-LD only; no visible change. No new filter or action (the catalogue count is unchanged).
 
@@ -602,6 +692,8 @@ CONVENTIONS: schema outputs block 2 (`hasMap`), block 4 (`isPartOf` and its edge
 **FEAT: a top-level Insights menu brings the visitor stats and the 404 log together: an Overview, a full Visitors page (7 / 30 / 90 days), and the 404 log moved out of Theme Settings with a clearer look. Two redesigned dashboard widgets: "Visitors" and a new "404s this week".**
 
 **In plain English (2026-11-19):** Visitor numbers and missing-page reports now live together under a new Insights menu, with clearer dashboard widgets.
+
+**Child action:** none
 
 MINOR. Admin only; no front-end change. **No change to how anything is collected or stored:** the tables, the stats beacon and route, the 404 logger and both prune crons are untouched.
 
@@ -645,6 +737,8 @@ CONVENTIONS: the opt-in modules table, the 404 log and stats sections, a new "In
 
 **In plain English (2026-11-19):** The Maintenance tab can now install the safety-net theme and its error page for you with one click.
 
+**Child action:** none
+
 PATCH. Admin only; no front-end change.
 
 ### The buttons (`inc/maintenance-mode.php` 1.3.0, `inc/theme-settings/tabs/tab-maintenance.php` 1.1.0)
@@ -678,6 +772,8 @@ PATCH. Admin only; no front-end change.
 **FEAT: Maintenance mode moves to its own Theme Settings tab, with a read-only "Standby status" panel that shows whether the site's safety net (roci-standby, `WP_DEFAULT_THEME`, the fatal-error drop-in, the brand snapshot) is in place.**
 
 **In plain English (2026-11-19):** Maintenance mode has its own tab in Theme Settings, which also shows at a glance whether the site's safety net is fully set up.
+
+**Child action:** none
 
 MINOR. Nothing visitors see changes.
 
@@ -718,6 +814,8 @@ MINOR. Nothing visitors see changes.
 **FEAT: the maintenance / standby page uses the site's brand. The parent saves a brand snapshot that roci-standby reads, Maintenance mode passes it live, and the parent's own fallback page matches the new look and copy.**
 
 **In plain English (2026-11-19):** The "back soon" page now uses your site's colours and logo, with friendlier wording.
+
+**Child action:** none
 
 MINOR. Nothing outside the maintenance / standby page changes. Pairs with roci-standby 1.1.0. On an older roci-standby the `brand` arg is ignored and its page is unchanged.
 
@@ -777,6 +875,8 @@ MINOR. Nothing outside the maintenance / standby page changes. Pairs with roci-s
 
 **In plain English (2026-11-19):** Google Business Profile is now first in the social links, and you can add your Bing Places listing.
 
+**Child action:** none
+
 PATCH. No output change on any site that has filled neither listing, which is every live site today.
 
 - **The list** (`inc/schema/social-platforms.php` 1.3.0): `google_business` ("Google Business Profile") first, new `bing_places` ("Bing Places for Business") second, then `facebook`, `instagram`, `whatsapp`, `tiktok`, `youtube`, `linkedin`, `twitter`, `tripadvisor` in their old relative order.
@@ -794,6 +894,8 @@ PATCH. No output change on any site that has filled neither listing, which is ev
 **FIX: pasting Google's whole map embed code into Theme Settings → Business → Map embed URL no longer gets the save blocked by the firewall.**
 
 **In plain English (2026-11-19):** You can now paste Google's full map embed code into Theme Settings without the security firewall blocking the save.
+
+**Child action:** none
 
 PATCH. Admin only; no front-end change.
 
@@ -815,6 +917,8 @@ PATCH. Admin only; no front-end change.
 **FEAT: phone and social links from one place. `roci_tel_href()`, `roci_phone_number()` and `roci_social_links()` replace the copies each site carried (bug list H2). Social gains Google Business Profile, and `sameAs` reads the same list.**
 
 **In plain English (2026-11-19):** Phone and social links now come from one shared place, so every site builds them the same way, and you can add your Google Business Profile.
+
+**Child action:** replace the child's own phone, social-link and reading-time code with `roci_phone_number()` + `roci_tel_href()`, `roci_social_links()` and `roci_reading_time()`.
 
 MINOR (new helpers, a new filter, a new Social field).
 
@@ -875,6 +979,8 @@ MINOR (new helpers, a new filter, a new Social field).
 **FEAT: client-editable settings. Theme Settings keeps the options no site reads yet, labels each one honestly, and gives children helpers to read them. WhatsApp and Maps each get one clear job.**
 
 **In plain English (2026-11-19):** Theme Settings now explains which options are ready for client editing, and the WhatsApp and map settings each do one clear job.
+
+**Child action:** read WhatsApp, Maps and footer text through `roci_whatsapp_url()`, `roci_maps_link_url()` / `roci_maps_embed_url()` and `roci_footer_tagline()` / `roci_footer_blurb()` / `roci_footer_logo_url()`, never a bare `roci_setting()`; if the child ships `footer.php`: move its markup into `template-parts/footer/site-footer.php` and delete `footer.php`.
 
 MINOR (new helpers and one new setting). Nothing a live site renders changes: no child calls the new helpers yet, every stored value is read exactly as before, and the parent's own front-end output is unchanged.
 
@@ -939,6 +1045,8 @@ MINOR (new helpers and one new setting). Nothing a live site renders changes: no
 
 **In plain English (2026-11-19):** You can now put a site into maintenance mode from Theme Settings: visitors see a "back soon" page while you keep working on the live site.
 
+**Child action:** none
+
 MINOR. New, inert while off. No change for a site that never turns it on, no CSS change, no Build change.
 
 ### The setting (`tabs/tab-seo.php` 1.3.0, `settings-sanitize.php` 1.14.0)
@@ -994,6 +1102,8 @@ MINOR. New, inert while off. No change for a site that never turns it on, no CSS
 
 **In plain English (2026-11-19):** The page tabs in Theme Settings now stay on the page you picked.
 
+**Child action:** none
+
 PATCH. No change to any documented contract a child calls; admin markup and CSS only.
 
 ### Pages tab strip (`inc/pages/pages-register.php` 2.2.1)
@@ -1011,6 +1121,8 @@ PATCH. No change to any documented contract a child calls; admin markup and CSS 
 **FIX: W3C validity — no `role="list"` (a zero-width list marker keeps Safari's list semantics instead), and no trailing slash on core's void tags in `<head>`.**
 
 **In plain English (2026-11-18):** Pages built on El Rocinante now pass the W3C HTML validator without the "redundant role" warnings or the trailing-slash notes, and nothing on screen changes. Screen readers in Safari still announce lists as lists.
+
+**Child action:** remove `role="list"` from the child's lists; a rule that hides markers uses `list-style: "\200B"`, never `none`.
 
 PATCH. No change to any documented contract a child calls; the list-tag listing results lose an attribute a child may have relied on only for ARIA (none does in this network).
 
@@ -1041,6 +1153,8 @@ CONVENTIONS: "Lists that drop their markers use a zero-width marker, not `role="
 
 **In plain English (2026-11-18):** Pages with the loading screen now pass the W3C HTML validator; the loading screen looks and behaves exactly as before.
 
+**Child action:** none
+
 PATCH. Only sites that declare `roci-loader` (today: Fish Potrero) change output.
 
 ### The loader
@@ -1067,6 +1181,8 @@ CLAUDE.md: the `el_rocinante_` list (now 14) and the tree. CONVENTIONS: the no-J
 **FEAT: schema + SEO hygiene, an opt-in Updated date, llms.txt, opt-in dark mode, and four admin tools (Pages tabs, 404 log, visitor stats, IndexNow).**
 
 **In plain English (2026-11-18):** Search engines and AI tools now get cleaner, more accurate information about every page, and sites can opt in to an "Updated" date, dark mode, a 404 report, visitor stats and instant search-engine notifications.
+
+**Child action:** delete the child's own `hentry` filter and `html.js` script (the parent does both) and any pasted WebSite schema; if it has its own dark mode: declare `roci-dark-mode`, place `roci_theme_toggle()`, move its colours into the two contract selectors and delete its own script; if it has its own "Updated" date: move the meta to `roci_post_show_updated` / `roci_post_what_changed` and call `roci_updated_date_line()`; recheck Business → type if it is Tourism.
 
 MINOR: new features and hooks; no breaking change to a documented contract. Everything except the schema changes, the hentry removal and the Pages tabs is off until a site switches it on.
 
@@ -1128,6 +1244,8 @@ MINOR: new features and hooks; no breaking change to a documented contract. Ever
 
 **FIX: the site-level business node is multi-typed with Organization.**
 
+**Child action:** if a `roci_schema_data` callback compares `$data['@type']` to a string with `===`: use `in_array()`.
+
 ### Why
 
 Ahrefs' AI Discoverability check (and any tool like it) looks for a node whose `@type` is literally `"Organization"`. The site-level node is a `LocalBusiness` / `LodgingBusiness` / `Restaurant` / … — all Organization subtypes in schema.org, but a tool that does not walk the hierarchy reports the site as having no Organization.
@@ -1147,6 +1265,8 @@ No CSS change. No settings change.
 ## [8.3.0] — 2026-11-04
 
 **FEAT: blog mechanics — single-post seams, BlogPosting schema, reading time. Content-agnostic; every child benefits.**
+
+**Child action:** if the child forks `single.php`: move to the single-post seams (`template-parts/entry-meta.php`, `roci_before_entry_title`) and delete the fork; if it computes reading time itself: use `roci_reading_time()`.
 
 ### Why
 
@@ -1210,6 +1330,8 @@ On a singular route whose post type is in `roci_article_schema_post_types()` (de
 ## [8.2.0] — 2026-11-03
 
 **FEAT: visitor confirmation emails (auto-replies), per form, off by default.**
+
+**Child action:** none
 
 ### Why
 
@@ -1278,6 +1400,8 @@ None. Auto-replies are off unless a form sets `autoreply_enabled`. A child on an
 
 **FEAT: the mail module — authenticated SMTP for every `wp_mail()`, with no plugin. Each site's sender is set in Theme Settings → Mail.**
 
+**Child action:** none
+
 ### Why
 
 Form notifications (and every other `wp_mail()`) went out through the server's PHP mail or depended on a per-site SMTP plugin. Every El Rocinante site now sends through an authenticated provider. Brevo comes first, but nothing is Brevo-specific. Credentials stay out of the database.
@@ -1341,6 +1465,8 @@ None.
 
 **FIX (forms.js 1.1.0 → 1.1.1): the success scroll lands on the form's section, and every scroll clears the sticky header.**
 
+**Child action:** none
+
 ### Why
 
 On staging (jota.works `/contact/`), after a background submit succeeded, the page scrolled so the success message sat right under the sticky header. The section's prompt and heading ("> send_a_message" / "Send me a message") ended up off screen, so the message read as out of context.
@@ -1382,6 +1508,8 @@ None. No CSS change (dist/css unchanged), no markup change, and no child change 
 
 **FEAT/FIX (forms): with JavaScript, a form submits in the background, so the page never reloads.**
 
+**Child action:** if the child overrides `template-parts/form.php`: keep the form root id and the `roci_form_id` input, or forms send by page reload.
+
 ### Why
 
 On staging (jota.works), a valid submit looked jumpy: the POST reload, then the 303 redirect, plus a child's cross-document page transition, gave two visible reloads. The no-JS path was fine and is kept exactly as it was.
@@ -1413,6 +1541,8 @@ None. The page POST, its fragment landing, the 303 and `?roci_sent=` are as in 8
 ## [8.0.0] — 2026-11-03
 
 **FEAT: the parent's forms module, `roci-forms` — plus a footer credit setting and two text fixes.**
+
+**Child action:** if the child overrides `template-parts/footer/site-footer.php`: echo `roci_footer_credit()` after the copyright line.
 
 **Major as a declared milestone (owner decision), not for a breaking change. There are NO breaking changes for existing children:** every new feature is off until a child opts in (`add_theme_support( 'roci-forms' )`) or an admin sets the footer credit (default None). No template, filter, setting key or class a child already uses changed. The only output change on an untouched site is the compiled stylesheet, which gains rules under `:where(.roci-form)` that match nothing until a form renders.
 
@@ -1485,6 +1615,8 @@ Owner decision: forms live in the parent, not a per-site plugin, so every El Roc
 
 **FEAT: an optional secondary phone in Theme Settings → Business.**
 
+**Child action:** if the site shows a second phone number: read the Secondary Phone field (Theme Settings → Business) and print it only when non-empty.
+
 Minor: one new optional field. Every child gets it on deploy; nothing changes on a site until the field is filled, and the parent itself renders it nowhere.
 
 ### Why
@@ -1515,6 +1647,8 @@ The LocalBusiness JSON-LD: `telephone` is still the primary `phone` alone, and t
 
 **FIX: a 404 page is `noindex`. It printed `<meta name="robots" content="index, follow">`.**
 
+**Child action:** none
+
 Patch: one condition in `header.php`. Every child gets it on deploy with no change on its side; no child hook, template or setting is involved.
 
 ### Why
@@ -1535,6 +1669,8 @@ The HTTP 404 status (core's), the 404 and search templates and parts, canonical 
 ## [7.8.0] — 2026-10-21
 
 **FEAT: the FAQPage JSON-LD is printed in `<head>`, with the page-level and site-level schema, instead of after the FAQ section in the body.**
+
+**Child action:** none
 
 Minor: one new output block in `header.php`. Every child gets it on deploy. A page whose template renders the FAQ still publishes exactly one FAQPage with the same content; it simply moves from the body to the head.
 
@@ -1571,6 +1707,8 @@ The head prints the FAQPage whenever the queried post has complete FAQ Items, **
 ## [7.7.0] — 2026-10-21
 
 **FEAT: grouped FAQ sections. One page can show its FAQ as several accordions, each under its own H2, while one FAQPage still covers every question.**
+
+**Child action:** if the child re-sets the `.roci-faq` band padding: add its own rule for consecutive FAQ bands.
 
 Minor and additive: an optional sub-field, an optional helper parameter, a new helper, a new part argument and a new `source` value. **A render without `section` is byte-identical to 7.6.0**, and rows saved before 7.7.0 read as unsectioned, so no child's output changes on deploy.
 
@@ -1620,6 +1758,8 @@ A FAQ page with many questions reads better grouped ("Before You Book", "On the 
 ## [7.6.0] — 2026-10-17
 
 **FEAT: the FAQ display (markup, accordion script, styles) moves into the parent. FIX: `jw_faq_schema()` prints once per post per request.**
+
+**Child action:** if the child ships its own FAQ accordion (`template-parts/faq.php`, script, styles) or a `jw_faq_heading` injector: delete them, use the parent's FAQ part and set `--color-surface-tint`; deploy the parent first.
 
 Minor: a new template part, helper, filter, field and script. **No child's output changes on deploy:** the parent's styles and script reach only markup carrying `.roci-faq`, which only the new parent part prints, and a child's own `template-parts/faq.php` still overrides the part child-first. Children switch in their own follow-up commits.
 
@@ -1687,6 +1827,8 @@ Two children carried their own copy of the same accordion: the markup, the scrip
 
 **FEAT: business hours, emitted as `openingHoursSpecification`. FIX: WhatsApp no longer published in `sameAs`; an empty `sameAs` is omitted.**
 
+**Child action:** if a `roci_schema_data` callback sets a non-Place `@type`: unset `openingHoursSpecification` there; if the child registers a chat-type social platform: add its key to `roci_schema_sameas_exclude`.
+
 PHP only. **No CSS change** (`dist/css` untouched, byte-identical), **no JavaScript change** (`theme-settings.js` untouched). Minor: new fields, helpers and two filters.
 
 ### Business hours
@@ -1746,6 +1888,8 @@ FP and Coco were checked: neither hooks `roci_schema_data` or `roci_social_platf
 
 **FIX: `twitter:url` attribute spacing. DOCS: header docblock corrections from the docs-drift sweep.**
 
+**Child action:** none
+
 PHP markup fix plus comments. **No CSS change**: every `dist/css` file rebuilds byte-identical (SHA256). No JavaScript behaviour change.
 
 ### Fix
@@ -1787,6 +1931,8 @@ The `style.css` rolling changelog's closing `*/` had been joined to its last ent
 ## [7.4.0] — 2026-10-09
 
 **FEAT: a filterable, neutral blog icon set (`roci_blog_icons`). FIX: drag handles for post types with an underscore.**
+
+**Child action:** if the child's `roci_blog_config()` names the `anchor`, `helm-wheel` or `wave` icon: register it through `roci_blog_icons`.
 
 PHP only. **No CSS change**, no JavaScript change. Minor: a new extension point, and a changed default (below).
 

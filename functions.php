@@ -16,8 +16,11 @@
  * loads inc/text-size.php; the pre-paint script gains its line and prints its
  * inline style; roci_text_size_toggle() is always defined.
  *
+ * 1.31.0 (8.19.0): requires inc/catch-up.php (the El Rocinante Tested child
+ * header, the CHANGELOG Child action lines, Site Health and wp roci catch-up).
+ *
  * File:    functions.php
- * Version: 1.30.0
+ * Version: 1.31.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -750,6 +753,17 @@ require_once get_template_directory() . '/inc/security-headers.php';
 // roci_allow_file_edit filter in committed code does.
 
 require_once get_template_directory() . '/inc/file-edit-lock.php';
+
+
+// ============================================================
+// CHILD CATCH-UP — always on, v8.19.0
+// ============================================================
+//
+// Reads the child's El Rocinante Tested header and this theme's CHANGELOG.md
+// Child action lines: a Site Health status test, an "El Rocinante" section in
+// Site Health → Info, and wp roci catch-up.
+
+require_once get_template_directory() . '/inc/catch-up.php';
 
 
 // ============================================================
