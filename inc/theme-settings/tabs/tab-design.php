@@ -11,9 +11,14 @@
  * Typography, Header and Buttons sections ($roci_client_note). Labels and
  * notes only; no field, key or behaviour changed.
  *
+ * 2.1.2 (El Rocinante 8.13.0): accurate notes for what IS read: the Header
+ * section ("Adds a body class on every site…", no longer the client-editing
+ * line) and each brand colour group ("Set in code. Used by the maintenance
+ * page and the admin colours."). Labels only.
+ *
  * File:    inc/theme-settings/tabs/tab-design.php
- * Version: 2.1.1
- * Updated: 2026-11-19
+ * Version: 2.1.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -106,13 +111,22 @@ $color_groups = array(
 
 /*
  * CLIENT-EDITABLE SETTINGS (2.1.1, El Rocinante 8.6.0). The Backgrounds,
- * Typography, Header and Buttons settings are kept although no site reads
- * them yet, so a future client build can give its owner editing access
- * (CONVENTIONS → "Client-editable settings", locked 2026-11-19). Each of those
- * sections says so in one line, so nobody expects them to change a site
- * that styles itself. No behaviour change.
+ * Typography and Buttons settings are kept although no site reads them yet,
+ * so a future client build can give its owner editing access (CONVENTIONS →
+ * "Client-editable settings", locked 2026-11-19). Each of those sections says
+ * so in one line, so nobody expects them to change a site that styles itself.
+ *
+ * 2.1.2 (El Rocinante 8.13.0): the two notes that say what IS read.
+ * $roci_header_note — Header Style and Sticky Header are read on every site
+ * (el_rocinante_body_classes(): has-transparent-nav / has-sticky-nav), so
+ * that section no longer carries the client-editing line.
+ * $roci_brand_note — the fifteen brand swatches are read through
+ * roci_brand_palette() (the maintenance page, the Brand Colors admin scheme).
+ * Labels only; no field, key or behaviour changed.
  */
 $roci_client_note = __( 'Used only on sites built for client editing; on other sites the theme\'s own styles apply.', 'rocinante' );
+$roci_header_note = __( 'Adds a body class on every site; the child theme decides how it looks.', 'rocinante' );
+$roci_brand_note  = __( 'Set in code. Used by the maintenance page and the admin colours.', 'rocinante' );
 ?>
 
 <h2 class="roci-section-title"><?php esc_html_e( 'Colors', 'rocinante' ); ?></h2>
@@ -120,6 +134,8 @@ $roci_client_note = __( 'Used only on sites built for client editing; on other s
     <p style="font-weight:600;margin-bottom:8px;"><?php echo esc_html( $group['title'] ); ?></p>
     <?php if ( isset( $group['fields']['background'] ) ) : ?>
         <p class="roci-note"><?php echo esc_html( $roci_client_note ); ?></p>
+    <?php else : ?>
+        <p class="roci-note"><?php echo esc_html( $roci_brand_note ); ?></p>
     <?php endif; ?>
     <div class="roci-color-row" style="margin-bottom:24px;">
         <?php
@@ -233,7 +249,7 @@ $roci_client_note = __( 'Used only on sites built for client editing; on other s
 </table>
 
 <h2 class="roci-section-title"><?php esc_html_e( 'Header', 'rocinante' ); ?></h2>
-<p class="roci-note"><?php echo esc_html( $roci_client_note ); ?></p>
+<p class="roci-note"><?php echo esc_html( $roci_header_note ); ?></p>
 <table class="form-table">
     <tr>
         <th><label for="roci_header_style"><?php esc_html_e( 'Header Style', 'rocinante' ); ?></label></th>

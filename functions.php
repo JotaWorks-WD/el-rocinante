@@ -6,7 +6,7 @@
  * loads includes, and outputs analytics/integration scripts.
  *
  * File:    functions.php
- * Version: 1.26.0
+ * Version: 1.27.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -663,6 +663,18 @@ require_once get_template_directory() . '/inc/sitemap.php';
 // which call it on their option saves.
 
 require_once get_template_directory() . '/inc/cache-purge.php';
+
+
+// ============================================================
+// SECURITY HEADERS — always on, v8.13.0
+// ============================================================
+//
+// Referrer-Policy, Permissions-Policy, Cross-Origin-Opener-Policy, a
+// framing / base / object Content-Security-Policy and nosniff on the front
+// end and wp-login.php; X-Powered-By removed. No HSTS (server / CDN). Off
+// with ROCI_SECURITY_HEADERS false; list filterable (roci_security_headers).
+
+require_once get_template_directory() . '/inc/security-headers.php';
 
 
 // ============================================================

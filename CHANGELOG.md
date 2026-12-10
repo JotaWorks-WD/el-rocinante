@@ -4,6 +4,39 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.13.0] — 2026-12-10
+
+**FEAT: standard security headers, sent from PHP on every site; accurate Design-tab notes.**
+
+**In plain English (2026-12-10):** Every site now sends standard security headers that help browsers block clickjacking and other common attacks.
+
+**⚠ Release note — Fish Potrero: after updating to 8.13.0, delete `wp-content/mu-plugins/roci-security-headers.php`.** The theme now sends the same headers. Until the file is deleted, the theme sends with replace = true, so a header the mu-plugin set first is replaced, not repeated.
+
+MINOR. New `inc/security-headers.php` 1.0.0; `functions.php` 1.27.0 (requires it with the always-on includes), `inc/theme-settings/tabs/tab-design.php` 2.1.2 (labels only).
+
+- **The headers.** `roci_send_security_headers()` runs on `send_headers` (front end) and `login_init` (wp-login.php). It sends each header with replace = true, then calls `header_remove( 'X-Powered-By' )`. The defaults:
+  - `Referrer-Policy: strict-origin-when-cross-origin`. Other sites see the origin only.
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=()`. Those APIs are off for the page and its embeds (a Google Maps embed loses its "your location" button).
+  - `Cross-Origin-Opener-Policy: same-origin-allow-popups`. A page from another site can't reach back through `window.opener`; this site's own popups still work.
+  - `Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests`. This covers clickjacking, `<base>` hijacking, plugin objects and mixed content. **No `script-src`**, so inline scripts, analytics and embeds are unaffected.
+  - `X-Content-Type-Options: nosniff`.
+- **New function `roci_security_headers()`**: the list (name => value), through the **new filter `roci_security_headers`**. With the filter you can add a header, change a value, or blank one (`''`) so it isn't sent.
+- **New constant `ROCI_SECURITY_HEADERS`** (wp-config.php, optional): undefined or true means on; `false` sends nothing and leaves X-Powered-By alone.
+- **Does nothing once output has started** (`headers_sent()`).
+- **No HSTS**, deliberately. It pins a domain to HTTPS for months and belongs at the server or CDN.
+- **Where the headers don't reach:**
+  - Static files served by Nginx or Apache.
+  - Responses that answer before `send_headers`: REST, `/llms.txt` and the IndexNow key file.
+  - wp-admin, which sends core's own X-Frame-Options.
+  - roci-standby, a separate theme. The parent's Maintenance page does get them.
+- **Design tab (A6 follow-up).**
+  - Header Style and Sticky Header are read on every site (they add body classes). That section's note is now "Adds a body class on every site; the child theme decides how it looks." instead of the client-editing line.
+  - Each brand colour group gains "Set in code. Used by the maintenance page and the admin colours."
+  - Backgrounds, Typography and Buttons keep the client-editing line.
+  - No field, key or behaviour changed.
+
+**Deploy:** parent first, then on Fish Potrero delete the mu-plugin (above). No setting changes. Check with securityheaders.com or `curl -I` on a page and on `/wp-login.php`.
+
 ## [8.12.4] — 2026-12-10
 
 **FIX: the theme's SEO output steps aside for an SEO plugin; the logo always saves with Theme Settings; the sanitizer file warns about new fields.**
