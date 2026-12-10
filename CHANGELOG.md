@@ -4,6 +4,29 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.12.3] — 2026-12-10
+
+**FIX: the robots meta carries `max-image-preview:large` on indexable pages, and `og:type` is `article` only where the article schema applies.**
+
+**In plain English (2026-12-10):** Google can now show large image previews from your pages, and tour and charter pages are no longer labelled as blog articles when shared.
+
+PATCH. `header.php` 2.10.0, `inc/metabox/metabox-seo-fields.php` 1.7.0, `inc/schema/article-schema.php` 1.2.1 (docblock only).
+
+- **Robots (A1).** `functions.php` unhooks core's `wp_robots()`, and with it core's `max-image-preview:large`, so every site lost large image previews in Google Search and Discover.
+  - New helper `roci_robots_meta_content( $post_id, $robots )`, beside `roci_effective_robots()`. `header.php` prints it in `<meta name="robots">`.
+  - When the effective value is **indexable** (contains `index` and not `noindex`, case-insensitive), it appends the extra directives, each after `", "`. Otherwise it returns the value unchanged and the filter is not called.
+  - **New filter `roci_robots_extra_directives`**. Args: `( $directives, $post_id, $robots )`, default `array( 'max-image-preview:large' )`. Non-string and empty entries are dropped. A directive whose name is already in the value is skipped. **`array()` prints exactly the 8.12.2 value.**
+  - **`roci_effective_robots()` is unchanged**, so IndexNow's and llms.txt's `noindex` checks read the same bare value.
+  - **noindex routes are byte-identical to 8.12.2:** search, 404, `blog_public` = 0, and a per-page noindex.
+  - The parent's only `X-Robots-Tag` headers (llms.txt, maintenance 503) are noindex, so they are untouched.
+- **og:type (A2).** It was `is_single() ? 'article' : 'website'`, so a CPT single (a tour, a charter, a case study) said `article` with no `article:*` tags and no BlogPosting.
+  - Now `article` only when `roci_is_article_route()` is true. That is the same test the BlogPosting node and the `article:published_time` / `article:modified_time` tags use: singular, with the post type in `roci_article_schema_post_types()` (default `post`). So the three always appear together. Everything else is `website`.
+  - **New filter `roci_og_type`**. Args: `( $type, $post_id )`, the last word. An empty or non-string return falls back to the default.
+  - **The article:* tags keep their condition** (`roci_is_article_route()`), now computed once, above the Open Graph block.
+- **Children:** no change needed. None overrides `header.php`, and none prints its own `og:type` or robots meta, adds `max-image-preview`, or hooks `wp_robots` or `roci_article_schema_post_types`. A child that wants its CPT treated as an article adds it to `roci_article_schema_post_types` (BlogPosting, article:* and og:type follow together). One that only wants another og:type uses `roci_og_type`.
+
+**Deploy:** parent only. No setting changes.
+
 ## [8.12.2] — 2026-12-10
 
 **FIX: page-cache purges work on any host (Breeze + Varnish on Cloudways), the 404 log sends its own no-cache, and IndexNow accepts a supplied key.**

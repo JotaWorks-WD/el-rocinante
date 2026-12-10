@@ -32,10 +32,15 @@
  * FAQ renders, through jw_faq_schema().
  * Robots (v2.6.0) come from roci_effective_robots() (inc/metabox/metabox-seo-fields.php).
  * twitter:image:alt (v2.8.1) follows twitter:image, with og:image:alt's value.
+ * v2.10.0 (El Rocinante 8.12.3): the robots meta prints
+ * roci_robots_meta_content() (+ "max-image-preview:large" on an indexable
+ * page; filter roci_robots_extra_directives), and og:type is "article" only on
+ * roci_is_article_route(), the BlogPosting's own test, else "website" (filter
+ * roci_og_type).
  *
  * File:    header.php
- * Version: 2.9.0
- * Updated: 2026-11-21
+ * Version: 2.10.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -174,6 +179,28 @@
     // field; it now owns no post and takes the default before the override.)
     // --------------------------------------------------------
     $roci_robots = roci_effective_robots( $roci_post_id );
+
+    // The printed content (v2.10.0, El Rocinante 8.12.3): + the extra
+    // directives ("max-image-preview:large", filter
+    // roci_robots_extra_directives) on an indexable value only. A noindex
+    // value prints unchanged. $roci_robots itself stays the bare value.
+    $roci_robots_content = roci_robots_meta_content( $roci_post_id, $roci_robots );
+
+    // --------------------------------------------------------
+    // ARTICLE ROUTE + og:type (v2.10.0, El Rocinante 8.12.3)
+    //
+    // roci_is_article_route() (inc/schema/article-schema.php) is the ONE test
+    // for og:type "article", the article:* times and the BlogPosting node, so
+    // the three can never disagree: singular, post type in
+    // roci_article_schema_post_types() (default array( 'post' )). Before
+    // 8.12.3 og:type used is_single(), so a CPT single (a tour, a charter, a
+    // case study) said "article" with no article:* tags and no BlogPosting.
+    // Everything else is "website". roci_og_type( $type, $post_id ) has the
+    // last word; an empty or non-string return falls back to the default.
+    // --------------------------------------------------------
+    $roci_is_article = roci_is_article_route();
+    $roci_og_type    = apply_filters( 'roci_og_type', $roci_is_article ? 'article' : 'website', $roci_post_id );
+    $roci_og_type    = ( is_string( $roci_og_type ) && '' !== trim( $roci_og_type ) ) ? trim( $roci_og_type ) : ( $roci_is_article ? 'article' : 'website' );
 
     // --------------------------------------------------------
     // OG IMAGE
@@ -342,7 +369,7 @@
 <?php if ( '' !== trim( (string) $roci_description ) ) : ?>
     <meta name="description" content="<?php echo esc_attr( $roci_description ); ?>">
 <?php endif; ?>
-    <meta name="robots" content="<?php echo esc_attr( $roci_robots ); ?>">
+    <meta name="robots" content="<?php echo esc_attr( $roci_robots_content ); ?>">
 <?php if ( '' !== $roci_canonical ) : ?>
     <link rel="canonical" href="<?php echo esc_url( $roci_canonical ); ?>">
 <?php endif; ?>
@@ -353,7 +380,7 @@
 <?php endforeach; ?>
 
     <!-- Open Graph -->
-    <meta property="og:type" content="<?php echo is_single() ? 'article' : 'website'; ?>">
+    <meta property="og:type" content="<?php echo esc_attr( $roci_og_type ); ?>">
 <?php if ( '' !== trim( (string) $roci_og_title ) ) : ?>
     <meta property="og:title" content="<?php echo esc_attr( $roci_og_title ); ?>">
 <?php endif; ?>
@@ -383,8 +410,8 @@
 <?php
 // article:published_time / article:modified_time (v2.5.0) — on the same routes
 // as the BlogPosting node below (roci_is_article_route(), inc/schema/
-// article-schema.php). Modified is always the real post_modified.
-$roci_is_article = roci_is_article_route();
+// article-schema.php; $roci_is_article, set with og:type above, v2.10.0).
+// Modified is always the real post_modified.
 $roci_article_times = $roci_is_article ? roci_article_times( get_queried_object_id() ) : array( 'published' => '', 'modified' => '' );
 ?>
 <?php if ( '' !== $roci_article_times['published'] ) : ?>

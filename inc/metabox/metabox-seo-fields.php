@@ -14,9 +14,14 @@
  * And roci_effective_robots() (v1.6.0): the robots value header.php prints,
  * the roci_robots field after the search / 404 and blog_public overrides.
  *
+ * And roci_robots_meta_content() (v1.7.0, El Rocinante 8.12.3): the meta
+ * content header.php prints, the effective value + "max-image-preview:large"
+ * on an indexable page (filter roci_robots_extra_directives), core's directive
+ * lost with the unhooked wp_robots().
+ *
  * File:    metabox-seo-fields.php
- * Version: 1.6.0
- * Updated: 2026-11-18
+ * Version: 1.7.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -412,7 +417,10 @@ add_filter( 'rwmb_roci_meta_description_value', function( $new, $field, $old, $o
 /**
  * The robots value a post's <head> publishes, after every override.
  *
- * header.php prints exactly this in <meta name="robots">. It lives beside the
+ * header.php prints this in <meta name="robots">, through
+ * roci_robots_meta_content() (v1.7.0), which appends the extra directives on
+ * an indexable value only. THIS function's return is unchanged by them, so a
+ * caller comparing it ("noindex" in it?) sees the same value. It lives beside the
  * roci_robots field so the field and the rule that can overrule it are read
  * together, and so code outside the template (IndexNow, say) can ask the same
  * question and get the same answer.
@@ -456,6 +464,63 @@ function roci_effective_robots( $post_id ) {
 
     if ( ! get_option( 'blog_public' ) ) {
         $robots = 'noindex, nofollow';
+    }
+
+    return $robots;
+}
+
+/**
+ * The content of <meta name="robots">: the effective value, plus the extra
+ * directives when that value is indexable (v1.7.0, El Rocinante 8.12.3).
+ *
+ * WHY. functions.php unhooks core's wp_robots(), and with it core's
+ * wp_robots_max_image_preview_large(), which adds "max-image-preview:large"
+ * to every indexable page. Without it Google shows only small image previews
+ * in Search and Discover. This puts it back, at output only.
+ *
+ * INDEXABLE means the value contains "index" and not "noindex"
+ * (case-insensitive). A noindex value (search, 404, blog_public = 0, a
+ * per-page noindex) is returned UNCHANGED and the filter is not called, so
+ * those pages print exactly what 8.12.2 printed.
+ *
+ * roci_robots_extra_directives( array( 'max-image-preview:large' ), $post_id,
+ * $robots ) — the directives appended, each after ", ". Non-string and empty
+ * entries are dropped; a directive whose name (the part before ":") is
+ * already in the value is skipped, so nothing is doubled or contradicted.
+ * An empty array prints the effective value alone, exactly as 8.12.2 did.
+ * Not memoized.
+ *
+ * roci_effective_robots() is NOT changed: IndexNow, llms.txt and anything
+ * else that compares it read the bare value.
+ *
+ * @param  int    $post_id The post that owns the <head>; 0 for none.
+ * @param  string $robots  The value from roci_effective_robots( $post_id ).
+ * @return string          The meta content.
+ */
+function roci_robots_meta_content( $post_id, $robots ) {
+    $robots = (string) $robots;
+    $lower  = strtolower( $robots );
+
+    if ( false !== strpos( $lower, 'noindex' ) || false === strpos( $lower, 'index' ) ) {
+        return $robots;
+    }
+
+    $extra = apply_filters( 'roci_robots_extra_directives', array( 'max-image-preview:large' ), $post_id, $robots );
+
+    foreach ( (array) $extra as $directive ) {
+        $directive = is_string( $directive ) ? trim( $directive ) : '';
+
+        if ( '' === $directive ) {
+            continue;
+        }
+
+        $name = strtolower( trim( strtok( $directive, ':' ) ) );
+
+        if ( '' !== $name && false !== strpos( strtolower( $robots ), $name ) ) {
+            continue;
+        }
+
+        $robots .= ', ' . $directive;
     }
 
     return $robots;

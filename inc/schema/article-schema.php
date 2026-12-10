@@ -53,7 +53,7 @@
  * roci_schema_has_article_type().
  *
  * File:    inc/schema/article-schema.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-11-19
  *
  * @package ElRocinante
@@ -80,8 +80,9 @@ function roci_article_schema_post_types() {
  * roci_is_article_route()
  *
  * True on a singular route whose post type is in
- * roci_article_schema_post_types(). The one test for the JSON-LD and the
- * article:* meta, so the two always appear together.
+ * roci_article_schema_post_types(). The one test for the JSON-LD, the
+ * article:* meta and (since 8.12.3) og:type "article" in header.php, so the
+ * three always appear together.
  *
  * @return bool
  */
