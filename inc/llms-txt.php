@@ -35,9 +35,13 @@
  *   roci_llms_txt( $text ) — the final text, last word.
  * None is memoized.
  *
+ * 1.0.1 (El Rocinante 8.12.2): the SEO-save purge calls
+ * roci_purge_page_cache( 'llms-txt' ), a full purge, instead of LiteSpeed's
+ * per-URL litespeed_purge_url.
+ *
  * File:    inc/llms-txt.php
- * Version: 1.0.0
- * Updated: 2026-11-18
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -260,11 +264,13 @@ add_action( 'parse_request', 'roci_llms_txt_maybe_serve', 0 );
 /**
  * roci_llms_txt_purge()
  *
- * On every save of Theme Settings → SEO: ask LiteSpeed to drop any cached
- * /llms.txt. A do_action() nothing listens to when LiteSpeed is absent.
+ * On every save of Theme Settings → SEO: clear the page cache (Breeze/Varnish,
+ * LiteSpeed) so no cached /llms.txt outlives the change. A full purge through
+ * roci_purge_page_cache( 'llms-txt' ) (inc/cache-purge.php): SEO saves are
+ * rare, and not every page cache offers a per-URL purge.
  */
 function roci_llms_txt_purge() {
-    do_action( 'litespeed_purge_url', home_url( '/llms.txt' ) );
+    roci_purge_page_cache( 'llms-txt' );
 }
 add_action( 'add_option_roci_seo', 'roci_llms_txt_purge' );
 add_action( 'update_option_roci_seo', 'roci_llms_txt_purge' );

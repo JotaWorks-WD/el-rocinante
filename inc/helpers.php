@@ -7,7 +7,7 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.25.0
+ * Version: 1.25.1
  * Updated: 2026-11-19
  *
  * @package ElRocinante
@@ -174,7 +174,7 @@ function jw_get_webp_url( $attachment_id, $size = 'full' ) {
  *                                'eager' ALSO adds fetchpriority="high" and
  *                                data-no-lazy="1" to the <img>, so the LCP image is
  *                                fetched first and skipped by plugin lazy-loaders
- *                                (LiteSpeed et al.). 'lazy' output is unchanged.
+ *                                (Breeze, LiteSpeed et al.). 'lazy' output is unchanged.
  *                                ⚠ So pass 'eager' for the ONE above-the-fold image
  *                                per page only — several fetchpriority="high" images
  *                                compete with each other and cancel the benefit.

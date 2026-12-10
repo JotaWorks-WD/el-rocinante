@@ -11,7 +11,7 @@
  *
  * WHILE ON, on template_redirect priority 0 (front end only), a viewer who
  * cannot bypass gets HTTP 503, Retry-After: 3600, X-Robots-Tag: noindex,
- * no-cache headers and LiteSpeed no-cache, then the page, then exit. Bypass is
+ * no-cache headers (plus LiteSpeed's own no-cache action), then the page, then exit. Bypass is
  * a capability, roci_maintenance_bypass_capability (default manage_options):
  * administrators keep seeing and working on the live site.
  *
@@ -37,8 +37,9 @@
  * Dashboard and Theme Settings. IndexNow skips every ping, logged
  * 'maintenance'.
  *
- * Turning it on or off purges LiteSpeed's whole page cache
- * (litespeed_purge_all), so no cached page outlives the switch either way.
+ * Turning it on or off clears the whole page cache (Breeze/Varnish,
+ * LiteSpeed) through roci_purge_page_cache( 'maintenance' )
+ * (inc/cache-purge.php), so no cached page outlives the switch either way.
  *
  * 1.1.0 (El Rocinante 8.8.0): the page carries the brand. roci_standby_render()
  * gets 'brand' => roci_brand_snapshot() (inc/theme-settings/
@@ -70,9 +71,13 @@
  * raised "Undefined array key "action"" (twice on a normal site). Output
  * unchanged.
  *
+ * 1.3.2 (El Rocinante 8.12.2): the on/off purge calls
+ * roci_purge_page_cache( 'maintenance' ) instead of LiteSpeed's
+ * litespeed_purge_all alone, which was a no-op on a Breeze + Varnish host.
+ *
  * File:    inc/maintenance-mode.php
- * Version: 1.3.1
- * Updated: 2026-11-19
+ * Version: 1.3.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -146,7 +151,7 @@ function roci_maintenance_can_bypass() {
  */
 function roci_maintenance_purge_on_change( $old, $new ) {
     if ( roci_maintenance_flag( $old ) !== roci_maintenance_flag( $new ) ) {
-        do_action( 'litespeed_purge_all' );
+        roci_purge_page_cache( 'maintenance' );
     }
 }
 add_action( 'update_option_roci_maintenance', 'roci_maintenance_purge_on_change', 10, 2 );

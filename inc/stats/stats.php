@@ -39,14 +39,14 @@
  * keep forever), daily rows older than that.
  *
  * TURNING IT OFF FOR GOOD. Removing the flag stops everything but leaves the
- * tables, the version option and the event. To remove them (cPanel terminal,
- * in the site's folder):
+ * tables, the version option and the event. To remove them (server terminal
+ * (SSH), in the site's folder):
  *     wp cron event unschedule roci_stats_prune
  *     wp db query "DROP TABLE IF EXISTS $(wp db prefix)roci_stats_daily, $(wp db prefix)roci_stats_seen"
  *     wp option delete roci_stats_db_version
  *
  * File:    inc/stats/stats.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-11-19
  *
  * @package ElRocinante

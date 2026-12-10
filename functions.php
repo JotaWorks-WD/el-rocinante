@@ -6,8 +6,8 @@
  * loads includes, and outputs analytics/integration scripts.
  *
  * File:    functions.php
- * Version: 1.25.0
- * Updated: 2026-11-19
+ * Version: 1.25.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -277,8 +277,9 @@ add_filter( 'post_class', 'el_rocinante_post_classes' );
 // PRIORITY 1, NEVER 0 — priority 0 is reserved for the hero preload
 // (roci_hero_preload()). Stylesheets print at 8, so 1 is still pre-paint.
 //
-// data-no-optimize="1" keeps LiteSpeed Cache from deferring or combining it:
-// a deferred copy runs after paint, which defeats the point. wp_head fires
+// data-no-optimize="1" asks a page-cache plugin's JS optimiser (Breeze,
+// LiteSpeed) not to defer or combine it: a deferred copy runs after paint,
+// which defeats the point. wp_head fires
 // on the front end only, so this never prints in the admin.
 
 function el_rocinante_pre_paint_script() {
@@ -638,6 +639,17 @@ require_once get_template_directory() . '/inc/mail/mail.php';
 // ============================================================
 
 require_once get_template_directory() . '/inc/sitemap.php';
+
+
+// ============================================================
+// PAGE-CACHE PURGE — roci_purge_page_cache(), always loaded (v8.12.2)
+// ============================================================
+//
+// One host-agnostic purge (LiteSpeed, Breeze, Varnish, then the
+// roci_purge_page_cache action). Loaded before llms.txt and maintenance mode,
+// which call it on their option saves.
+
+require_once get_template_directory() . '/inc/cache-purge.php';
 
 
 // ============================================================

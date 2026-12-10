@@ -50,7 +50,7 @@
  * computed visibility: hidden and skip its "page behind is inert" step.
  *
  * File:    template-parts/loader.php
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-11-18
  *
  * @package ElRocinante
@@ -86,11 +86,12 @@ $roci_loader_logo_size = $roci_loader_logo_dims
 
 // ABOVE THE FOLD BY DEFINITION: it is the only image visible until the loader
 // is dismissed. loading="eager" plus data-no-lazy="1" keeps plugin lazy-loaders
-// (LiteSpeed et al.) from swapping it for a placeholder. No fetchpriority —
+// (Breeze, LiteSpeed et al.) from swapping it for a placeholder. No fetchpriority —
 // the page's hero image keeps the high-priority slot.
 
 // CRITICAL LOADER CSS (v1.3.0) — NOW IN <head> (v1.5.0, El Rocinante 8.4.1).
-// Under LiteSpeed Guest Optimization the external stylesheet can land after
+// Under a page-cache plugin's CSS optimisation (Breeze, LiteSpeed Guest
+// Optimization) the external stylesheet can land after
 // first paint; the logo carries its real width/height, so without the critical
 // rules it painted at intrinsic size and snapped (CLS). Those rules, and the
 // <noscript> escape, are printed by el_rocinante_loader_head_css() (functions.php)

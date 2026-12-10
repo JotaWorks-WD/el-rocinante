@@ -31,9 +31,13 @@
  *                                                roci_theme_toggle() (functions.php,
  *                                                always defined)
  *
+ * 1.0.1 (El Rocinante 8.12.2): the colour-mode purge calls
+ * roci_purge_page_cache( 'dark-mode' ) instead of LiteSpeed's
+ * litespeed_purge_all alone.
+ *
  * File:    inc/dark-mode.php
- * Version: 1.0.0
- * Updated: 2026-11-18
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -195,8 +199,8 @@ function roci_dark_mode_toggle_markup( $class = '' ) {
  * roci_dark_mode_purge()
  *
  * The mode is in every page's HTML (data-color-mode, the meta, the script),
- * so changing it purges the whole LiteSpeed cache. A do_action() nothing
- * listens to without LiteSpeed.
+ * so changing it clears the whole page cache (Breeze/Varnish, LiteSpeed)
+ * through roci_purge_page_cache( 'dark-mode' ) (inc/cache-purge.php).
  *
  * @param mixed $old The stored roci_design before the save.
  * @param mixed $new The roci_design being saved.
@@ -206,7 +210,7 @@ function roci_dark_mode_purge( $old, $new ) {
     $new_mode = is_array( $new ) && isset( $new['color_mode'] ) ? $new['color_mode'] : 'auto';
 
     if ( $old_mode !== $new_mode ) {
-        do_action( 'litespeed_purge_all' );
+        roci_purge_page_cache( 'dark-mode' );
     }
 }
 add_action( 'update_option_roci_design', 'roci_dark_mode_purge', 10, 2 );

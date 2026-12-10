@@ -4,6 +4,40 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.12.2] — 2026-12-10
+
+**FIX: page-cache purges work on any host (Breeze + Varnish on Cloudways), the 404 log sends its own no-cache, and IndexNow accepts a supplied key.**
+
+**In plain English (2026-12-10):** Turning maintenance mode or dark mode on or off now clears the page cache on the new hosting, so visitors see the change right away.
+
+PATCH. Every site now runs on Cloudways (Nginx, Breeze 2.6.6 + Varnish, Object Cache Pro), where every `litespeed_*` action is a silent no-op.
+
+- **New: `roci_purge_page_cache( string $context = 'all' )`**, in the new always-loaded `inc/cache-purge.php` 1.0.0 (required from `functions.php` 1.25.1, before llms.txt and maintenance mode). It fires, in order:
+  1. `litespeed_purge_all` (kept for any LiteSpeed host);
+  2. `breeze_clear_all_cache`;
+  3. `breeze_clear_varnish`;
+  4. **new action `roci_purge_page_cache( $context )`**, so a child or a site mu-plugin can add its own purge.
+  - Both Breeze action names were verified on Breeze 2.6.6 (jota.works, 2026-12-10).
+  - The parent's context values: `'maintenance'`, `'dark-mode'`, `'llms-txt'`; `'all'` is the default.
+- **The three LiteSpeed-only purges now call it:**
+  - Maintenance mode switched on or off (`update_option_roci_maintenance` / `add_option_roci_maintenance`): `'maintenance'` (`inc/maintenance-mode.php` 1.3.2). A message-only change still does not purge.
+  - The colour mode changed (`update_option_roci_design`): `'dark-mode'` (`inc/dark-mode.php` 1.0.1).
+  - Theme Settings → SEO saved (`roci_llms_txt_purge()`): `'llms-txt'` (`inc/llms-txt.php` 1.0.1). This is now a **full** purge instead of LiteSpeed's per-URL `litespeed_purge_url`; SEO saves are rare.
+  - No other `litespeed_purge_*` call remains in the parent; the only one is inside the helper.
+- **404 log** (`inc/404-log/404-log.php` 1.1.1): `roci_404_log_record()` sends `nocache_headers()` (when headers are not yet sent) on every 404, before the record step, so a repeat 404 reaches PHP on any page cache. The `litespeed_control_set_nocache` call stays.
+- **IndexNow key** (`inc/indexnow.php` 1.2.0). `roci_indexnow_key()` takes the first valid source:
+  1. **new constant `ROCI_INDEXNOW_KEY`** (wp-config.php);
+  2. **new filter `roci_indexnow_key`**, which receives the stored option value;
+  3. the stored option `roci_indexnow_key`;
+  4. a newly generated key (`bin2hex( random_bytes( 16 ) )`), saved to the option as before.
+  - Validation is the IndexNow spec, `^[A-Za-z0-9-]{8,128}$`, everywhere (was 32 lowercase hex only). An invalid constant or filter value is ignored (the next source is tried) and never saved. A supplied key (constant or filter) is never written to the option.
+  - The key file route matches `^([A-Za-z0-9-]{8,128})\.txt$` and serves only the effective key, without generating one. Any other `.txt` falls through to WordPress untouched; `/llms.txt` is unaffected.
+  - A stored 32-hex key keeps working unchanged. A physical `{key}.txt` in the site root is answered by Nginx before WordPress, so a manual key file keeps working; set `ROCI_INDEXNOW_KEY` to the same key so the pings name it.
+- **Wording only, no behaviour change:** LiteSpeed-specific comments made host-neutral ("page cache (Breeze/Varnish, LiteSpeed)", "server terminal (SSH)") in `functions.php` 1.25.1, `inc/404-log/404-log.php`, `inc/stats/stats.php` 1.1.1, `inc/maintenance-mode.php`, `inc/llms-txt.php`, `inc/dark-mode.php`, `inc/helpers.php` 1.25.1 and `template-parts/loader.php` 1.5.1. The three wording-only files keep their `Updated:` date (the format-only carve-out). The `X-LiteSpeed-Cache-Control` headers and `litespeed_control_set_nocache` calls stay: they are harmless and portable.
+- **Children:** no change needed. A child that fires `litespeed_purge_all` itself (the tide/weather purges) can call `roci_purge_page_cache()` instead.
+
+**Deploy:** parent only. No setting changes.
+
 ## [8.12.1] — 2026-12-10
 
 **FIX: the Git Updater branch header is `Primary Branch: main`, not `GitHub Branch: main`.**

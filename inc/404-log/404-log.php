@@ -17,9 +17,11 @@
  * AJAX, REST, cron and anyone who can manage_options. One query per 404:
  * INSERT … ON DUPLICATE KEY UPDATE on the (day, url_hash) key.
  *
- * ⚠ LITESPEED: every 404 response sends litespeed_control_set_nocache while
- *   this module is on, so a repeat 404 is not answered from the page cache
- *   and still reaches PHP to be counted. No per-site 404 TTL setting needed.
+ * ⚠ PAGE CACHE (Breeze/Varnish, LiteSpeed): every 404 response sends
+ *   nocache_headers() (8.12.2) and LiteSpeed's litespeed_control_set_nocache
+ *   while this module is on, so a repeat 404 is not answered from the page
+ *   cache and still reaches PHP to be counted. No per-site 404 TTL setting
+ *   needed.
  *
  * SCREEN: Insights → 404 log since 8.10.0 (the menu, summary cards and styles
  * are inc/insights/insights.php's; the old Theme Settings slug roci-404-log
@@ -36,15 +38,19 @@
  *
  * TURNING IT OFF FOR GOOD. Removing the flag stops everything, but leaves the
  * table, the version option and the scheduled event behind. To remove them
- * (cPanel terminal, in the site's folder):
+ * (server terminal (SSH), in the site's folder):
  *     wp cron event unschedule roci_404_log_prune
  *     wp db query "DROP TABLE IF EXISTS $(wp db prefix)roci_404_log"
  *     wp option delete roci_404_log_db_version
  * An event left scheduled is harmless (no handler is hooked), just untidy.
  *
+ * 1.1.1 (El Rocinante 8.12.2): roci_404_log_record() sends nocache_headers()
+ * (when headers are not yet sent) before the record step, so the no-cache no
+ * longer depends on core's 404 handling or on LiteSpeed's action.
+ *
  * File:    inc/404-log/404-log.php
- * Version: 1.1.0
- * Updated: 2026-11-19
+ * Version: 1.1.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -191,8 +197,9 @@ function roci_404_log_should_record() {
 /**
  * roci_404_log_record()
  *
- * On template_redirect. Sends LiteSpeed's no-cache on every 404 (so repeats
- * reach PHP), then counts the hit with one upsert. The referrer kept is the
+ * On template_redirect. Sends no-cache headers on every 404, for any page
+ * cache (Breeze/Varnish, LiteSpeed), so repeats reach PHP; then counts the
+ * hit with one upsert. The referrer kept is the
  * last NON-EMPTY one: a direct visit does not wipe a known source.
  */
 function roci_404_log_record() {
@@ -202,6 +209,9 @@ function roci_404_log_record() {
         return;
     }
 
+    if ( ! headers_sent() ) {
+        nocache_headers();
+    }
     do_action( 'litespeed_control_set_nocache', 'roci 404 log' );
 
     if ( ! roci_404_log_should_record() ) {

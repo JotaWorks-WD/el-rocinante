@@ -8,11 +8,24 @@
  *
  * (el_rocinante_load_indexnow(), functions.php). Without it nothing here runs.
  *
- * THE KEY: option roci_indexnow_key, 32 lowercase hex characters, generated
- * once the first time it is needed (autoload off). The key file /{key}.txt is
- * served from parse_request, priority 0, the llms.txt pattern ($wp->request,
- * no rewrite rule): text/plain, the key exactly, no-cache. Only while
- * blog_public is on.
+ * THE KEY (1.2.0). Any IndexNow-spec key: 8–128 characters of A–Z, a–z, 0–9
+ * and "-" (roci_indexnow_valid_key()). The first valid source wins:
+ *   1. the ROCI_INDEXNOW_KEY constant (wp-config.php);
+ *   2. the roci_indexnow_key filter, which receives the stored option value;
+ *   3. the stored option roci_indexnow_key (autoload off);
+ *   4. a new key, bin2hex( random_bytes( 16 ) ) (32 lowercase hex), generated
+ *      the first time one is needed and saved to the option.
+ * An invalid constant or filter value is ignored (the next source is tried)
+ * and never saved. A supplied key (constant or filter) is never written to the
+ * option. A stored 32-hex key from 1.1.x keeps working unchanged.
+ *
+ * THE KEY FILE /{key}.txt is served from parse_request, priority 0, the
+ * llms.txt pattern ($wp->request, no rewrite rule): text/plain, the key
+ * exactly, no-cache. Only while blog_public is on, and only for the effective
+ * key; any other .txt falls through to WordPress untouched. A physical
+ * {key}.txt in the site root is answered by the web server (Nginx) before
+ * WordPress loads, so a manual key file keeps working; supply the same key
+ * through ROCI_INDEXNOW_KEY so the pings name it.
  *
  * THE PING. wp_after_insert_post queues the post; the queue is evaluated on
  * shutdown, after every save in the request — Meta Box fields included — so
@@ -33,6 +46,11 @@
  * answers 503 then, so a ping would only send crawlers to it. Logged
  * "maintenance"; a post saved meanwhile is not re-pinged when it ends.
  *
+ * 1.2.0 (El Rocinante 8.12.2): a supplied key — the ROCI_INDEXNOW_KEY
+ * constant, then the roci_indexnow_key filter — ahead of the stored option;
+ * keys validated to the IndexNow spec (^[A-Za-z0-9-]{8,128}$), not 32 hex
+ * only; the key file serves the effective key.
+ *
  * ⚠ BLOCK EDITOR: a publish there is two requests — the post (REST), then the
  *   meta boxes. The ping goes out at the end of the first, so a robots value
  *   changed in the same click is read as it was before; the second request's
@@ -52,8 +70,8 @@
  *     wp option delete roci_indexnow_key roci_indexnow_log
  *
  * File:    inc/indexnow.php
- * Version: 1.1.0
- * Updated: 2026-11-19
+ * Version: 1.2.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -66,16 +84,58 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 // ============================================================
 
 /**
+ * roci_indexnow_valid_key()
+ *
+ * Internal. Whether a value is a key the IndexNow spec accepts: a string of
+ * 8–128 characters from A–Z, a–z, 0–9 and "-".
+ *
+ * @param  mixed $key
+ * @return bool
+ */
+function roci_indexnow_valid_key( $key ) {
+    return is_string( $key ) && 1 === preg_match( '/^[A-Za-z0-9-]{8,128}$/', $key );
+}
+
+/**
+ * roci_indexnow_existing_key()
+ *
+ * Internal. The effective key WITHOUT generating one: the ROCI_INDEXNOW_KEY
+ * constant, then the roci_indexnow_key filter (given the stored option value),
+ * then the stored option — the first valid one, else ''. Writes nothing.
+ *
+ * @return string
+ */
+function roci_indexnow_existing_key() {
+    if ( defined( 'ROCI_INDEXNOW_KEY' ) && roci_indexnow_valid_key( ROCI_INDEXNOW_KEY ) ) {
+        return ROCI_INDEXNOW_KEY;
+    }
+
+    $stored   = get_option( 'roci_indexnow_key', '' );
+    $filtered = apply_filters( 'roci_indexnow_key', $stored );
+
+    if ( roci_indexnow_valid_key( $filtered ) ) {
+        return $filtered;
+    }
+    if ( roci_indexnow_valid_key( $stored ) ) {
+        return $stored;
+    }
+
+    return '';
+}
+
+/**
  * roci_indexnow_key()
  *
- * The site's key, generated and stored on first call.
+ * The site's effective key (see THE KEY above). When no source has a valid
+ * key, generates one (32 lowercase hex) and saves it to the option. A supplied
+ * key — constant or filter — is never written to the option.
  *
- * @return string 32 lowercase hex characters.
+ * @return string An IndexNow-spec key.
  */
 function roci_indexnow_key() {
-    $key = (string) get_option( 'roci_indexnow_key', '' );
+    $key = roci_indexnow_existing_key();
 
-    if ( ! preg_match( '/^[a-f0-9]{32}$/', $key ) ) {
+    if ( '' === $key ) {
         $key = bin2hex( random_bytes( 16 ) );
         update_option( 'roci_indexnow_key', $key, false );
     }
@@ -86,17 +146,23 @@ function roci_indexnow_key() {
 /**
  * roci_indexnow_serve_key()
  *
- * On parse_request, priority 0. Matches only a 32-hex-character .txt path
- * before it reads the option, so other requests cost nothing; never
- * generates a key.
+ * On parse_request, priority 0. Matches only a spec-shaped {key}.txt path
+ * before it resolves the key, so other requests cost nothing; serves only the
+ * effective key, and never generates one. Anything else falls through.
  *
  * @param WP $wp
  */
 function roci_indexnow_serve_key( $wp ) {
-    if ( ! isset( $wp->request ) || ! preg_match( '/^([a-f0-9]{32})\.txt$/', (string) $wp->request, $m ) ) {
+    if ( ! isset( $wp->request ) || ! preg_match( '/^([A-Za-z0-9-]{8,128})\.txt$/', (string) $wp->request, $m ) ) {
         return;
     }
-    if ( ! get_option( 'blog_public' ) || $m[1] !== get_option( 'roci_indexnow_key' ) ) {
+    if ( ! get_option( 'blog_public' ) ) {
+        return;
+    }
+
+    $key = roci_indexnow_existing_key();
+
+    if ( '' === $key || $m[1] !== $key ) {
         return;
     }
 
@@ -105,7 +171,7 @@ function roci_indexnow_serve_key( $wp ) {
     status_header( 200 );
     header( 'Content-Type: text/plain; charset=utf-8' );
 
-    echo $m[1]; // 32 hex characters.
+    echo $m[1]; // The key: A–Z, a–z, 0–9 and "-" only (matched above).
     exit;
 }
 add_action( 'parse_request', 'roci_indexnow_serve_key', 0 );
