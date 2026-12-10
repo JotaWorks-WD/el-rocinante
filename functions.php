@@ -9,8 +9,11 @@
  * roci_analytics_ids() (inc/analytics.php, required here): GTM wins over
  * direct GA, invalid IDs print nothing.
  *
+ * 1.29.0 (8.17.3): requires inc/file-edit-lock.php (theme and plugin file
+ * editors off; roci_allow_file_edit is the only override).
+ *
  * File:    functions.php
- * Version: 1.28.0
+ * Version: 1.29.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -680,6 +683,18 @@ require_once get_template_directory() . '/inc/cache-purge.php';
 // with ROCI_SECURITY_HEADERS false; list filterable (roci_security_headers).
 
 require_once get_template_directory() . '/inc/security-headers.php';
+
+
+// ============================================================
+// FILE EDIT LOCK — always on, v8.17.3
+// ============================================================
+//
+// wp-admin's Theme and Plugin File Editors are off on every site
+// (edit_themes / edit_plugins / edit_files → do_not_allow). wp-config's
+// DISALLOW_FILE_EDIT false does not re-open them; only the
+// roci_allow_file_edit filter in committed code does.
+
+require_once get_template_directory() . '/inc/file-edit-lock.php';
 
 
 // ============================================================

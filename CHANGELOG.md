@@ -4,6 +4,28 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.17.3] — 2026-12-10
+
+**SECURITY: wp-admin's Theme File Editor and Plugin File Editor are off on every site; committed code is the only way to re-enable them.**
+
+**In plain English (2026-12-10):** The code editors in the WordPress dashboard are now switched off on every site, so a stolen admin login can't be used to change the site's code.
+
+PATCH. Decided 2026-12-10. Nothing to do per site beyond deploying; the editors disappear from Appearance and Plugins on the next request.
+
+### What changed
+
+- **New `inc/file-edit-lock.php` 1.0.0**, required from `functions.php` 1.29.0 with the always-on includes. `roci_file_edit_lock()` runs on `map_meta_cap` at `PHP_INT_MAX`, after core's own mapping. It turns `edit_themes`, `edit_plugins` and `edit_files` into `do_not_allow` for every user, administrators included. Opening an editor screen by URL answers "Sorry, you are not allowed".
+- **The only override is the new filter `roci_allow_file_edit( false )`**, in committed code: `add_filter( 'roci_allow_file_edit', '__return_true' );`. Then the three capabilities fall back to core's own answer. That answer still honours wp-config's `DISALLOW_FILE_EDIT` true, `DISALLOW_FILE_MODS` and multisite. There is no Theme Settings field and no option.
+- **wp-config:** it works with or without `DISALLOW_FILE_EDIT`. Setting the constant to `false` does **not** re-open the editors. `DISALLOW_FILE_EDIT` true is still added to every site's wp-config as a backup, because while roci-standby is the active theme the parent (and this file) does not load.
+- **Untouched:** every other capability. `install_*`, `update_*` and `delete_*` for themes and plugins keep core's mapping, so core and plugin updates, Git Updater, and the Maintenance tab's roci-standby installers work as before. The installers are gated on `manage_options` plus `wp_is_file_mod_allowed()` and never check an edit capability.
+
+### Files
+
+- `inc/file-edit-lock.php` — 1.0.0 (new)
+- `functions.php` — 1.28.0 → 1.29.0
+
+---
+
 ## [8.17.2] — 2026-12-10
 
 **FIX: analytics — when a Google Tag Manager ID is set, only Tag Manager loads; GTM gets its `<noscript>`; both IDs are validated (cleanup list item 23).**
