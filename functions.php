@@ -6,7 +6,7 @@
  * loads includes, and outputs analytics/integration scripts.
  *
  * File:    functions.php
- * Version: 1.25.1
+ * Version: 1.26.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -505,11 +505,18 @@ add_action( 'template_redirect', 'el_rocinante_void_tag_printers', 100 );
 
 
 // ============================================================
-// REMOVE WORDPRESS DEFAULT SEO OUTPUT
+// REMOVE WORDPRESS DEFAULT SEO OUTPUT — and the SEO plugin guard (v8.12.4)
 // ============================================================
+//
+// roci_seo_plugin_active() (inc/seo-plugins.php): while Yoast, Rank Math,
+// SEOPress, AIOSEO or The SEO Framework is loaded, the parent's SEO output is
+// switched off and core's head handling is left for the plugin. Without one,
+// roci_seo_core_head_unhook() (on 'wp') unhooks core's rel_canonical and
+// wp_robots as these two lines used to at file load: header.php's ROBOTS
+// block re-applies blog_public = 0 (noindex) — remove neither without the
+// other.
 
-remove_action( 'wp_head', 'rel_canonical' );
-remove_action( 'wp_head', 'wp_robots', 1 ); // header.php's ROBOTS block re-applies blog_public = 0 (noindex) — remove neither without the other.
+require_once get_template_directory() . '/inc/seo-plugins.php';
 
 
 // ============================================================
@@ -523,7 +530,13 @@ remove_action( 'wp_head', 'wp_robots', 1 ); // header.php's ROBOTS block re-appl
 // everything else -> 0, NO post (v7.0.0): get_the_ID() there is the first
 // post in the loop, so a search page took the first result's meta title.
 // With 0 the filter returns $title untouched and core builds the title.
+// While an SEO plugin is active (v8.12.4) it returns $title untouched too, so
+// the plugin owns the <title>.
 add_filter( 'pre_get_document_title', function( $title ) {
+    if ( roci_seo_plugin_active() ) {
+        return $title;
+    }
+
     $posts_page_id = (int) get_option( 'page_for_posts' );
 
     if ( is_home() && ! is_front_page() && $posts_page_id ) {

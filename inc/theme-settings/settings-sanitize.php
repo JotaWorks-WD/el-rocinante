@@ -2,6 +2,37 @@
 /**
  * Theme Settings — Sanitize Callbacks
  *
+ * ============================================================
+ * ⚠⚠ A NEW FIELD GOES INTO ITS TAB'S SANITIZER IN THE SAME COMMIT, ⚠⚠
+ * ⚠⚠ OR THE FIRST SAVE OF THAT TAB ERASES IT.                      ⚠⚠
+ * ============================================================
+ *
+ * Every roci_sanitize_{tab}() here REBUILDS ITS OPTION ROW FROM SCRATCH: it
+ * starts from an empty $sanitized array, copies in only the keys it names,
+ * and its return REPLACES the stored row wholesale (register_setting()'s
+ * sanitize_callback, settings-register.php). So:
+ *
+ *   - a field rendered by a tab (tabs/tab-*.php) but not named in its
+ *     sanitizer is DROPPED on every save — silently: no error, no notice, and
+ *     the tab still renders the field (empty) the next time;
+ *   - a key named here but not rendered by the tab is blanked (or reset to
+ *     its default) on every save of that tab.
+ *
+ * THE PATTERN — one line per key, in the tab's sanitizer, e.g. the Design
+ * tab's body font in roci_sanitize_design():
+ *
+ *     $sanitized['body_font'] = isset( $input['body_font'] ) ? sanitize_text_field( $input['body_font'] ) : '';
+ *
+ * paired with the input that posts it in tabs/tab-design.php:
+ *
+ *     <input type="text" name="roci_design[body_font]" …>
+ *
+ * Adding a field = the tab's input + this line (with the right sanitizer for
+ * the type: sanitize_text_field, sanitize_hex_color, esc_url_raw, absint,
+ * '1' : '0' for a checkbox …) + a version note below, in ONE commit. A field
+ * that renders only sometimes (a flag-gated section) KEEPS the stored value
+ * when absent from the POST — see color_mode in roci_sanitize_design().
+ *
  * 1.12.0 (8.1.0) — roci_sanitize_mail().
  * 1.13.0 (8.4.0) — roci_sanitize_seo() keeps llms_enabled and llms_override;
  *                  roci_sanitize_design() keeps color_mode.
@@ -18,9 +49,11 @@
  *                  area_served_extra (a list: the textarea split on lines,
  *                  trimmed, blanks dropped, deduped, capped at 20). Every
  *                  other key unchanged.
+ * 1.17.1 (8.12.4) — the "same commit or it is erased" warning above; no code
+ *                  change.
  *
  * File:    inc/theme-settings/settings-sanitize.php
- * Version: 1.17.0
+ * Version: 1.17.1
  * Updated: 2026-11-21
  *
  * @package ElRocinante

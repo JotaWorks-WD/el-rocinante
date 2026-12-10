@@ -4,6 +4,39 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.12.4] — 2026-12-10
+
+**FIX: the theme's SEO output steps aside for an SEO plugin; the logo always saves with Theme Settings; the sanitizer file warns about new fields.**
+
+**In plain English (2026-12-10):** If an SEO plugin is ever installed, the theme steps aside instead of doubling up, and the logo now always saves with the rest of Theme Settings.
+
+PATCH. New `inc/seo-plugins.php` 1.0.0; `header.php` 2.11.0, `functions.php` 1.26.0, `inc/helpers.php` 1.26.0, `inc/theme-settings/settings-page.php` 1.4.0, `inc/theme-settings/settings-ajax.php` 1.2.0, `inc/theme-settings/settings-sanitize.php` 1.17.1 (docblock only).
+
+- **SEO-plugin guard (A3).** The parent's SEO output was unconditional, so with Yoast, Rank Math, SEOPress, AIOSEO or The SEO Framework installed every tag and JSON-LD node printed twice.
+  - **New function `roci_seo_plugin_active()`** (`inc/seo-plugins.php`, required from `functions.php`). True when any of `WPSEO_VERSION`, `RANK_MATH_VERSION`, `SEOPRESS_VERSION`, `AIOSEO_VERSION`, `THE_SEO_FRAMEWORK_VERSION` is defined. Asked at call time, not memoized.
+  - **New filter `roci_seo_plugins`**: the list, `array( constant => plugin name )`. A non-array return is no plugins.
+  - **New filter `roci_seo_plugin_active`**: the result, last word. Args: `( $active, $found )`, `$found` the matched constant => name pairs. A site forces either way here.
+  - **While true:**
+    - `header.php` runs and prints none of its SEO block: description, robots, canonical, hreflang, Open Graph, `article:*` times, Twitter Card, the pasted `roci_schema_json`, the site-level business node, WebSite, and the BlogPosting + Person `@graph`.
+    - `jw_faq_schema()` prints no FAQPage. The visible FAQ still renders.
+    - The `pre_get_document_title` override returns the title untouched, so core and the plugin build the `<title>`.
+    - Core's `wp_robots` and `rel_canonical` stay hooked. They used to be unhooked at file load; now the new `roci_seo_core_head_unhook()` removes them on `wp`, and only while no SEO plugin is active.
+  - **Untouched:**
+    - Every non-SEO head output: hero preload, pre-paint script, loader CSS, colour-scheme meta, analytics and custom scripts, the void-tag cleanup.
+    - The XML sitemap filters.
+    - llms.txt and IndexNow.
+    - The SEO, Schema and FAQ meta boxes (their values are not printed).
+  - **Admin notice** for `manage_options` users on the Dashboard and Theme Settings while the guard is on: "An SEO plugin is active, so El Rocinante's SEO output is switched off. Theme Settings → SEO and the page SEO fields are not used while it's active." Dismissed per user (user meta `roci_seo_plugin_notice_dismissed`, nonce'd link).
+  - **No SEO plugin: byte-identical to 8.12.3.** The same holds with a plugin's constant defined while `roci_seo_plugin_active` returns `false`.
+- **Logo save (A4).** `custom_logo` is a theme mod, saved over AJAX. That request was fire-and-forget on every `<form>` on the screen while the page navigated to `options.php`, so the logo could silently not save.
+  - Now bound to the Theme Settings form (`#roci-settings-form`) only.
+  - Logo unchanged (or not the Site Identity tab): normal submit, no AJAX.
+  - Logo changed: the submit is held until the AJAX save answers, then the form is submitted again with the same submitter (`requestSubmit()`, or a hidden copy of the submitter's name and value).
+  - Save failed: the form still submits. An inline error shows at once, and again after the redirect (`roci_logo_error` on the form's referer): "The logo did not save. Your other settings were submitted; choose the logo again and save."
+  - `roci_ajax_save_custom_logo()` answers `wp_send_json_success()` (was an empty `wp_die()`), so success and failure can be told apart.
+- **Sanitizer warning (A5).** `settings-sanitize.php` opens with a loud docblock: every `roci_sanitize_{tab}()` rebuilds its row from scratch, so a field must go into its tab's sanitizer in the same commit or the first save of the tab erases it. It shows the pattern with the Design tab's `body_font`. No code change.
+**Deploy:** parent only. No setting changes. To test the guard on a site without an SEO plugin: `add_filter( 'roci_seo_plugin_active', '__return_true' );`.
+
 ## [8.12.3] — 2026-12-10
 
 **FIX: the robots meta carries `max-image-preview:large` on indexable pages, and `og:type` is `article` only where the article schema applies.**

@@ -7,10 +7,14 @@
  * to the individual files in tabs/.
  *
  * 1.3.0 (8.1.0) — the Mail tab (tabs/tab-mail.php).
+ * 1.4.0 (8.12.4) — the logo save is awaited before the form posts, bound to
+ *                  #roci-settings-form only, skipped when the logo is
+ *                  unchanged; a failed save still submits and shows an error
+ *                  (inline, and after the redirect via roci_logo_error).
  *
  * File:    inc/theme-settings/settings-page.php
- * Version: 1.3.0
- * Updated: 2026-11-03
+ * Version: 1.4.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -94,8 +98,17 @@ function roci_settings_page() {
             <?php endforeach; ?>
         </nav>
 
+        <?php
+        // The logo did not save on the last submit (1.4.0): the script below
+        // added roci_logo_error=1 to the form's referer, so options.php
+        // redirected back here with it. Display only.
+        if ( ! empty( $_GET['roci_logo_error'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification
+        ?>
+            <div class="notice notice-error inline roci-logo-error"><p><?php echo esc_html( roci_logo_save_error_text() ); ?></p></div>
+        <?php endif; ?>
+
         <div class="roci-tab-content">
-            <form method="post" action="options.php">
+            <form method="post" action="options.php" id="roci-settings-form">
                 <?php
 
                 switch ( $active_tab ) :
@@ -146,21 +159,128 @@ function roci_settings_page() {
     </div>
 
     <?php
-    // Handle custom_logo save — theme mod requires set_theme_mod(), not options.php
+    /*
+     * THE LOGO SAVE (1.4.0, El Rocinante 8.12.4). custom_logo is a theme mod,
+     * which options.php cannot write, so it is saved through AJAX
+     * (roci_ajax_save_custom_logo(), settings-ajax.php) — and that request has
+     * to FINISH before the form posts and the page navigates away. Until 1.3.0
+     * it was fire-and-forget on every <form> on the screen, so the navigation
+     * could abort it and the logo silently not save.
+     *
+     * Now, bound to #roci-settings-form only:
+     *   - not on the Site Identity tab (no #roci_logo_id), or the logo value is
+     *     the one the page loaded with -> the form submits normally, no AJAX;
+     *   - the logo changed -> the native submit is stopped, the AJAX save runs
+     *     (15 s timeout), then the form is submitted again with the same
+     *     submitter (requestSubmit( submitter ), or a hidden copy of the
+     *     submitter's name/value + the native submit() where requestSubmit is
+     *     missing; form.submit is shadowed by submit_button()'s name="submit");
+     *   - the save failed -> the form is STILL submitted (the other settings
+     *     save), roci_logo_error=1 rides on _wp_http_referer so options.php
+     *     redirects back with it, and the notice above says the logo did not
+     *     save. An inline notice also shows at once.
+     * Every submit first strips a stale roci_logo_error from the referer, so a
+     * fixed save does not repeat the old error.
+     */
     ?>
     <script>
-    jQuery(document).ready(function($) {
-        $('form').on('submit', function() {
-            var $logoField = $('#roci_logo_id');
-            if ( ! $logoField.length ) return; // Site Identity tab not active — nothing to save
-            $.post(ajaxurl, {
-                action: 'roci_save_custom_logo',
-                logo_id: $logoField.val(),
-                nonce: '<?php echo wp_create_nonce( "roci_save_logo" ); ?>'
+    jQuery(function ($) {
+        var form = document.getElementById('roci-settings-form');
+        var $logo = $('#roci_logo_id');
+
+        if (!form || !$logo.length) {
+            return; // Not the Site Identity tab: nothing but the normal submit.
+        }
+
+        var initial   = String($logo.val() || '');
+        var resubmit  = false;
+        var pending   = false;
+        var errorText = <?php echo wp_json_encode( roci_logo_save_error_text() ); ?>;
+
+        function setLogoError(failed) {
+            var ref = form.querySelector('input[name="_wp_http_referer"]');
+            if (!ref) {
+                return;
+            }
+            var value = ref.value.replace(/([?&])roci_logo_error=1(&|$)/, function (m, lead, tail) {
+                return tail ? lead : '';
             });
+            if (failed) {
+                value += (value.indexOf('?') === -1 ? '?' : '&') + 'roci_logo_error=1';
+            }
+            ref.value = value;
+        }
+
+        function submitAgain(submitter) {
+            resubmit = true;
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit(submitter || null);
+                return;
+            }
+            if (submitter && submitter.name) {
+                $('<input type="hidden">').attr('name', submitter.name).val(submitter.value).appendTo(form);
+            }
+            HTMLFormElement.prototype.submit.call(form);
+        }
+
+        $(form).on('submit', function (event) {
+            if (resubmit) {
+                return; // The submit after the logo save: let it through.
+            }
+
+            setLogoError(false);
+
+            if (String($logo.val() || '') === initial) {
+                return; // Logo unchanged: normal submit, no AJAX.
+            }
+
+            event.preventDefault();
+
+            if (pending) {
+                return;
+            }
+            pending = true;
+
+            var submitter = (event.originalEvent && event.originalEvent.submitter) || null;
+
+            function failed() {
+                setLogoError(true);
+                $(form).before($('<div class="notice notice-error inline roci-logo-error"><p></p></div>').find('p').text(errorText).end());
+                submitAgain(submitter);
+            }
+
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                dataType: 'json',
+                timeout: 15000,
+                data: {
+                    action: 'roci_save_custom_logo',
+                    logo_id: $logo.val(),
+                    nonce: <?php echo wp_json_encode( wp_create_nonce( 'roci_save_logo' ) ); ?>
+                }
+            }).done(function (response) {
+                if (response && response.success) {
+                    submitAgain(submitter);
+                } else {
+                    failed();
+                }
+            }).fail(failed);
         });
     });
     </script>
 
     <?php
+}
+
+/**
+ * roci_logo_save_error_text()
+ *
+ * Internal (1.4.0). The one message for a logo that did not save, shown
+ * inline at once and again after the redirect.
+ *
+ * @return string
+ */
+function roci_logo_save_error_text() {
+    return __( 'The logo did not save. Your other settings were submitted; choose the logo again and save.', 'rocinante' );
 }

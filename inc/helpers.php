@@ -7,8 +7,8 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.25.1
- * Updated: 2026-11-19
+ * Version: 1.26.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  *
@@ -1072,6 +1072,13 @@ function roci_get_faq_sections( $post_id = 0 ) {
 function jw_faq_schema( $post_id = null ) {
 
     static $emitted = array();
+
+    // SEO PLUGIN GUARD (v1.26.0, El Rocinante 8.12.4): an active SEO plugin
+    // owns the structured data, so no FAQPage here. The visible FAQ is the
+    // caller's and still renders.
+    if ( roci_seo_plugin_active() ) {
+        return;
+    }
 
     $post_id = (int) $post_id;
 

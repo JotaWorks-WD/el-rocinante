@@ -37,9 +37,12 @@
  * page; filter roci_robots_extra_directives), and og:type is "article" only on
  * roci_is_article_route(), the BlogPosting's own test, else "website" (filter
  * roci_og_type).
+ * v2.11.0 (El Rocinante 8.12.4): the whole SEO block (meta through the Article
+ * JSON-LD) is skipped while roci_seo_plugin_active() (inc/seo-plugins.php);
+ * with no SEO plugin the output is byte-identical to 2.10.0.
  *
  * File:    header.php
- * Version: 2.10.0
+ * Version: 2.11.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -54,6 +57,13 @@
     // ============================================================
     // SEO — META, OG, TWITTER, SCHEMA
     // ============================================================
+
+    // SEO PLUGIN GUARD (v2.11.0, El Rocinante 8.12.4). Everything from here to
+    // wp_head() is SEO output. While an SEO plugin is active
+    // (roci_seo_plugin_active(), inc/seo-plugins.php) none of it runs or
+    // prints; the plugin owns the <head>. The matching endif sits in the
+    // wp_head() tag, so with no plugin the output is byte-identical.
+    if ( ! roci_seo_plugin_active() ) :
 
     // --------------------------------------------------------
     // WHICH POST OWNS THIS <head>
@@ -993,7 +1003,7 @@ $roci_article_times = $roci_is_article ? roci_article_times( get_queried_object_
 </script>
 <?php endif; ?>
 
-    <?php wp_head(); ?>
+    <?php endif; // roci_seo_plugin_active() — the SEO guard above ?><?php wp_head(); ?>
 </head>
 <body <?php body_class(); ?>>
 <?php
