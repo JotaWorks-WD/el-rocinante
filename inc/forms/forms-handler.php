@@ -10,14 +10,21 @@
  * below, so they cannot drift.
  *
  *   1. form id known?                       no  → ignore (WordPress renders the page)
- *   2. honeypot (roci_website) filled?      yes → silent fake success: nothing stored or mailed
+ *   2. honeypot (roci_website) filled?      yes → silent fake success: nothing stored or
+ *                                                 mailed; counted (roci_forms_blocked)
  *   3. fields valid?                        no  → errors
- *   4. rate limit (5 / form / 10 min)?      hit → form error
+ *   4. rate limit (5 / IP / 10 min, every   hit → form error; counted
+ *      form together — 8.13.1)?
  *   5. Turnstile (when keys are set):
- *        token present                      → verify with Cloudflare; fail → form error
+ *        token present                      → verify with Cloudflare (success, hostname,
+ *                                             action); fail → form error, counts toward
+ *                                             the rate limit and roci_forms_blocked
  *        no token, JS ran (roci_js = 1)     → form error ("complete the check")
- *        no token, no JS                    → HELD: stored + mailed "[Unverified]" (decision D2)
- *      keys not set → skipped (honeypot + rate limit only; decision D3)
+ *        no token, no JS                    → HELD: stored, NOT mailed and no auto-reply
+ *                                             (8.13.1; roci_forms_notify_held to mail
+ *                                             it "[Unverified]" as before), reason no_js
+ *      keys not set → skipped (honeypot + rate limit only; decision D3) — a no-JS
+ *      submission is then an ordinary one, stored and mailed (unchanged)
  *   errors → the page renders in THIS POST response with the values and the
  *            messages (roci_forms_request_state()); POST is never page-cached
  *   success → store (forms-cpt.php), mail, count it, roci_form_submitted,
@@ -36,11 +43,19 @@
  *
  * Filters: roci_form_rate_limit( array( 'count' => 5, 'window' => 600 ), $form_id ),
  * roci_form_recipient( $email, $form_id ), roci_form_email_subject( $subject,
- * $form_id, $values ). Action: roci_form_submitted( $form_id, $values, $post_id ).
+ * $form_id, $values ); 8.13.1: roci_forms_notify_held( false, $post_id, $form_id ),
+ * roci_turnstile_timeout( 5 ), roci_turnstile_allowed_hostnames( $hosts, $form_id ).
+ * Action: roci_form_submitted( $form_id, $values, $post_id ) — held submissions
+ * included, mailed or not.
+ *
+ * BLOCKED COUNTERS (8.13.1): the option roci_forms_blocked (autoload off)
+ * counts honeypot, turnstile_failed and rate_limited hits — no submission, no
+ * IP, no email, only the totals, when counting started and each type's last
+ * hit. The Submissions list shows one line from it. Reset: delete the option.
  *
  * PRIVACY: Turnstile's siteverify gets the secret and the token only — no
- * remoteip (decision D11). The client IP is used only as a hashed transient
- * key for the rate limit and expires with the window.
+ * remoteip (decision D11). The client IP is used only as a hashed key for the
+ * rate limit and expires with the window.
  *
  * 1.1.0 (8.0.1) — the checks moved into roci_process_form_submission(),
  * unchanged, so the REST path can share them; the POST path behaves exactly
@@ -54,9 +69,15 @@
  * from the 'sent' end of the pipeline; the matched variant rides on the
  * success redirect as roci_v.
  *
+ * 1.3.1 (8.13.1) — hardening: a held (no-JS) submission on a site WITH
+ * Turnstile keys is stored but not mailed (roci_forms_notify_held); one rate
+ * limit per IP across every form, failed Turnstile checks counted toward it,
+ * atomic in a persistent object cache; siteverify timeout 5 s and the
+ * response's hostname and action checked; the roci_forms_blocked counters.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.3.0
- * Updated: 2026-11-03
+ * Version: 1.3.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -148,6 +169,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
 
     // 2. Honeypot — a bot gets the same success a person does, and nothing else.
     if ( ! empty( $input['website'] ) ) {
+        roci_forms_count_blocked( 'honeypot' );
         $outcome['status'] = 'spam';
         return $outcome;
     }
@@ -158,8 +180,9 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     $errors = $result['errors'];
     $notes  = array();
 
-    // 4. Rate limit.
+    // 4. Rate limit — one per IP across every form (8.13.1).
     if ( roci_form_rate_limited( $form['id'] ) ) {
+        roci_forms_count_blocked( 'rate_limited' );
         $notes[] = __( 'Too many messages in a short time. Please try again in a few minutes.', 'rocinante' );
     }
 
@@ -172,7 +195,11 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
         $token = isset( $input['token'] ) && is_scalar( $input['token'] ) ? sanitize_text_field( (string) $input['token'] ) : '';
 
         if ( '' !== $token ) {
-            if ( ! roci_verify_turnstile( $token, $keys['secret'] ) ) {
+            if ( ! roci_verify_turnstile( $token, $keys['secret'], $form['id'] ) ) {
+                // 8.13.1: a failed check uses up the sender's limit too, so
+                // spraying tokens runs into it.
+                roci_form_rate_count( $form['id'] );
+                roci_forms_count_blocked( 'turnstile_failed' );
                 $notes[] = __( 'The security check did not pass. Please complete it again, then send.', 'rocinante' );
             }
         } elseif ( $js ) {
@@ -193,8 +220,16 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     $post_id = roci_store_submission( $form, $result['values'], $held, $source );
 
     if ( $post_id ) {
-        $mailed = roci_send_form_notification( $form, $result['values'], $post_id, $held );
-        update_post_meta( $post_id, '_roci_form_mailed', $mailed ? '1' : '0' );
+        // 8.13.1: a held submission (Turnstile on, no JavaScript) stays in the
+        // admin and is not mailed, unless the site opts back in.
+        $notify = ! $held || (bool) apply_filters( 'roci_forms_notify_held', false, (int) $post_id, $form['id'] );
+
+        if ( $notify ) {
+            $mailed = roci_send_form_notification( $form, $result['values'], $post_id, $held );
+            update_post_meta( $post_id, '_roci_form_mailed', $mailed ? '1' : '0' );
+        } else {
+            roci_form_record_mail_skipped( $post_id );
+        }
     }
 
     roci_form_rate_count( $form['id'] );
@@ -293,26 +328,31 @@ function roci_validate_form( $form, $raw ) {
     return array( 'values' => $values, 'errors' => $errors );
 }
 
+/** The object-cache group of the atomic rate-limit counters (8.13.1). */
+const ROCI_FORMS_RATE_GROUP = 'roci_forms_rl';
+
 /**
  * roci_form_rate_key()
  *
- * (internal) The transient key for this client + form: a hash, never the IP.
- * '' when no IP can be read (the limit is then skipped).
+ * (internal) The rate-limit key for this client: a hash, never the IP. ONE
+ * key per IP across every form (8.13.1 — it was per IP and form). '' when no
+ * IP can be read (the limit is then skipped).
  *
- * @param  string $form_id
+ * @param  string $form_id Unused since 8.13.1; kept for the signature.
  * @return string
  */
-function roci_form_rate_key( $form_id ) {
+function roci_form_rate_key( $form_id = '' ) {
     $ip = roci_forms_client_ip();
 
-    return '' === $ip ? '' : 'roci_rl_' . md5( wp_hash( $ip . '|' . $form_id ) );
+    return '' === $ip ? '' : 'roci_rl_' . md5( wp_hash( $ip ) );
 }
 
 /**
  * roci_form_rate_settings()
  *
- * (internal) The limit for a form, through roci_form_rate_limit (decision
- * D14: 5 per 10 minutes).
+ * (internal) The limit, through roci_form_rate_limit (decision D14: 5 per 10
+ * minutes). The count is shared by every form; $form_id is the form being
+ * sent, so a per-form filter sets the limit that form's submit is held to.
  *
  * @param  string $form_id
  * @return array{count: int, window: int}
@@ -327,10 +367,31 @@ function roci_form_rate_settings( $form_id ) {
 }
 
 /**
+ * roci_form_rate_atomic()
+ *
+ * (internal) Whether the counter lives in a persistent object cache (Object
+ * Cache Pro / Redis on Cloudways). Two paths, one behaviour:
+ *
+ *   OBJECT CACHE  wp_cache_add( key, 0, group, window ) starts a FIXED window
+ *                 (a no-op while the key exists), then wp_cache_incr() adds
+ *                 one atomically — concurrent requests cannot both read 4 and
+ *                 write 5. Redis keeps the key's expiry on an increment.
+ *   TRANSIENT     no persistent cache: the 8.13.0 transient, read then
+ *                 written (not atomic), with the window's remaining time as
+ *                 its expiry.
+ *
+ * @return bool
+ */
+function roci_form_rate_atomic() {
+    return function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache();
+}
+
+/**
  * roci_form_rate_limited()
  *
- * Whether this client has used up the form's window. Only SENT submissions
- * count — a visitor fixing errors is never locked out.
+ * Whether this client has used up its window. Counted: sent submissions
+ * (held ones too) and, since 8.13.1, failed Turnstile checks. A visitor
+ * fixing field errors is never counted, so never locked out.
  *
  * @param  string $form_id
  * @return bool
@@ -342,16 +403,25 @@ function roci_form_rate_limited( $form_id ) {
         return false;
     }
 
+    $count = roci_form_rate_settings( $form_id )['count'];
+
+    if ( roci_form_rate_atomic() ) {
+        $n = wp_cache_get( $key, ROCI_FORMS_RATE_GROUP );
+
+        return false !== $n && (int) $n >= $count;
+    }
+
     $hit = get_transient( $key );
 
-    return is_array( $hit ) && (int) $hit['n'] >= roci_form_rate_settings( $form_id )['count'];
+    return is_array( $hit ) && (int) $hit['n'] >= $count;
 }
 
 /**
  * roci_form_rate_count()
  *
- * (internal) Count one sent submission. A FIXED window from the first one:
- * the transient keeps its original expiry.
+ * (internal) Count one hit against this client's window: a sent submission or
+ * a failed Turnstile check. A FIXED window from the first hit. See
+ * roci_form_rate_atomic() for the two storage paths.
  *
  * @param string $form_id
  */
@@ -363,27 +433,68 @@ function roci_form_rate_count( $form_id ) {
     }
 
     $limit = roci_form_rate_settings( $form_id );
-    $hit   = get_transient( $key );
-    $hit   = is_array( $hit ) ? $hit : array( 'n' => 0, 'start' => time() );
+
+    if ( roci_form_rate_atomic() ) {
+        wp_cache_add( $key, 0, ROCI_FORMS_RATE_GROUP, $limit['window'] );
+
+        if ( false === wp_cache_incr( $key, 1, ROCI_FORMS_RATE_GROUP ) ) {
+            // Evicted between the add and the increment: start again at 1.
+            wp_cache_set( $key, 1, ROCI_FORMS_RATE_GROUP, $limit['window'] );
+        }
+
+        return;
+    }
+
+    $hit = get_transient( $key );
+    $hit = is_array( $hit ) ? $hit : array( 'n' => 0, 'start' => time() );
 
     $hit['n']++;
     set_transient( $key, $hit, max( 1, $limit['window'] - ( time() - (int) $hit['start'] ) ) );
 }
 
 /**
+ * roci_forms_turnstile_hostnames()
+ *
+ * (internal) The hostnames a Turnstile token may have been solved on: the
+ * site's host, with and without "www.", lower-case, through
+ * roci_turnstile_allowed_hostnames( $hosts, $form_id ) — add a staging host
+ * there, or Cloudflare's test hostname while testing with its test keys.
+ *
+ * @param  string $form_id
+ * @return string[]
+ */
+function roci_forms_turnstile_hostnames( $form_id = '' ) {
+    $host  = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+    $bare  = 0 === strpos( $host, 'www.' ) ? substr( $host, 4 ) : $host;
+    $hosts = '' === $bare ? array() : array( $bare, 'www.' . $bare );
+    $hosts = (array) apply_filters( 'roci_turnstile_allowed_hostnames', $hosts, (string) $form_id );
+
+    return array_values( array_unique( array_filter( array_map( function ( $h ) {
+        return strtolower( trim( (string) $h ) );
+    }, $hosts ), 'strlen' ) ) );
+}
+
+/**
  * roci_verify_turnstile()
  *
  * Cloudflare's server-side check of a Turnstile token. Secret + token only
- * (no remoteip). A network error, a non-200 or success !== true is a FAIL
- * (decision D3: an unreachable Cloudflare is treated as a failed check).
+ * (no remoteip). A FAIL (decision D3: an unreachable Cloudflare is treated as
+ * a failed check) on: a network error or timeout, a non-200, success !== true,
+ * and since 8.13.1 a hostname not in roci_forms_turnstile_hostnames() or, when
+ * $form_id is given, an action other than roci_forms_turnstile_action().
+ *
+ * Timeout: 5 seconds (8.13.1; was 10), filter roci_turnstile_timeout.
  *
  * @param  string $token
  * @param  string $secret
+ * @param  string $form_id The form the token must have been solved for.
  * @return bool
  */
-function roci_verify_turnstile( $token, $secret ) {
+function roci_verify_turnstile( $token, $secret, $form_id = '' ) {
+    $timeout = max( 1, (int) apply_filters( 'roci_turnstile_timeout', 5 ) );
+
     $response = wp_remote_post( 'https://challenges.cloudflare.com/turnstile/v0/siteverify', array(
-        'timeout' => 10,
+        'timeout' => $timeout,
         'body'    => array(
             'secret'   => $secret,
             'response' => $token,
@@ -396,7 +507,95 @@ function roci_verify_turnstile( $token, $secret ) {
 
     $body = json_decode( wp_remote_retrieve_body( $response ), true );
 
-    return is_array( $body ) && ! empty( $body['success'] );
+    if ( ! is_array( $body ) || empty( $body['success'] ) ) {
+        return false;
+    }
+
+    $hostname = isset( $body['hostname'] ) && is_string( $body['hostname'] ) ? strtolower( $body['hostname'] ) : '';
+
+    if ( '' === $hostname || ! in_array( $hostname, roci_forms_turnstile_hostnames( $form_id ), true ) ) {
+        return false;
+    }
+
+    if ( '' !== (string) $form_id ) {
+        $action = isset( $body['action'] ) && is_string( $body['action'] ) ? $body['action'] : '';
+
+        if ( $action !== roci_forms_turnstile_action( $form_id ) ) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * roci_forms_blocked_types()
+ *
+ * (internal) The blocked-attempt counters, type => admin label.
+ *
+ * @return array<string, string>
+ */
+function roci_forms_blocked_types() {
+    return array(
+        'honeypot'         => __( 'honeypot', 'rocinante' ),
+        'turnstile_failed' => __( 'failed security check', 'rocinante' ),
+        'rate_limited'     => __( 'rate limited', 'rocinante' ),
+    );
+}
+
+/**
+ * roci_forms_blocked()
+ *
+ * The blocked-attempt counters (8.13.1), normalised: array( 'since' => unix
+ * time counting started (0 = never), 'counts' => type => int, 'last' => type
+ * => unix time of the last hit (0 = none) ). Stored in the option
+ * roci_forms_blocked, autoload off. Totals only: no IP, no email, no text.
+ *
+ * @return array{since: int, counts: array<string, int>, last: array<string, int>}
+ */
+function roci_forms_blocked() {
+    $stored = get_option( 'roci_forms_blocked', array() );
+    $stored = is_array( $stored ) ? $stored : array();
+    $data   = array( 'since' => isset( $stored['since'] ) ? (int) $stored['since'] : 0, 'counts' => array(), 'last' => array() );
+
+    foreach ( array_keys( roci_forms_blocked_types() ) as $type ) {
+        $data['counts'][ $type ] = isset( $stored['counts'][ $type ] ) ? (int) $stored['counts'][ $type ] : 0;
+        $data['last'][ $type ]   = isset( $stored['last'][ $type ] ) ? (int) $stored['last'][ $type ] : 0;
+    }
+
+    return $data;
+}
+
+/**
+ * roci_forms_count_blocked()
+ *
+ * (internal) Add one to a blocked-attempt counter. The first hit creates the
+ * option (autoload off) and starts the "since" date. Read-then-write, so two
+ * simultaneous hits may count as one — these are indicative totals.
+ *
+ * @param string $type honeypot | turnstile_failed | rate_limited
+ */
+function roci_forms_count_blocked( $type ) {
+    if ( ! array_key_exists( $type, roci_forms_blocked_types() ) ) {
+        return;
+    }
+
+    $exists = false !== get_option( 'roci_forms_blocked', false );
+    $data   = roci_forms_blocked();
+    $now    = time();
+
+    if ( ! $data['since'] ) {
+        $data['since'] = $now;
+    }
+
+    $data['counts'][ $type ]++;
+    $data['last'][ $type ] = $now;
+
+    if ( $exists ) {
+        update_option( 'roci_forms_blocked', $data, false );
+    } else {
+        add_option( 'roci_forms_blocked', $data, '', false );
+    }
 }
 
 /**
@@ -538,4 +737,22 @@ function roci_form_record_mail( $post_id, $ok, $error = '' ) {
     } else {
         update_post_meta( $post_id, '_roci_mail_error', wp_slash( sanitize_text_field( roci_mail_scrub( $error ) ) ) );
     }
+}
+
+/**
+ * roci_form_record_mail_skipped()
+ *
+ * (internal, 8.13.1) A held submission that was deliberately not mailed:
+ * _roci_mail_status 'skipped' (the list shows "Not sent (held)"), no error.
+ * _roci_form_mailed stays '0' from the insert.
+ *
+ * @param int $post_id
+ */
+function roci_form_record_mail_skipped( $post_id ) {
+    if ( ! $post_id ) {
+        return;
+    }
+
+    update_post_meta( $post_id, '_roci_mail_status', 'skipped' );
+    delete_post_meta( $post_id, '_roci_mail_error' );
 }

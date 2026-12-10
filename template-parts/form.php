@@ -41,9 +41,13 @@
  * · __label · __required · __help · __error · __input / __select /
  * __textarea · __hp · __turnstile · __actions · __submit · __success
  *
+ * TURNSTILE ACTION (8.13.1): data-action is roci_forms_turnstile_action()
+ * ("roci-form-{id}"); the server requires the same value back. An override
+ * of this part must print it the same way.
+ *
  * File:    template-parts/form.php
- * Version: 1.0.1
- * Updated: 2026-11-03
+ * Version: 1.0.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -167,7 +171,7 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
 
     <?php if ( $roci_key ) : ?>
         <div class="roci-form__turnstile">
-            <div class="cf-turnstile" data-sitekey="<?php echo esc_attr( $roci_key ); ?>" data-action="<?php echo esc_attr( substr( str_replace( '_', '-', $roci_form['id'] ), 0, 32 ) ); ?>"></div>
+            <div class="cf-turnstile" data-sitekey="<?php echo esc_attr( $roci_key ); ?>" data-action="<?php echo esc_attr( roci_forms_turnstile_action( $roci_form['id'] ) ); ?>"></div>
         </div>
     <?php endif; ?>
 

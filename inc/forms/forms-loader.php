@@ -57,9 +57,13 @@
  *
  * 1.2.0 (8.2.0) — requires forms-autoreply.php.
  *
+ * 1.2.1 (8.13.1) — roci_forms_turnstile_action(): the widget's action, one
+ * source for the markup and the server check. The client IP now keys one
+ * rate limit per IP across every form.
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.2.0
- * Updated: 2026-11-03
+ * Version: 1.2.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -97,10 +101,32 @@ function roci_forms_turnstile_keys() {
 }
 
 /**
+ * roci_forms_turnstile_action()
+ *
+ * The Turnstile widget's action for a form, "roci-form-{id}" (8.13.1). The
+ * form part prints it as data-action and roci_verify_turnstile() requires the
+ * same value back from Cloudflare, so a token solved for one form (or on
+ * another page) is refused for another. Cloudflare allows letters, digits,
+ * "-" and "_", at most 32 characters; anything else becomes "-".
+ *
+ * ⚠ A child that overrides template-parts/form.php must print this value, or
+ *   every token from its forms fails the check.
+ *
+ * @param  string $form_id
+ * @return string
+ */
+function roci_forms_turnstile_action( $form_id ) {
+    $action = preg_replace( '/[^A-Za-z0-9_-]/', '-', 'roci-form-' . (string) $form_id );
+
+    return substr( $action, 0, 32 );
+}
+
+/**
  * roci_forms_client_ip()
  *
- * The client IP for the rate limit — never stored (it is hashed into a
- * 10-minute transient key). REMOTE_ADDR by default; Cloudflare's
+ * The client IP for the rate limit — never stored (it is hashed into the
+ * rate-limit key, one per IP across every form, which expires with the
+ * window). REMOTE_ADDR by default; Cloudflare's
  * CF-Connecting-IP header only when the site defines ROCI_FORMS_TRUST_CF_IP
  * as true, because the header is client-supplied unless the site really sits
  * behind Cloudflare's proxy (decision D10).

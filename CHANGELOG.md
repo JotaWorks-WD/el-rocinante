@@ -4,6 +4,35 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.13.1] — 2026-12-10
+
+**FIX: forms hardening — held submissions stay out of the inbox, one rate limit per sender, a stricter Turnstile check, blocked-attempt counters.**
+
+**In plain English (2026-12-10):** Spam bots that skip the security check no longer reach your inbox, failed attempts now count against the sender's limit, and the form screen shows how much spam was blocked.
+
+**⚠ Deploy note: purge the page cache after updating** (`wp breeze purge --cache=all`). The Turnstile widget's action changed to `roci-form-{id}`, and the server now requires it. A page cached before the update still carries the old action, so its JavaScript submissions fail the security check until the cache is purged.
+
+PATCH. `inc/forms/forms-handler.php` 1.3.1, `inc/forms/forms-cpt.php` 1.2.1, `inc/forms/forms-loader.php` 1.2.1, `template-parts/form.php` 1.0.2. Only sites with `roci-forms` declared are affected.
+
+- **Held submissions are not emailed (sites WITH Turnstile keys).** A submission with no JavaScript and no token is still stored as held, but it sends no notification and no auto-reply. It is visible in the admin only.
+  - **New meta `_roci_hold_reason`** = `no_js` on a held submission.
+  - **`_roci_mail_status` gains `skipped`** (held, deliberately not mailed). `_roci_form_mailed` stays `'0'`.
+  - **New filter `roci_forms_notify_held( false, $post_id, $form_id )`.** Return true to mail held submissions "[Unverified]", as in 8.13.0. The auto-reply stays off for held submissions either way.
+  - **Admin:** the Status column and the submission screen read "Held: no JavaScript, not emailed" ("Held: no JavaScript" when mailed through the filter); the Mail column reads "Notification: Not sent (held)". Submissions held before 8.13.1 keep "Held — unverified".
+  - **Sites without Turnstile keys are unchanged.** There is no held state there; a no-JS submission is stored as new and emailed, byte-identical to 8.13.0.
+  - `roci_form_submitted` is unchanged: it still fires for every stored submission, held ones included, after storage, mail and auto-reply.
+- **Rate limit: one per IP across every form.** `roci_form_rate_key()` drops the form ID, so 5 submissions per 10 minutes counts all forms together (was 5 per form). `roci_form_rate_limit` still sets the limit; its `$form_id` is the form being sent.
+  - **Failed Turnstile checks count toward it**, so spraying tokens runs into the limit. Field errors, a missing token and the honeypot do not count.
+  - **Two storage paths.** With a persistent object cache (`wp_using_ext_object_cache()`, e.g. Object Cache Pro), the count is `wp_cache_add( $key, 0, 'roci_forms_rl', $window )` then `wp_cache_incr()`: atomic, fixed window. Otherwise the 8.13.0 transient (read then write, not atomic).
+- **Turnstile verification is stricter.** `roci_verify_turnstile( $token, $secret, $form_id = '' )`:
+  - **Timeout 5 seconds** (was 10). **New filter `roci_turnstile_timeout`** (minimum 1).
+  - **The response's `hostname` must be the site's host, with or without `www.`.** **New filter `roci_turnstile_allowed_hostnames( $hosts, $form_id )`**, for a staging host or Cloudflare's test keys.
+  - **The response's `action` must equal `roci_forms_turnstile_action( $form_id )`** (new helper: `roci-form-{id}`, reduced to Cloudflare's letters, digits, `-` and `_`, at most 32). The form part prints the same value as `data-action`. A child that overrides `template-parts/form.php` must print it too.
+  - A missing hostname or action, or a mismatch, is a failed check. An unreachable Cloudflare is still a failed check (fail-closed).
+- **Blocked counters.** **New option `roci_forms_blocked`** (autoload off): counts for `honeypot`, `turnstile_failed` and `rate_limited`, the time counting started and each type's last hit. No submission is stored and nothing is mailed for these. Totals only: no IP, no email, no text. The Submissions list shows one line above it: "Blocked since {date}: honeypot {n}, failed security check {n}, rate limited {n}." No reset UI; `wp option delete roci_forms_blocked` resets it. The counters are read then written, so two simultaneous hits may count as one.
+
+**Deploy:** update the parent, then purge the page cache (above). No setting changes.
+
 ## [8.13.0] — 2026-12-10
 
 **FEAT: standard security headers, sent from PHP on every site; accurate Design-tab notes.**

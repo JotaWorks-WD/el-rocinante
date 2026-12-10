@@ -17,8 +17,9 @@
  *   _roci_form_email    } the admin list can sort and the privacy exporter /
  *   _roci_form_site     } eraser can match on the email
  *   _roci_form_status   new | read | held (no security check could run)
+ *   _roci_hold_reason   why it is held: no_js (8.13.1; only on held rows)
  *   _roci_form_mailed   '1' | '0'  (kept for 8.0.x rows)
- *   _roci_mail_status   sent | failed  (8.1.0)
+ *   _roci_mail_status   sent | failed  (8.1.0) | skipped (8.13.1: held, not mailed)
  *   _roci_mail_error    the wp_mail_failed / PHPMailer text on failure, with
  *                       credentials scrubbed (8.1.0)
  *   _roci_autoreply_status   sent | failed | skipped  (8.2.0)
@@ -45,9 +46,14 @@
  * 1.2.0 (8.2.0) — the Mail column and the details box show the visitor's
  * auto-reply status beside the notification's.
  *
+ * 1.2.1 (8.13.1) — a held row stores _roci_hold_reason and, when it was not
+ * mailed, reads "Held: no JavaScript, not emailed" (Status) and "Not sent
+ * (held)" (Mail); one line above the list from roci_forms_blocked: "Blocked
+ * since {date}: honeypot {n}, failed security check {n}, rate limited {n}."
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.2.0
- * Updated: 2026-11-03
+ * Version: 1.2.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -154,7 +160,7 @@ function roci_store_submission( $form, $values, $held, $source ) {
             '_roci_form_status' => $held ? 'held' : 'new',
             '_roci_form_mailed' => '0',
             '_roci_form_source' => esc_url_raw( $source ),
-        ),
+        ) + ( $held ? array( '_roci_hold_reason' => 'no_js' ) : array() ), // 8.13.1
     ) ), true );
 
     return is_wp_error( $post_id ) ? 0 : (int) $post_id;
@@ -173,6 +179,30 @@ function roci_submission_statuses() {
         'read' => __( 'Read', 'rocinante' ),
         'held' => __( 'Held — unverified', 'rocinante' ),
     );
+}
+
+/**
+ * roci_submission_status_label()
+ *
+ * (8.13.1) A submission's status as shown in the list and on its screen. A
+ * held row with a reason says why, and whether it was mailed:
+ * "Held: no JavaScript, not emailed" / "Held: no JavaScript". A held row
+ * without a reason (stored before 8.13.1) keeps "Held — unverified".
+ *
+ * @param  int $post_id
+ * @return string
+ */
+function roci_submission_status_label( $post_id ) {
+    $statuses = roci_submission_statuses();
+    $status   = (string) get_post_meta( $post_id, '_roci_form_status', true );
+
+    if ( 'held' === $status && 'no_js' === get_post_meta( $post_id, '_roci_hold_reason', true ) ) {
+        return 'skipped' === roci_submission_mail_state( $post_id )['state']
+            ? __( 'Held: no JavaScript, not emailed', 'rocinante' )
+            : __( 'Held: no JavaScript', 'rocinante' );
+    }
+
+    return isset( $statuses[ $status ] ) ? $statuses[ $status ] : $status;
 }
 
 
@@ -202,7 +232,8 @@ add_filter( 'manage_roci_submission_posts_columns', 'roci_submission_columns' );
  * roci_submission_mail_state()
  *
  * A submission's notification delivery: array( 'state' => 'sent' | 'failed' |
- * 'unknown', 'error' => text ). 8.1.0 stores _roci_mail_status; an older row
+ * 'skipped' | 'unknown', 'error' => text ). 8.1.0 stores _roci_mail_status;
+ * 'skipped' (8.13.1) is a held row deliberately not mailed; an older row
  * falls back to _roci_form_mailed ('1' sent, '0' failed, nothing unknown).
  *
  * @param  int $post_id
@@ -212,7 +243,7 @@ function roci_submission_mail_state( $post_id ) {
     $status = (string) get_post_meta( $post_id, '_roci_mail_status', true );
     $error  = (string) get_post_meta( $post_id, '_roci_mail_error', true );
 
-    if ( 'sent' !== $status && 'failed' !== $status ) {
+    if ( 'sent' !== $status && 'failed' !== $status && 'skipped' !== $status ) {
         $legacy = (string) get_post_meta( $post_id, '_roci_form_mailed', true );
         $status = '1' === $legacy ? 'sent' : ( '0' === $legacy ? 'failed' : 'unknown' );
     }
@@ -254,9 +285,7 @@ function roci_submission_column( $column, $post_id ) {
             break;
 
         case 'roci_status':
-            $statuses = roci_submission_statuses();
-            $status   = (string) get_post_meta( $post_id, '_roci_form_status', true );
-            echo esc_html( isset( $statuses[ $status ] ) ? $statuses[ $status ] : $status );
+            echo esc_html( roci_submission_status_label( $post_id ) );
             break;
 
         case 'roci_mail':
@@ -264,6 +293,8 @@ function roci_submission_column( $column, $post_id ) {
             echo esc_html__( 'Notification:', 'rocinante' ) . ' ';
             if ( 'sent' === $mail['state'] ) {
                 echo '<span style="color:#00712e;">' . esc_html__( 'Sent', 'rocinante' ) . '</span>';
+            } elseif ( 'skipped' === $mail['state'] ) {
+                echo esc_html__( 'Not sent (held)', 'rocinante' );
             } elseif ( 'failed' === $mail['state'] ) {
                 echo '<strong style="color:#b32d2e;">' . esc_html__( 'Failed', 'rocinante' ) . '</strong>';
                 if ( '' !== $mail['error'] ) {
@@ -454,7 +485,6 @@ function roci_submission_details_box( $post ) {
     $values   = is_array( $values ) ? $values : array();
     $form_id  = (string) get_post_meta( $post->ID, '_roci_form_id', true );
     $form     = roci_get_form( $form_id );
-    $statuses = roci_submission_statuses();
     $status   = (string) get_post_meta( $post->ID, '_roci_form_status', true );
     $source   = (string) get_post_meta( $post->ID, '_roci_form_source', true );
     ?>
@@ -484,9 +514,16 @@ function roci_submission_details_box( $post ) {
     </table>
     <p>
         <strong><?php esc_html_e( 'Form:', 'rocinante' ); ?></strong> <?php echo esc_html( $form ? $form['label'] : $form_id ); ?>
-        · <strong><?php esc_html_e( 'Status:', 'rocinante' ); ?></strong> <?php echo esc_html( isset( $statuses[ $status ] ) ? $statuses[ $status ] : $status ); ?>
+        · <strong><?php esc_html_e( 'Status:', 'rocinante' ); ?></strong> <?php echo esc_html( roci_submission_status_label( $post->ID ) ); ?>
         <?php $mail = roci_submission_mail_state( $post->ID ); ?>
-        · <strong><?php esc_html_e( 'Email:', 'rocinante' ); ?></strong> <?php echo 'sent' === $mail['state'] ? esc_html__( 'sent', 'rocinante' ) : ( 'failed' === $mail['state'] ? esc_html__( 'failed', 'rocinante' ) : '—' ); ?>
+        · <strong><?php esc_html_e( 'Email:', 'rocinante' ); ?></strong> <?php
+        $roci_mail_labels = array(
+            'sent'    => __( 'sent', 'rocinante' ),
+            'failed'  => __( 'failed', 'rocinante' ),
+            'skipped' => __( 'not sent (held)', 'rocinante' ),
+        );
+        echo esc_html( isset( $roci_mail_labels[ $mail['state'] ] ) ? $roci_mail_labels[ $mail['state'] ] : '—' );
+        ?>
     </p>
     <?php if ( 'failed' === $mail['state'] && '' !== $mail['error'] ) : ?>
         <p><strong><?php esc_html_e( 'Mail error:', 'rocinante' ); ?></strong> <code><?php echo esc_html( $mail['error'] ); ?></code></p>
@@ -507,6 +544,9 @@ function roci_submission_details_box( $post ) {
     <?php endif; ?>
     <?php if ( 'held' === $status ) : ?>
         <p><?php esc_html_e( 'Held: the visitor\'s browser did not run JavaScript, so the security check could not run. It may be spam.', 'rocinante' ); ?></p>
+        <?php if ( 'skipped' === $mail['state'] ) : ?>
+            <p class="description"><?php esc_html_e( 'Not emailed and no confirmation sent: held submissions are kept here only. Reply from the address above if it is genuine.', 'rocinante' ); ?></p>
+        <?php endif; ?>
     <?php endif; ?>
     <?php
 }
@@ -519,6 +559,23 @@ function roci_submission_admin_notices() {
 
     if ( ! roci_forms_enabled() || ! $screen || 'roci_submission' !== $screen->post_type ) {
         return;
+    }
+
+    // 8.13.1: the blocked-attempt totals, one line above the list (list
+    // screen only, once anything has been counted).
+    if ( 'edit' === $screen->base ) {
+        $blocked = roci_forms_blocked();
+
+        if ( $blocked['since'] ) {
+            echo '<div class="notice notice-info inline"><p>' . esc_html( sprintf(
+                /* translators: 1: date, 2–4: counts. */
+                __( 'Blocked since %1$s: honeypot %2$s, failed security check %3$s, rate limited %4$s.', 'rocinante' ),
+                wp_date( get_option( 'date_format' ), $blocked['since'] ),
+                number_format_i18n( $blocked['counts']['honeypot'] ),
+                number_format_i18n( $blocked['counts']['turnstile_failed'] ),
+                number_format_i18n( $blocked['counts']['rate_limited'] )
+            ) ) . '</p></div>';
+        }
     }
 
     if ( ! roci_forms_turnstile_keys() ) {
