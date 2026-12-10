@@ -4,6 +4,21 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.12.1] — 2026-12-10
+
+**FIX: the Git Updater branch header is `Primary Branch: main`, not `GitHub Branch: main`.**
+
+**In plain English (2026-12-10):** Fixes theme updates failing on some sites because the updater looked for the wrong branch.
+
+PATCH. `style.css` header only; no code change.
+
+- **The symptom:** every site logged `el-rocinante:master - No commit found for the ref master`. Git Updater no longer reads the `GitHub Branch:` header, so it fell back to its default branch, `master`, which this repo does not have (its branch is `main`).
+- **The fix:** `GitHub Branch: main` → `Primary Branch: main`, on the same line, directly under `GitHub Theme URI`. Nothing else in the header changed except `Version`.
+- **Matches roci-standby,** which has used `Primary Branch: main` since 1.0.0.
+- **Children:** no change. No child `style.css` carries Git Updater headers.
+
+**Deploy:** parent only (`style.css`). A site still stuck on the old header may need a one-time manual update (or Git Updater's "Refresh Cache") before it reads the new one.
+
 ## [8.12.0] — 2026-11-21
 
 **FEAT: the site-level business node carries `areaServed`, from Theme Settings → Business → Areas Served.**
