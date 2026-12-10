@@ -289,7 +289,7 @@ MINOR. Only sites with `roci-forms` declared are affected. **No setting changes 
 
 **In plain English (2026-12-10):** Suspicious form messages are now kept aside for you to review instead of landing in your inbox, and real messages are never thrown away.
 
-**Child action:** none
+**Child action:** If the site uses roci-forms: purge the page cache after deploying (forms.js changed).
 
 **⚠ Deploy note: Switching a site needs a Breeze purge (forms.js changed)** (`wp breeze purge --cache=all`). Cached pages keep loading the old forms.js until the purge. Nothing breaks before it: those pages just send no timing, so the "sent too fast" signal stays quiet on them.
 
@@ -359,7 +359,7 @@ New files (all 1.0.0): `inc/forms/antibot/antibot.php`, `class-roci-antibot-turn
 
 **In plain English (2026-12-10):** Spam bots that skip the security check no longer reach your inbox, failed attempts now count against the sender's limit, and the form screen shows how much spam was blocked.
 
-**Child action:** if the child overrides `template-parts/form.php`: print `roci_forms_turnstile_action( $form_id )` as the Turnstile widget's `data-action`.
+**Child action:** If the child overrides template-parts/form.php: print roci_forms_turnstile_action( $form_id ) as the Turnstile widget's data-action. If the site uses roci-forms: purge the page cache after deploying.
 
 **⚠ Deploy note: purge the page cache after updating** (`wp breeze purge --cache=all`). The Turnstile widget's action changed to `roci-form-{id}`, and the server now requires it. A page cached before the update still carries the old action, so its JavaScript submissions fail the security check until the cache is purged.
 
@@ -521,7 +521,7 @@ PATCH. Every site now runs on Cloudways (Nginx, Breeze 2.6.6 + Varnish, Object C
 
 **In plain English (2026-12-10):** Fixes theme updates failing on some sites because the updater looked for the wrong branch.
 
-**Child action:** none
+**Child action:** If Git Updater reports 'No commit found for the ref master': change the installed wp-content/themes/el-rocinante/style.css header to `Primary Branch: main` once, then update (site step, no theme change).
 
 PATCH. `style.css` header only; no code change.
 
@@ -980,7 +980,7 @@ MINOR (new helpers, a new filter, a new Social field).
 
 **In plain English (2026-11-19):** Theme Settings now explains which options are ready for client editing, and the WhatsApp and map settings each do one clear job.
 
-**Child action:** read WhatsApp, Maps and footer text through `roci_whatsapp_url()`, `roci_maps_link_url()` / `roci_maps_embed_url()` and `roci_footer_tagline()` / `roci_footer_blurb()` / `roci_footer_logo_url()`, never a bare `roci_setting()`; if the child ships `footer.php`: move its markup into `template-parts/footer/site-footer.php` and delete `footer.php`.
+**Child action:** read WhatsApp, Maps and footer text through `roci_whatsapp_url()`, `roci_maps_link_url()` / `roci_maps_embed_url()` and `roci_footer_tagline()` / `roci_footer_blurb()` / `roci_footer_logo_url()`, never a bare `roci_setting()`; if the child ships footer.php without a deviation recorded in its CLAUDE.md: move its markup into template-parts/footer/site-footer.php and delete footer.php.
 
 MINOR (new helpers and one new setting). Nothing a live site renders changes: no child calls the new helpers yet, every stored value is read exactly as before, and the parent's own front-end output is unchanged.
 
@@ -1759,7 +1759,7 @@ A FAQ page with many questions reads better grouped ("Before You Book", "On the 
 
 **FEAT: the FAQ display (markup, accordion script, styles) moves into the parent. FIX: `jw_faq_schema()` prints once per post per request.**
 
-**Child action:** if the child ships its own FAQ accordion (`template-parts/faq.php`, script, styles) or a `jw_faq_heading` injector: delete them, use the parent's FAQ part and set `--color-surface-tint`; deploy the parent first.
+**Child action:** If the child ships its own FAQ accordion (template-parts/faq.php, script, styles): decide at the catch-up whether to switch to the parent's FAQ part (cleanup item 10). If it has a jw_faq_heading injector: delete it. Deploy the parent first.
 
 Minor: a new template part, helper, filter, field and script. **No child's output changes on deploy:** the parent's styles and script reach only markup carrying `.roci-faq`, which only the new parent part prints, and a child's own `template-parts/faq.php` still overrides the part child-first. Children switch in their own follow-up commits.
 
