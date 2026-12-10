@@ -14,6 +14,12 @@
  *                                      moved from Theme Settings → 404 log;
  *                                      the old slug roci-404-log redirects
  *                                      here with its query args.
+ *   Redirects (roci-insights-redirects) roci-404-log only (8.17.0, F2b): the
+ *                                      rule list, delete, "Add redirect"
+ *                                      (inc/404-log/redirects-admin.php).
+ *
+ * 1.1.0 (8.17.0): the Redirects submenu; the "Redirected" badge and the
+ * redirect form's spacing in the stylesheet.
  *
  * DASHBOARD — "Visitors" (replaces stats.php's widget, same id) and "404s
  * this week", each for the capability and only with its module.
@@ -26,8 +32,8 @@
  * and an arrow, never colour alone.
  *
  * File:    inc/insights/insights.php
- * Version: 1.0.0
- * Updated: 2026-11-19
+ * Version: 1.1.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -104,6 +110,14 @@ function roci_insights_menu() {
         $hook = add_submenu_page( 'roci-insights', __( '404 log', 'rocinante' ), __( '404 log', 'rocinante' ), $cap, 'roci-insights-404-log', 'roci_404_log_screen' );
         if ( $hook ) {
             add_action( 'load-' . $hook, 'roci_404_log_load' );
+        }
+    }
+
+    // 8.17.0 (F2b): Redirects, part of the 404 log module.
+    if ( roci_insights_has( '404' ) && function_exists( 'roci_redirects_screen' ) ) {
+        $hook = add_submenu_page( 'roci-insights', __( 'Redirects', 'rocinante' ), __( 'Redirects', 'rocinante' ), $cap, 'roci-insights-redirects', 'roci_redirects_screen' );
+        if ( $hook ) {
+            add_action( 'load-' . $hook, 'roci_redirects_load' );
         }
     }
 }
@@ -409,6 +423,10 @@ function roci_insights_styles() {
         .roci-badge{display:inline-block;padding:1px 8px;border:1px solid;border-radius:999px;font-size:12px;font-weight:600;line-height:1.6;white-space:nowrap}
         .roci-badge--404{background:#fcf0f1;border-color:#e65054;color:#8a2424}
         .roci-badge--suppressed{background:#f6f7f7;border-color:#8c8f94;color:#3c434a}
+<?php if ( roci_insights_has( '404' ) ) : // 8.17.0: redirects; nothing new without the 404 log. ?>
+        .roci-badge--redirected{background:#edfaef;border-color:#00a32a;color:#005c12}
+        .roci-redirect-form .form-table{margin-top:0}
+<?php endif; ?>
         .roci-ins .wp-list-table .column-hits,.roci-ins-num{text-align:right;font-variant-numeric:tabular-nums}
         .roci-ins .wp-list-table .column-hits{width:6em}
         .roci-ins .wp-list-table .column-kind{width:8.5em}

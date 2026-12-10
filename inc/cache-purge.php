@@ -27,10 +27,13 @@
  *   'maintenance'  Maintenance mode switched on or off (inc/maintenance-mode.php)
  *   'dark-mode'    the colour mode changed (inc/dark-mode.php)
  *   'llms-txt'     Theme Settings → SEO saved (inc/llms-txt.php)
+ *   'redirect'     a redirect added or deleted (inc/404-log/redirects.php, 8.17.0)
  *   'all'          the default, for a caller with no more specific reason
  *
+ * 1.0.1 (8.17.0): the 'redirect' context listed. Code unchanged.
+ *
  * File:    inc/cache-purge.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante

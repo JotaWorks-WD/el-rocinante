@@ -14,9 +14,16 @@
  * last seen as relative time (exact in title), hits right-aligned. Uses
  * inc/insights/insights.php's helpers and styles; the queries are unchanged.
  *
+ * 1.2.0 (8.17.0, F2b): under each URL a "Create redirect" row action (opens
+ * the form above the table: ?redirect_hash=…#roci-create-redirect,
+ * manage_options only); a URL a rule covers — matched as the front-end
+ * handler would, query ignored — shows a "Redirected" badge in the Kind
+ * column and "Redirected to {target}" instead. Nothing is written to the log
+ * table: delete the rule and the row reads as before.
+ *
  * File:    inc/404-log/class-roci-404-log-table.php
- * Version: 1.1.0
- * Updated: 2026-11-19
+ * Version: 1.2.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -229,7 +236,55 @@ class Roci_404_Log_Table extends WP_List_Table {
         return '<a href="' . esc_url( $href ) . '" target="_blank" rel="noopener noreferrer" title="' . esc_attr( $item['url'] ) . '"><code class="roci-trunc">' . esc_html( roci_insights_truncate( $item['url'], 70 ) ) . '</code><span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'rocinante' ) . '</span></a>';
     }
 
+    /**
+     * The rule covering a row's URL (as the front-end handler would match
+     * it), or null. 8.17.0.
+     *
+     * @param  array $item
+     * @return array|null
+     */
+    protected static function redirect_for( $item ) {
+        $id = roci_redirect_match( $item['url'] );
+
+        return null === $id ? null : roci_redirects()[ $id ];
+    }
+
+    /**
+     * 8.17.0: under the URL, "Create redirect" (the form above the table,
+     * manage_options only) — or, once a rule covers it, where it now goes.
+     */
+    protected function handle_row_actions( $item, $column_name, $primary ) {
+        if ( $column_name !== $primary ) {
+            return '';
+        }
+
+        $rule = self::redirect_for( $item );
+
+        if ( $rule ) {
+            return $this->row_actions( array(
+                /* translators: %s: the redirect's target. */
+                'roci_redirected' => '<a href="' . esc_url( roci_redirects_screen_url() ) . '">' . esc_html( sprintf( __( 'Redirected to %s', 'rocinante' ), $rule['target'] ) ) . '</a>',
+            ), true );
+        }
+
+        if ( ! current_user_can( 'manage_options' ) ) {
+            return '';
+        }
+
+        $url = add_query_arg( 'redirect_hash', $item['url_hash'], remove_query_arg( array( 'redirect_hash', 'deleted' ) ) ) . '#roci-create-redirect';
+
+        return $this->row_actions( array(
+            /* translators: %s: the missing URL. */
+            'roci_redirect' => '<a href="' . esc_url( $url ) . '" aria-label="' . esc_attr( sprintf( __( 'Create a redirect for %s', 'rocinante' ), $item['url'] ) ) . '">' . esc_html__( 'Create redirect', 'rocinante' ) . '</a>',
+        ) );
+    }
+
     protected function column_kind( $item ) {
+        // 8.17.0: a URL a redirect now covers is marked, whatever its kind.
+        if ( self::redirect_for( $item ) ) {
+            return '<span class="roci-badge roci-badge--redirected">' . esc_html__( 'Redirected', 'rocinante' ) . '</span>';
+        }
+
         return 'suppressed' === $item['kind']
             ? '<span class="roci-badge roci-badge--suppressed">' . esc_html__( 'Suppressed', 'rocinante' ) . '</span>'
             : '<span class="roci-badge roci-badge--404">' . esc_html__( '404', 'rocinante' ) . '</span>';

@@ -4,6 +4,34 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.17.0] — 2026-12-10
+
+**FEAT: "Create redirect" from the 404 log (F2b) — the missing-page report becomes a fix-it tool.**
+
+**In plain English (2026-12-10):** You can now fix a broken link straight from the 404 report by sending it to the right page.
+
+**⚠ Sites with a redirects mu-plugin: move its rules into Insights → Redirects at the site's catch-up.** None are in the repos. A plugin or mu-plugin that redirects the same URL on `init`, `parse_request` or `template_redirect` priority 0 runs first and wins; one on `template_redirect` after priority 1 never sees a URL this list redirects.
+
+MINOR. Only sites with `roci-404-log` declared are affected (jota.works today); without the flag nothing new is loaded, hooked or shown. **No setting changes and no cache purge needed.** New files (all 1.0.0): `inc/404-log/redirects.php`, `inc/404-log/redirects-admin.php`, `inc/404-log/class-roci-redirects-table.php`. Changed: `inc/404-log/404-log.php` 1.2.0, `inc/404-log/class-roci-404-log-table.php` 1.2.0, `inc/insights/insights.php` 1.1.0, `inc/cache-purge.php` 1.0.1 (docblock only).
+
+- **The store.** **New option `roci_redirects`** (autoload off): one rule per source, with `source`, `target`, `type` (301, the default, or 302), `created` (time and user), `hits` and `last_hit`.
+  - A **source** is a path from the domain root: leading slash, no domain, no trailing slash (except `/`), no fragment. A query string is kept only when the rule is given one, sorted so parameter order does not matter.
+  - A **target** is a same-site path (a full URL on this site, or a path without its leading slash, is turned into one) or an absolute `https://` URL on an allowed host.
+- **The handler.** **New `roci_redirect_handle()` on `template_redirect` priority 1:**
+  - after Maintenance mode (priority 0, which exits for visitors), so a site in maintenance shows the maintenance page and never a redirect;
+  - before the 404 logger (priority 10), so a redirected URL is not logged;
+  - archive suppression runs earlier still, in `pre_get_posts`, and only marks the query a 404, so a rule on a suppressed archive URL still redirects.
+  - **Exact match** (case-insensitive, percent-decoded; no regex or wildcards). `/old-page`, `/old-page/` and `/old-page?utm=x` all match a `/old-page` rule; a rule with a query matches only that query. The request's query is not passed on.
+  - GET and HEAD only, so a form POST is never turned into a GET. Same-site targets go through `wp_safe_redirect()`; an off-site target only while its host is still allowed. `X-Redirect-By: El Rocinante`. No-cache headers, so a deleted rule stops at once. Administrators' hits are not counted, as in the 404 log.
+- **Off-site targets.** **New filter `roci_redirect_allowed_hosts( array() )`**. Empty by default, so an off-site target is refused at save time. Checked again when a rule fires.
+- **Save guards.** **New `roci_redirect_add( $source, $target, $type )`** refuses, with a message: the same address as source and target; a chain (the target is itself a source, or the source is already another rule's target: one hop only); a source that is a published post or page; the home page; `wp-admin`, `wp-login.php` and `wp-json`; a second rule for the same source; an address with spaces; an `http://` or unlisted off-site target. **New `roci_redirect_delete( $ids )`.** Both purge the page cache with **`roci_purge_page_cache( 'redirect' )`** (a new context), once per action.
+- **The 404 log.** Under each URL, **Create redirect** opens the form above the table: the source from the log row (path only; any `?utm=…` is left off so every version redirects), shown read-only; the target with suggestions from the 300 most recently modified published pages and posts, or a typed path; 301 or 302. Once a rule covers a URL, its row shows a **Redirected** badge and "Redirected to {target}". Nothing is written to the log table, so deleting the rule restores the row.
+- **New Insights → Redirects** (`roci-insights-redirects`): the rules (old address, new address, type, hits, last hit, created and by whom), Delete as a row action and in bulk, and an **Add redirect** form for rules not from the log. A rule whose source has since become a published page, or whose off-site host is no longer allowed, says so.
+- **Security.** Every action checks a nonce (`roci_redirect_add`; `roci_redirect_delete_{id}`; `bulk-roci_redirects`) and `manage_options`. Results show as a one-time notice (transient `roci_redirect_notice_{user}`).
+- **New functions:** `roci_redirects()`, `roci_redirect_add()`, `roci_redirect_delete()`, `roci_redirect_match()`, `roci_redirect_normalize_source()`, `roci_redirect_normalize_target()`, `roci_redirect_source_is_content()`, `roci_redirect_allowed_hosts()`, `roci_redirect_handle()`; admin: `roci_redirect_form()`, `roci_redirect_log_panel()`, `roci_redirects_screen()`, `roci_redirects_load()`, `roci_redirect_add_action()`, class `Roci_Redirects_Table`.
+
+**Deploy:** update the parent. Nothing else.
+
 ## [8.16.0] — 2026-12-10
 
 **FEAT: review held submissions — release the real ones to your inbox, mark the rest as spam.**

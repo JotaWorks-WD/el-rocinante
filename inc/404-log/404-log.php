@@ -48,8 +48,13 @@
  * (when headers are not yet sent) before the record step, so the no-cache no
  * longer depends on core's 404 handling or on LiteSpeed's action.
  *
+ * 1.2.0 (El Rocinante 8.17.0, F2b): requires inc/404-log/redirects.php (the
+ * roci_redirects store + the template_redirect priority 1 handler, which runs
+ * before this logger) and, in the admin, redirects-admin.php; the screen
+ * shows the "Create redirect" form above the table (roci_redirect_log_panel()).
+ *
  * File:    inc/404-log/404-log.php
- * Version: 1.1.1
+ * Version: 1.2.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -59,6 +64,13 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 /** The table's schema version. Bump with any column change; dbDelta upgrades. */
 define( 'ROCI_404_LOG_DB_VERSION', '1.0.0' );
+
+// Redirects (8.17.0, F2b): the store and the front-end handler always (with
+// the flag); the screens in the admin only.
+require_once get_template_directory() . '/inc/404-log/redirects.php';
+if ( is_admin() ) {
+    require_once get_template_directory() . '/inc/404-log/redirects-admin.php';
+}
 
 
 // ============================================================
@@ -347,6 +359,7 @@ function roci_404_log_screen() {
             </p></div>
         <?php endif; ?>
         <p><?php echo esc_html( sprintf( /* translators: %d: days. */ __( 'Missing URLs visitors requested, one row per URL for the dates chosen. Logged-in administrators are not counted. Rows older than %d days are removed automatically.', 'rocinante' ), max( 1, (int) apply_filters( 'roci_404_log_retention_days', 90 ) ) ) ); ?></p>
+        <?php roci_redirect_log_panel(); // 8.17.0: the notice + the "Create redirect" form. ?>
         <h2 class="screen-reader-text"><?php esc_html_e( 'Summary for the dates chosen', 'rocinante' ); ?></h2>
         <?php echo roci_insights_404_cards( roci_insights_404_summary( $f['from'], $f['to'] ), true ); // Escaped in the builder. ?>
         <form method="get">
