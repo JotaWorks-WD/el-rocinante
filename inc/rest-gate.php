@@ -6,11 +6,13 @@
  * attachment and CPT REST responses for requesters without the capability.
  *
  * File:    inc/rest-gate.php
- * Version: 1.0.0
- * Updated: 2026-10-08
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Hook the gate onto every post type that is in the REST API.

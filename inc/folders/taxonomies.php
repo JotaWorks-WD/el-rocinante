@@ -17,15 +17,13 @@
  * public => false does not restrict the REST API.
  *
  * File:    inc/folders/taxonomies.php
- * Version: 1.7.1
- * Updated: 2026-07-30
+ * Version: 1.7.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

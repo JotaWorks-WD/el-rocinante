@@ -21,13 +21,13 @@
  * parent emits the hours in structured data only.
  *
  * File:    inc/schema/business-hours.php
- * Version: 1.0.0
- * Updated: 2026-10-17
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) { exit; }
+defined( 'ABSPATH' ) || exit;
 
 /**
  * The day map, Monday first.

@@ -35,13 +35,13 @@
  * output that no longer happens, so they are left in place.
  *
  * File:    inc/comment-suppression.php
- * Version: 1.1.0
- * Updated: 2026-11-04
+ * Version: 1.1.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

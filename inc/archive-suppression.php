@@ -19,13 +19,13 @@
  * has_archive at registration.
  *
  * File:    inc/archive-suppression.php
- * Version: 1.1.0
- * Updated: 2026-11-18
+ * Version: 1.1.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

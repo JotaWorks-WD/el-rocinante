@@ -14,15 +14,13 @@
  *   roci_enqueue_reorder_assets()         — enqueues dist/js/folders/folders-reorder.js
  *
  * File:    inc/folders/order.php
- * Version: 1.5.0
- * Updated: 2026-05-21
+ * Version: 1.5.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

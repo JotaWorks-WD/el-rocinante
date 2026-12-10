@@ -6,12 +6,13 @@
  * Add new field files here as post types and components are registered.
  *
  * File:    inc/metabox/metabox-loader.php
- * Version: 1.2.0
- * Updated: 2026-11-18
+ * Version: 1.2.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // METABOX FIELD LOADERS

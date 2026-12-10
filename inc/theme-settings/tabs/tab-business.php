@@ -20,13 +20,13 @@
  * and published as the site-level node's areaServed.
  *
  * File:    inc/theme-settings/tabs/tab-business.php
- * Version: 1.11.0
- * Updated: 2026-11-21
+ * Version: 1.11.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_business_group' );
 

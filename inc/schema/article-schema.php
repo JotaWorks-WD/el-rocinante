@@ -53,13 +53,13 @@
  * roci_schema_has_article_type().
  *
  * File:    inc/schema/article-schema.php
- * Version: 1.2.1
- * Updated: 2026-11-19
+ * Version: 1.2.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 /**

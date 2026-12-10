@@ -15,15 +15,17 @@
  * 1.8.0 (8.9.0) — roci_maintenance (the Maintenance tab's option, sanitizer
  *                  roci_sanitize_maintenance()); the snapshot gains logo_w /
  *                  logo_h.
+ * 1.8.1 (8.17.1) — docblock: roci_setting() says which reader to use when;
+ *                  the ABSPATH guard in the house form.
  *
  * File:    inc/theme-settings/settings-register.php
- * Version: 1.8.0
- * Updated: 2026-11-19
+ * Version: 1.8.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================
@@ -103,6 +105,29 @@ add_action( 'admin_enqueue_scripts', 'roci_settings_enqueue' );
 // 'primary'); legacy spellings are translated on read by the migration above.
 // ============================================================
 
+/**
+ * roci_setting()
+ *
+ * A Theme Settings tab's value: get_option( 'roci_' . $group )[ $key ], or
+ * $default when the key is absent or ''.
+ *
+ * WHICH READER WHEN:
+ *   roci_setting( $group, $key )          — site-wide Theme Settings (the tabs:
+ *                                           business, social, seo, integrations,
+ *                                           footer, design …). This function.
+ *   roci_get_setting_raw( $page, $field ) — a Pages-submenu field (one page's
+ *                                           content, MB Pro Settings Page), as
+ *                                           stored (inc/metabox/metabox-readers.php).
+ *   roci_get_field( $field )              — one post's own meta.
+ *   roci_get_setting()                    — deprecated 8.17.1; don't.
+ * For a value a child shows to visitors, prefer the named readers
+ * (roci_footer_tagline(), roci_phone_number() …) over a bare roci_setting().
+ *
+ * @param  string $group   The tab slug (the option is 'roci_' . $group).
+ * @param  string $key
+ * @param  mixed  $default
+ * @return mixed
+ */
 function roci_setting( $group, $key, $default = '' ) {
     $options = get_option( 'roci_' . $group, array() );
     return isset( $options[ $key ] ) && $options[ $key ] !== '' ? $options[ $key ] : $default;

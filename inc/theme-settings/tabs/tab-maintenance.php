@@ -26,13 +26,13 @@
  * unchanged.
  *
  * File:    inc/theme-settings/tabs/tab-maintenance.php
- * Version: 1.1.1
- * Updated: 2026-11-19
+ * Version: 1.1.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_maintenance_group' );
 $maintenance         = get_option( 'roci_maintenance', array() );

@@ -31,13 +31,13 @@
  * site's retention.
  *
  * File:    inc/forms/forms-review.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_submission_review_actions()

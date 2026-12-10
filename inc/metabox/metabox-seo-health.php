@@ -17,12 +17,13 @@
  * panel and to the preview, which does use it.
  *
  * File:    inc/metabox/metabox-seo-health.php
- * Version: 1.2.3
- * Updated: 2026-10-09
+ * Version: 1.2.4
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // SEO HEALTH PANEL

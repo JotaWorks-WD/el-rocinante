@@ -43,13 +43,13 @@
  * (roci_forms_verdict) gets the same 200 success as the honeypot.
  *
  * File:    inc/forms/forms-rest.php
- * Version: 1.3.0
+ * Version: 1.3.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_forms_register_rest()

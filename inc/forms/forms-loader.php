@@ -75,13 +75,13 @@
  * 1.5.0 (8.16.0) — requires forms-review.php (release, spam, not spam).
  *
  * File:    inc/forms/forms-loader.php
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_forms_enabled()

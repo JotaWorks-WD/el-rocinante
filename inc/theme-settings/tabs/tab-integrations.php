@@ -5,13 +5,13 @@
  * Included by settings-page.php inside roci_settings_page().
  *
  * File:    inc/theme-settings/tabs/tab-integrations.php
- * Version: 1.1.2
- * Updated: 2026-05-28
+ * Version: 1.1.3
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_integrations_group' );
 $integrations = get_option( 'roci_integrations', array() );

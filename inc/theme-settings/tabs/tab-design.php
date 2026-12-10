@@ -17,13 +17,13 @@
  * page and the admin colours."). Labels only.
  *
  * File:    inc/theme-settings/tabs/tab-design.php
- * Version: 2.1.2
+ * Version: 2.1.3
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_design_group' );
 

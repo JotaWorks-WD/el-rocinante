@@ -18,13 +18,13 @@
  * (roci_footer_logo_url()). Text only.
  *
  * File:    inc/theme-settings/tabs/tab-footer.php
- * Version: 1.2.1
- * Updated: 2026-11-19
+ * Version: 1.2.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_footer_group' );
 $footer      = get_option( 'roci_footer', array() );

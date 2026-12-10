@@ -21,13 +21,13 @@
  * roci_redirect_notice_{user}, 60 s).
  *
  * File:    inc/404-log/redirects-admin.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

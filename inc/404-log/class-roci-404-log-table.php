@@ -22,13 +22,13 @@
  * table: delete the rule and the row reads as before.
  *
  * File:    inc/404-log/class-roci-404-log-table.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 if ( ! class_exists( 'WP_List_Table' ) ) {
     require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';

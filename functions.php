@@ -6,7 +6,7 @@
  * loads includes, and outputs analytics/integration scripts.
  *
  * File:    functions.php
- * Version: 1.27.0
+ * Version: 1.27.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -92,10 +92,11 @@ add_action( 'wp_body_open', 'el_rocinante_render_loader', 5 );
 // wp_head at PRIORITY 7, just before the stylesheets (8), so the overlay is
 // styled from its first paint exactly as before (earlier, if anything).
 //
-// ⚠ A HAND-COPIED DUPLICATE OF components/_loader.scss (plus base/_base.scss's
-// root size), every selector in :where() so it has ZERO specificity: it only
-// fills the gap until the external sheet (same values) arrives, and any child
-// override still wins. Change a value in the SCSS and change it here — nothing
+// ⚠ KEEP IN SYNC WITH components/_loader.scss (Build repo). This is a
+// HAND-COPIED DUPLICATE of it (plus base/_base.scss's root size), every selector
+// in :where() so it has ZERO specificity: it only fills the gap until the
+// external sheet (same values) arrives, and any child override still wins.
+// Change a value in the SCSS and change it here, in the same release — nothing
 // warns. :where(html){font-size:62.5%} is deliberate: the loader sizes are rem.
 // The 8s failsafe's clock starts when this copy first styles the overlay; the
 // external sheet's identical declaration does not restart it.
@@ -685,7 +686,8 @@ require_once get_template_directory() . '/inc/llms-txt.php';
 
 
 // ============================================================
-// MAINTENANCE MODE — Theme Settings → SEO, inert while off (v8.5.0)
+// MAINTENANCE MODE — Theme Settings → Maintenance (its own tab since v8.9.0),
+// inert while off (v8.5.0)
 // ============================================================
 
 require_once get_template_directory() . '/inc/maintenance-mode.php';

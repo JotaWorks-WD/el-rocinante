@@ -78,13 +78,13 @@
  * read (a held or spam row is reviewed instead).
  *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_register_submission_cpt()

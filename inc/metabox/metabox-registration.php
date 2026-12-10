@@ -22,11 +22,13 @@
  * the result in a static variable.
  *
  * File:    inc/metabox/metabox-registration.php
- * Version: 1.0.2
- * Updated: 2026-05-27
+ * Version: 1.0.3
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
+
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // SEO META BOX — POST TYPE REGISTRATION

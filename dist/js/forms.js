@@ -65,8 +65,8 @@
  * and children already offset #main-content and their sections with
  * scroll-margin-top.
  *
- * File:    forms.js
- * Version: 1.3.0
+ * File:    dist/js/forms.js
+ * Version: 1.3.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante

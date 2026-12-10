@@ -40,13 +40,13 @@
  * eight keep their relative order.
  *
  * File:    inc/schema/social-platforms.php
- * Version: 1.3.0
- * Updated: 2026-11-19
+ * Version: 1.3.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) { exit; }
+defined( 'ABSPATH' ) || exit;
 
 /**
  * The social platform registry.

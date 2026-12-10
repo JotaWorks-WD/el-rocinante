@@ -15,13 +15,13 @@
  * (bing_places, second in the list, after Google Business Profile).
  *
  * File:    inc/theme-settings/tabs/tab-social.php
- * Version: 1.4.1
- * Updated: 2026-11-19
+ * Version: 1.4.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_social_group' );
 $social = get_option( 'roci_social', array() );

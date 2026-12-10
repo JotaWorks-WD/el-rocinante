@@ -19,13 +19,13 @@
  * capability this lacks, and would have to be written once per child.
  *
  * File:    inc/pages/page-assets.php
- * Version: 1.0.1
- * Updated: 2026-08-07
+ * Version: 1.0.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

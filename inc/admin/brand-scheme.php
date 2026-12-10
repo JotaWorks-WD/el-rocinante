@@ -32,15 +32,13 @@
  * roci_brand_palette(), the canonical store in inc/theme-settings/settings-register.php.
  *
  * File:    inc/admin/brand-scheme.php
- * Version: 1.2.0
- * Updated: 2026-07-26
+ * Version: 1.2.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
+defined( 'ABSPATH' ) || exit;
 
 /**
  * The scheme's key.

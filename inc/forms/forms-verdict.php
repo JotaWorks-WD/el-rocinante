@@ -48,13 +48,13 @@
  * Submissions review actions (forms-review.php). The live check is unchanged.
  *
  * File:    inc/forms/forms-verdict.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_forms_signals()

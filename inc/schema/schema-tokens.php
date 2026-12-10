@@ -23,13 +23,13 @@
  * without a search-replace.
  *
  * File:    inc/schema/schema-tokens.php
- * Version: 1.1.0
- * Updated: 2026-09-23
+ * Version: 1.1.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) { exit; }
+defined( 'ABSPATH' ) || exit;
 
 
 /**

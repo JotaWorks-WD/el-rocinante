@@ -19,8 +19,10 @@
  * country), added before roci_schema_data, so a child changes or removes it there.
  * The BlogPosting's isPartOf (v2.8.0) references the WebSite node's @id, which
  * this file records with roci_website_schema_id() once that node is filtered.
- * hreflang alternates are filterable via apply_filters('roci_hreflang_alternates')
- * for children that opt into multilingual output with add_theme_support('roci-i18n').
+ * hreflang alternates print only for children that opt into multilingual output
+ * with add_theme_support('roci-i18n') (v2.12.0; before, every site printed two
+ * self-referential ones), and are filterable there via
+ * apply_filters('roci_hreflang_alternates').
  *
  * JSON-LD blocks, in order: the per-page pasted schema (roci_schema_json), the
  * site-level business node (Business → name gate), the WebSite node on every
@@ -40,9 +42,10 @@
  * v2.11.0 (El Rocinante 8.12.4): the whole SEO block (meta through the Article
  * JSON-LD) is skipped while roci_seo_plugin_active() (inc/seo-plugins.php);
  * with no SEO plugin the output is byte-identical to 2.10.0.
+ * v2.12.0 (El Rocinante 8.17.1): hreflang only with roci-i18n.
  *
  * File:    header.php
- * Version: 2.11.0
+ * Version: 2.12.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -310,11 +313,18 @@
     $roci_schema_output   = $roci_schema_valid ? roci_schema_json_for_output( $roci_schema_expanded ) : '';
 
     // --------------------------------------------------------
-    // HREFLANG — self-referential default, filterable for i18n children
+    // HREFLANG — only with roci-i18n (v2.12.0, El Rocinante 8.17.1)
     //
-    // roci-i18n is OPT-IN. A child that does not call
-    // add_theme_support('roci-i18n') gets exactly today's output: the two
-    // self-referential alternates below, unchanged.
+    // roci-i18n is OPT-IN, and since v2.12.0 hreflang is printed ONLY on a
+    // site that declares it. A child that does not call
+    // add_theme_support('roci-i18n') prints no hreflang <link> at all. Before
+    // 2.12.0 every site printed the two self-referential alternates below (its
+    // own locale + x-default, both the canonical), which tell a search engine
+    // nothing on a single-language site. The <!-- hreflang --> banner still
+    // prints, so the <head> is otherwise byte-identical.
+    //
+    // On an opted-in site the two self-referential entries are still the
+    // DEFAULT the filter receives, exactly as before.
     //
     // The gate is the FLAG, never plugin-presence — installing a multilingual
     // plugin (e.g. Polylang) for any unrelated reason must never alter a
@@ -352,7 +362,7 @@
     if ( current_theme_supports( 'roci-i18n' ) ) {
         $roci_hreflang_alternates = apply_filters( 'roci_hreflang_alternates', $roci_hreflang_default );
     } else {
-        $roci_hreflang_alternates = $roci_hreflang_default;
+        $roci_hreflang_alternates = array();
     }
 
     // NO EMPTY content="" (v2.2.1). Below, every tag whose value can come out

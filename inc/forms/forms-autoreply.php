@@ -58,13 +58,13 @@
  * provider-neutral (it said "a failed Turnstile").
  *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /** Seconds an address waits before the same form will auto-reply to it again. */
 const ROCI_AUTOREPLY_WINDOW = 86400;

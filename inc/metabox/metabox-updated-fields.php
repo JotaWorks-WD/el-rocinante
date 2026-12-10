@@ -18,13 +18,13 @@
  * or not the line shows.
  *
  * File:    inc/metabox/metabox-updated-fields.php
- * Version: 1.0.0
- * Updated: 2026-11-18
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

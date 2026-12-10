@@ -76,13 +76,13 @@
  * litespeed_purge_all alone, which was a no-op on a Breeze + Varnish host.
  *
  * File:    inc/maintenance-mode.php
- * Version: 1.3.2
+ * Version: 1.3.3
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================
@@ -757,9 +757,16 @@ function roci_contrast_ratio( $a, $b ) {
  * roci_brand_page_colors()
  *
  * Internal. The fallback page's colours from a brand snapshot, every pair
- * contrast-checked. THE SAME ALGORITHM AS roci-standby's
- * roci_standby_colors() (the parent cannot rely on that file being present,
- * and that file cannot call this one): keep both in step.
+ * contrast-checked.
+ *
+ * ⚠ ONE ALGORITHM, TWO COPIES — CHANGE BOTH TOGETHER. The other copy is
+ * roci_standby_colors() + roci_standby_contrast() in the roci-standby theme
+ * (repo JotaWorks-WD/roci-standby, inc/standby-page.php). Both copies stay on
+ * purpose: roci-standby must never call a roci_ function (it renders with the
+ * parent absent or broken), and the parent cannot rely on roci-standby being
+ * installed. A change to a threshold, a fallback or the hover mix made here
+ * and not there gives the maintenance page and the standby page different
+ * colours for the same brand.
  *   text on surface ≥ 4.5, else the default text / surface pair;
  *   heading / muted on surface ≥ 4.5, else text (a missing muted is text);
  *   accent_text on accent ≥ 4.5, else #000 / #fff (the higher, if it

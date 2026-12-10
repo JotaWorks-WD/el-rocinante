@@ -7,7 +7,7 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.26.0
+ * Version: 1.26.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -72,6 +72,7 @@
  *   Template function calls require no changes when refactoring.
  */
 
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // IMAGE HELPERS

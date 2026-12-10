@@ -32,13 +32,13 @@
  * disables validation rather than failing every read. Opting in is per child.
  *
  * File:    inc/pages/page-registry.php
- * Version: 1.0.0
- * Updated: 2026-08-07
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

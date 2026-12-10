@@ -6,24 +6,38 @@
  * call these wrappers instead of MB Pro's underlying functions directly,
  * giving the codebase one layer of insulation from upstream API changes.
  *
- * Read wrappers in El Rocinante:
+ * Read wrappers in El Rocinante — WHICH TO USE WHEN:
  *
- *   - roci_get_field( $field_id, $object_id )       — postmeta (defined in functions.php)
- *   - roci_get_setting( $page, $field, $default )   — MB Pro Settings Pages, hydrated
- *   - roci_get_setting_raw( $page, $field, $default ) — the same option row, raw
- *   - roci_setting( $tab, $key, $default )          — legacy Theme Settings
+ *   - roci_get_field( $field_id, $object_id )         — postmeta, one post's own
+ *                                                       fields (defined in functions.php)
+ *   - roci_get_setting_raw( $page, $field, $default ) — a Pages-submenu (MB Pro
+ *                                                       Settings Page) field, as
+ *                                                       stored. THE per-page reader:
+ *                                                       every child aliases it
+ *   - roci_setting( $tab, $key, $default )            — a Theme Settings tab
+ *                                                       (site-wide: business, SEO,
+ *                                                       integrations …)
+ *   - roci_get_setting( $page, $field, $default )     — DEPRECATED 8.17.1 (no
+ *                                                       callers): the same row as
+ *                                                       roci_get_setting_raw(),
+ *                                                       hydrated by MB Pro
  *
  * This file houses roci_page_option_prefix(), roci_get_setting() and
  * roci_get_setting_raw(). roci_get_field() and roci_setting() live in their
  * existing locations for backward compatibility and may be consolidated here
  * in a future refactor.
  *
+ * 1.3.0 (8.17.1) — roci_get_setting() deprecated (_deprecated_function); the
+ * which-to-use list above; the ABSPATH guard.
+ *
  * File:    inc/metabox/metabox-readers.php
- * Version: 1.2.0
- * Updated: 2026-08-07
+ * Version: 1.3.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
+
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // SETTINGS PAGE — READ WRAPPER
@@ -49,12 +63,24 @@ function roci_page_option_prefix() {
 
 
 /**
- * Read a field value from an MB Pro Settings Page.
+ * Read a field value from an MB Pro Settings Page, HYDRATED.
  *
- * The canonical API for reading per-page content fields stored in the
- * Pages submenu under Theme Settings. All page templates in all child
- * themes should read through this wrapper — never call rwmb_meta()
- * directly for Settings Page reads.
+ * ⚠ DEPRECATED since El Rocinante 8.17.1 — it had no callers in the parent
+ * or any child. Calling it fires _deprecated_function() (a notice under
+ * WP_DEBUG) and otherwise works exactly as before.
+ *
+ *   USE INSTEAD: roci_get_setting_raw( $page, $field, $default ) — the same
+ *   option row as stored (a bare attachment ID, not an image array). That is
+ *   what every child reads.
+ *
+ *   ONLY IF YOU REALLY NEED MB Pro's hydration (an image field as an array,
+ *   an expanded clone group) — the behaviour this function had — call
+ *   rwmb_meta( $field, array( 'object_type' => 'setting' ),
+ *   roci_page_option_prefix() . $page ) behind a function_exists( 'rwmb_meta' )
+ *   guard, as the body below does.
+ *
+ * It was once described as "the canonical API for reading per-page content";
+ * it never was in practice — every child reads raw.
  *
  * Option name convention: the wrapper builds the option name via
  * roci_page_option_prefix() — default 'roci_page_' — appended with the
@@ -93,6 +119,8 @@ function roci_page_option_prefix() {
  * @return mixed           The field value, or $default if not set.
  */
 function roci_get_setting( $page, $field, $default = '' ) {
+
+    _deprecated_function( __FUNCTION__, '8.17.1', "roci_get_setting_raw() for the stored value, or rwmb_meta( \$field, array( 'object_type' => 'setting' ), roci_page_option_prefix() . \$page ) for MB Pro's hydrated value" );
 
     // Guard: MB Pro not active. Templates should still render.
     //
@@ -155,13 +183,17 @@ function roci_get_setting( $page, $field, $default = '' ) {
  *
  * WHEN TO USE EACH
  *
- *   roci_get_setting()     — when the template wants MB Pro's hydrated
- *                            field data (full image arrays, expanded
- *                            groups). Requires MB Pro to be active.
+ *   roci_get_setting_raw() — THE DEFAULT for any Pages-submenu field: a bare
+ *                            scalar or attachment ID. Works whether or not
+ *                            MB Pro is active; reads directly from wp_options.
+ *                            Children alias it (fpp_setting(), rjk_setting()).
  *
- *   roci_get_setting_raw() — when the template expects a bare scalar or
- *                            attachment ID. Works whether or not MB Pro
- *                            is active; reads directly from wp_options.
+ *   roci_setting()         — not this row at all: a Theme Settings tab's
+ *                            site-wide value (settings-register.php).
+ *
+ *   roci_get_setting()     — DEPRECATED 8.17.1. It returned MB Pro's hydrated
+ *                            field data (full image arrays, expanded groups);
+ *                            for that, call rwmb_meta() as its docblock says.
  *
  * This function shares the 'roci_page_option_prefix' filter with
  * roci_get_setting(), so child-prefix overrides apply automatically —

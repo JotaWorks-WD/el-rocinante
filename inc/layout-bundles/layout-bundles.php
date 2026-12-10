@@ -8,8 +8,8 @@
  * unaffected — a bundle registers nothing until its flag is present.
  *
  * File:    inc/layout-bundles/layout-bundles.php
- * Version: 1.0.0
- * Updated: 2026-07-09
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  *
@@ -62,6 +62,8 @@
  *
  * No existing bundle is touched, and no non-opted-in site is affected.
  */
+
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // LAYOUT BUNDLE LOADERS

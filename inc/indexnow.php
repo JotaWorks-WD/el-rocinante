@@ -70,13 +70,13 @@
  *     wp option delete roci_indexnow_key roci_indexnow_log
  *
  * File:    inc/indexnow.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

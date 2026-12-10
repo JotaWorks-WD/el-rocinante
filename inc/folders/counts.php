@@ -22,15 +22,13 @@
  *   a scoped $wpdb->get_var() query and adjust the caching accordingly.
  *
  * File:    inc/folders/counts.php
- * Version: 1.3.0
- * Updated: 2026-05-21
+ * Version: 1.3.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

@@ -15,13 +15,13 @@
  * that lists types MUST read this function so the filter reaches all three.
  *
  * File:    inc/schema/business-types.php
- * Version: 1.0.2
- * Updated: 2026-10-17
+ * Version: 1.0.3
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) { exit; }
+defined( 'ABSPATH' ) || exit;
 
 /**
  * The business type taxonomy.

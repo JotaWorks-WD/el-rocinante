@@ -15,13 +15,13 @@
  * 1.1.0 (8.2.0) — roci_mail_tab_extra at the foot (the auto-reply previews).
  *
  * File:    inc/theme-settings/tabs/tab-mail.php
- * Version: 1.1.0
- * Updated: 2026-11-03
+ * Version: 1.1.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_mail_group' );
 

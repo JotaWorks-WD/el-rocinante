@@ -9,13 +9,13 @@
  * read as a failure there.
  *
  * File:    inc/theme-settings/settings-ajax.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

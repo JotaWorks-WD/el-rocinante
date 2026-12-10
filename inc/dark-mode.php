@@ -36,13 +36,13 @@
  * litespeed_purge_all alone.
  *
  * File:    inc/dark-mode.php
- * Version: 1.0.1
+ * Version: 1.0.2
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

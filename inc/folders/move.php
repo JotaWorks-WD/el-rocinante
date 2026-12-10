@@ -19,15 +19,13 @@
  *                                            handle class, data attribute and JS config (v1.6.0)
  *
  * File:    inc/folders/move.php
- * Version: 1.6.0
- * Updated: 2026-10-09
+ * Version: 1.6.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

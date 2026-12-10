@@ -8,13 +8,13 @@
  * ordinary one (stored and emailed, never held). No script, no markup.
  *
  * File:    inc/forms/antibot/class-roci-antibot-none.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Roci_Antibot_None

@@ -5,8 +5,8 @@
  * per-type field group visibility on the Business tab, and the
  * repeatable amenity rows within it.
  *
- * File:    theme-settings.js
- * Version: 1.4.1
+ * File:    dist/js/theme-settings.js
+ * Version: 1.4.2
  * Updated: 2026-10-09
  *
  * @package ElRocinante

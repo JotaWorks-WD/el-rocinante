@@ -46,13 +46,13 @@
  * which the forms module stores on each submission.
  *
  * File:    inc/mail/mail.php
- * Version: 1.0.0
- * Updated: 2026-11-03
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

@@ -115,13 +115,13 @@
  * the page POST reads roci_elapsed_ms.
  *
  * File:    inc/forms/forms-handler.php
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_handle_form_post()

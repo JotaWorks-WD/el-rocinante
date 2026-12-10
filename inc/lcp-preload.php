@@ -51,13 +51,13 @@
  * declined by the helpers, so its descriptor emits nothing.
  *
  * File:    inc/lcp-preload.php
- * Version: 1.0.2
- * Updated: 2026-10-08
+ * Version: 1.0.3
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) { exit; }
+defined( 'ABSPATH' ) || exit;
 
 
 /**

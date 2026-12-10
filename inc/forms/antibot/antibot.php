@@ -32,13 +32,13 @@
  * AFTER the neutral ones, so a hook written for 8.13.1 still has the last word.
  *
  * File:    inc/forms/antibot/antibot.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Roci_Antibot_Provider — what every provider implements.

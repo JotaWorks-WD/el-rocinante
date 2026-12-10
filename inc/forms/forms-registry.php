@@ -48,13 +48,13 @@
  * and at least one value.
  *
  * File:    inc/forms/forms-registry.php
- * Version: 1.1.0
- * Updated: 2026-11-03
+ * Version: 1.1.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_forms_field_types()

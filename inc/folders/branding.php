@@ -18,15 +18,13 @@
  * fallback, and this override lands on top of it at runtime.
  *
  * File:    inc/folders/branding.php
- * Version: 1.0.2
- * Updated: 2026-08-09
+ * Version: 1.0.3
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

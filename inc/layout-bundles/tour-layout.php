@@ -22,11 +22,13 @@
  * and are called by the child template only when this bundle is active.
  *
  * File:    inc/layout-bundles/tour-layout.php
- * Version: 1.0.0
- * Updated: 2026-07-09
+ * Version: 1.0.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
+
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // TOUR LAYOUT BUNDLE — SINGLE GATE

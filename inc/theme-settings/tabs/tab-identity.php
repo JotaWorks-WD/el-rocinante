@@ -5,13 +5,13 @@
  * Included by settings-page.php inside roci_settings_page().
  *
  * File:    inc/theme-settings/tabs/tab-identity.php
- * Version: 1.1.3
- * Updated: 2026-10-08
+ * Version: 1.1.4
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_identity_group' );
 

@@ -33,13 +33,13 @@
  * 1.0.1 (8.17.0): the 'redirect' context listed. Code unchanged.
  *
  * File:    inc/cache-purge.php
- * Version: 1.0.1
+ * Version: 1.0.2
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * roci_purge_page_cache()

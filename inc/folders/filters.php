@@ -15,15 +15,13 @@
  *     for bulk organize on the Media Library
  *
  * File:    inc/folders/filters.php
- * Version: 2.7.0
- * Updated: 2026-08-09
+ * Version: 2.7.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

@@ -11,12 +11,13 @@
  * failsafe is in header.php.
  *
  * File:    inc/metabox/metabox-schema-fields.php
- * Version: 1.3.0
- * Updated: 2026-09-04
+ * Version: 1.3.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // METABOX — SCHEMA FIELD GROUP

@@ -54,13 +54,13 @@
  * shows the "Create redirect" form above the table (roci_redirect_log_panel()).
  *
  * File:    inc/404-log/404-log.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /** The table's schema version. Bump with any column change; dbDelta upgrades. */
 define( 'ROCI_404_LOG_DB_VERSION', '1.0.0' );

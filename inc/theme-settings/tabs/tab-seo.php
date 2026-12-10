@@ -15,13 +15,13 @@
  * tab (tabs/tab-maintenance.php, option roci_maintenance).
  *
  * File:    inc/theme-settings/tabs/tab-seo.php
- * Version: 1.4.0
- * Updated: 2026-11-19
+ * Version: 1.4.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_seo_group' );
 $seo        = get_option( 'roci_seo', array() );

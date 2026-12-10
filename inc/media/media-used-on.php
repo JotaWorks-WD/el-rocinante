@@ -15,13 +15,13 @@
  * for every child theme that registers Settings Pages via MB Pro.
  *
  * File:    inc/media/media-used-on.php
- * Version: 1.0.1
- * Updated: 2026-06-14
+ * Version: 1.0.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

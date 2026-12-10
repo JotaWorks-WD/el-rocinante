@@ -19,12 +19,14 @@
  * on an indexable page (filter roci_robots_extra_directives), core's directive
  * lost with the unhooked wp_robots().
  *
- * File:    metabox-seo-fields.php
- * Version: 1.7.0
+ * File:    inc/metabox/metabox-seo-fields.php
+ * Version: 1.7.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
+
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // METABOX — SEO FIELD GROUP

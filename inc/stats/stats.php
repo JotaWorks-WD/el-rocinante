@@ -46,13 +46,13 @@
  *     wp option delete roci_stats_db_version
  *
  * File:    inc/stats/stats.php
- * Version: 1.1.1
- * Updated: 2026-11-19
+ * Version: 1.1.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /** The tables' schema version. Bump with any column change; dbDelta upgrades. */
 define( 'ROCI_STATS_DB_VERSION', '1.0.0' );

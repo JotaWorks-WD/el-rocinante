@@ -50,13 +50,13 @@
  * roci_seo_plugin_notice_dismissed) through a nonce'd link.
  *
  * File:    inc/seo-plugins.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

@@ -16,13 +16,13 @@
  * Settings Page's tab script also binds to (it snapped back to "All pages").
  *
  * File:    inc/pages/pages-register.php
- * Version: 2.2.1
- * Updated: 2026-11-19
+ * Version: 2.2.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

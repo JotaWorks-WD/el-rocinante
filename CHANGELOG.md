@@ -4,6 +4,63 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.17.1] — 2026-12-10
+
+**CHORE: hygiene from the 2026-12-10 cleanup list (items 7–24). One deprecation, one `<head>` change, sixteen empty files deleted, and the rest documentation.**
+
+**In plain English (2026-12-10):** A behind-the-scenes tidy-up. The only visible change: single-language sites no longer print two unneeded language tags.
+
+PATCH. **No setting changes and no cache purge needed.** The hreflang change reaches each page as its cache refreshes. Out of scope: item 10 (FAQ accordion), 17 (text domain), 21 (done in 8.12.1), 23 (analytics policy).
+
+### Deprecated
+
+- **`roci_get_setting()` is deprecated** (`inc/metabox/metabox-readers.php` 1.3.0). It had 0 callers in the parent, the Boilerplate or any child. It still works, and now fires `_deprecated_function()` (a notice under `WP_DEBUG`).
+  - **Use `roci_get_setting_raw()`** for the same option row as stored. It's what every child already reads.
+  - **For MB Pro's hydration** (an image field as an array, an expanded clone group), call `rwmb_meta( $field, array( 'object_type' => 'setting' ), roci_page_option_prefix() . $page )` behind `function_exists( 'rwmb_meta' )`. That's exactly what the deprecated function does.
+- The docblocks of `roci_setting()` (`inc/theme-settings/settings-register.php` 1.8.1), `roci_get_setting()` and `roci_get_setting_raw()` now say which reader to use when.
+
+### hreflang only with `roci-i18n` (`header.php` 2.12.0)
+
+- **Without `add_theme_support( 'roci-i18n' )`, no hreflang `<link>` prints.** Until now every site printed two self-referential alternates (its own locale and `x-default`, both the canonical), which tell a search engine nothing on a single-language site. No child declares the flag, so every live site drops the two lines.
+- The `<!-- hreflang -->` banner still prints. Checked on the front page, a page, a post and a CPT single: each `<head>` is byte-identical to 8.17.0 except those two lines.
+- **With the flag, nothing changes.** The same two rows are the default `roci_hreflang_alternates` receives (`array()` on a route with no canonical), and the output is byte-identical to 8.17.0.
+
+### Deleted
+
+- **The eight empty `dist/css/page-*.css`** (home, service, discover, faq, blog, single, 404, search). They were 0 bytes and never loaded:
+  - `roci_enqueue_page_bundle()` reads only the active child's `dist/css/`;
+  - on a parent-only install, its zero-byte guard skipped them.
+- **In the Build repo (gulpfile 1.4.0):** the eight `scss/pages/page-*.scss` stubs and the gulp page task. `style.css`, `admin-folders.css` and `admin-brand-scheme.css` rebuild byte-identical.
+- Per-page bundles stay a child feature, unchanged.
+
+### One ABSPATH style across `inc/`
+
+Every PHP file under `inc/` (82) now opens with its docblock and then `defined( 'ABSPATH' ) || exit;`.
+- **Added to 13 files that had no guard:**
+  - `inc/blog-shortcodes.php`, `inc/helpers.php`, `inc/rest-gate.php`;
+  - `inc/layout-bundles/layout-bundles.php` and `tour-layout.php`;
+  - `inc/metabox/metabox-faq-fields.php`, `metabox-loader.php`, `metabox-readers.php`, `metabox-registration.php`, `metabox-schema-fields.php`, `metabox-seo-fields.php`, `metabox-seo-health.php` and `metabox-seo-preview.php`.
+- **Converted 66 files from the three other styles:**
+  - `if ( ! defined( 'ABSPATH' ) ) exit;`
+  - the braced block over three lines
+  - `if ( ! defined( 'ABSPATH' ) ) { exit; }`
+- Each of those 79 files is patch-bumped; the docblock tables list them all.
+- Template files outside `inc/` are unchanged.
+
+### Documentation only (no behaviour change)
+
+- **The contrast algorithm** (`inc/maintenance-mode.php` 1.3.3): `roci_brand_page_colors()` names roci-standby's `roci_standby_colors()` as the other copy, with "change both together". Both copies stay, because roci-standby must never call a `roci_` function. roci-standby's docblock names this one.
+- **The loader's critical CSS** (`functions.php` 1.27.1): "keep in sync with `components/_loader.scss`", and the reverse note in the SCSS. No build change.
+- **`jw_faq_heading`** (`inc/metabox/metabox-faq-fields.php` 1.4.1): children don't need to inject the field. The parent's priority-30 dedupe covers it, and an older child's injector is safe to delete.
+- **`template-parts/entry-meta.php`** 1.1.1: `$args['context']` is accepted for children and unused by the parent.
+- **Stale docblocks fixed:**
+  - `metabox-seo-fields.php` (`File:` gave the bare filename);
+  - `inc/theme-settings/settings-loader.php` (it said "Replace inc/theme-settings.php with this file");
+  - the `functions.php` Maintenance banner (it said "under the SEO tab"; the tab is its own since 8.9.0);
+  - the `File:` fields of `dist/js/faq-accordion.js` 1.0.1, `dist/js/forms.js` 1.3.1 and `dist/js/theme-settings.js` 1.4.2 (bare filenames, not `dist/js/…`).
+
+---
+
 ## [8.17.0] — 2026-12-10
 
 **FEAT: "Create redirect" from the 404 log (F2b) — the missing-page report becomes a fix-it tool.**

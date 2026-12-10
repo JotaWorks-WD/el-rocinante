@@ -21,8 +21,8 @@
  * aria-controls, hidden) plus inline style.height. The ARIA contract is in the
  * part's docblock.
  *
- * File:    faq-accordion.js
- * Version: 1.0.0
+ * File:    dist/js/faq-accordion.js
+ * Version: 1.0.1
  * Updated: 2026-10-17
  *
  * @package ElRocinante

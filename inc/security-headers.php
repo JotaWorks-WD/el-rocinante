@@ -50,13 +50,13 @@
  *     Maintenance page does get them (it renders after send_headers).
  *
  * File:    inc/security-headers.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 /**

@@ -29,13 +29,13 @@
  * 1.0.1 (8.15.0) — docblock only: what the pipeline now does with a low score.
  *
  * File:    inc/forms/antibot/class-roci-antibot-recaptcha-v3.php
- * Version: 1.0.1
+ * Version: 1.0.2
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Roci_Antibot_Recaptcha_V3

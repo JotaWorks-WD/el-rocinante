@@ -9,8 +9,8 @@
  * so the functions are available, but registration is left to the child.
  *
  * File:    inc/blog-shortcodes.php
- * Version: 1.2.1
- * Updated: 2026-11-18
+ * Version: 1.2.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  *
@@ -59,6 +59,7 @@
  *   are output directly without additional escaping.
  */
 
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // ICON HELPERS

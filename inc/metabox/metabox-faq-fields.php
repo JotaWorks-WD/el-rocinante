@@ -25,12 +25,13 @@
  * Note: collapsible groups require Meta Box Pro — not used here.
  *
  * File:    inc/metabox/metabox-faq-fields.php
- * Version: 1.4.0
- * Updated: 2026-10-21
+ * Version: 1.4.1
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
+defined( 'ABSPATH' ) || exit;
 
 // ============================================================
 // METABOX — FAQ FIELD GROUP
@@ -107,13 +108,17 @@ add_filter( 'rwmb_meta_boxes', function( $meta_boxes ) {
  * render of a NAMED section (v1.4.0) — that H2 is the section's name — only to
  * an unsectioned render.
  *
- * ⚠ PRIORITY 30, AND SKIPPED WHEN THE BOX ALREADY HAS THE FIELD. A child may
- *   still inject its own jw_faq_heading field into this box at priority 20
- *   (the reference child does, from before the parent owned the part). The
- *   parent then adds nothing, so the edit screen never shows two inputs with
- *   one name. Once the child drops its injector, this one takes over the SAME
- *   meta key, so every heading already saved survives. Do not lower the
- *   priority below the child's.
+ * ⚠ CHILDREN DO NOT NEED TO INJECT jw_faq_heading. This function adds it to
+ *   every FAQ box. A NEW child registers nothing for the heading: no
+ *   rwmb_meta_boxes callback, no field config.
+ *
+ * ⚠ PRIORITY 30, AND SKIPPED WHEN THE BOX ALREADY HAS THE FIELD (the dedupe).
+ *   An OLDER child may still inject its own jw_faq_heading field into this box
+ *   at priority 20 (some do, from before the parent owned the part). The parent
+ *   then adds nothing, so the edit screen never shows two inputs with one name.
+ *   That injector is now redundant and safe to delete: once it goes, this one
+ *   takes over the SAME meta key, so every heading already saved survives. Do
+ *   not lower the priority below 20.
  *
  * ⚠ NO 'std'. The field must save empty: a saved default would make every
  *   page override itself with a string the editor never chose.

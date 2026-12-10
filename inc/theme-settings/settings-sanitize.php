@@ -53,13 +53,13 @@
  *                  change.
  *
  * File:    inc/theme-settings/settings-sanitize.php
- * Version: 1.17.1
- * Updated: 2026-11-21
+ * Version: 1.17.2
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 function roci_sanitize_design( $input ) {

@@ -13,13 +13,13 @@
  *                  (inline, and after the redirect via roci_logo_error).
  *
  * File:    inc/theme-settings/settings-page.php
- * Version: 1.4.0
+ * Version: 1.4.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+defined( 'ABSPATH' ) || exit;
 
 
 // ============================================================

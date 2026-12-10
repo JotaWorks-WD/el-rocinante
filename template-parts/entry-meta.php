@@ -22,8 +22,14 @@
  * roci_reading_time() gives the minutes). An override that wants the updated
  * date calls roci_updated_date_line() itself. Never fork single.php for it.
  *
+ * $args['context'] — ACCEPTED FOR CHILDREN, UNUSED BY THE PARENT. single.php
+ * passes 'single'; this default ignores it and renders the same line wherever
+ * it is loaded. It exists so a child's override can tell its callers apart
+ * (e.g. a 'card' context for a shorter line) without a second part. Read it
+ * as $args['context'] ?? ''. Comment-only note (v1.1.1, El Rocinante 8.17.1).
+ *
  * File:    template-parts/entry-meta.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-11-18
  *
  * @package ElRocinante
