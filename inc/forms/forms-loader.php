@@ -19,6 +19,9 @@
  * THE MODULE, file by file:
  *   forms-loader.php    the gate, the Turnstile key reader, the client IP, the
  *                       Integrations → Forms settings section
+ *   antibot/            the bot-check providers (8.14.0): antibot.php
+ *                       (ROCI_ANTIBOT_PROVIDER, roci_antibot(), the interface)
+ *                       and one class each for turnstile, recaptcha_v3, none
  *   forms-registry.php  the roci_forms filter → roci_get_forms() / roci_get_form()
  *   forms-render.php    [roci_form id="…"], the part's args, roci_form_classes
  *   forms-handler.php   the POST: honeypot, rate limit, Turnstile, validation,
@@ -44,7 +47,9 @@
  *   4. styles the .roci-form BEM classes; may add its button class through
  *      roci_form_classes
  *   5. on the server: ROCI_TURNSTILE_SITE_KEY + ROCI_TURNSTILE_SECRET_KEY in
- *      wp-config.php, working SMTP, and Theme Settings → Business → Email
+ *      wp-config.php (or, 8.14.0, ROCI_ANTIBOT_PROVIDER 'recaptcha_v3' with
+ *      ROCI_RECAPTCHA_SITE_KEY + ROCI_RECAPTCHA_SECRET_KEY), working SMTP,
+ *      and Theme Settings → Business → Email
  *
  * CACHING: the GET markup carries NO per-visitor value (no nonce, no
  * timestamp; the Turnstile token is made in the browser), POST responses are
@@ -61,8 +66,12 @@
  * source for the markup and the server check. The client IP now keys one
  * rate limit per IP across every form.
  *
+ * 1.3.0 (8.14.0) — requires antibot/antibot.php (the provider layer); the
+ * settings section names the active provider and its constants
+ * (roci_antibot_keys_hint()).
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.2.1
+ * Version: 1.3.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -176,20 +185,25 @@ function roci_forms_settings_section() {
 
     $integrations = get_option( 'roci_integrations', array() );
     $recipient    = isset( $integrations['forms_recipient'] ) ? $integrations['forms_recipient'] : '';
-    $keys         = roci_forms_turnstile_keys();
+    $bot          = roci_antibot();
     ?>
     <h2 class="roci-section-title"><?php esc_html_e( 'Forms', 'rocinante' ); ?></h2>
     <table class="form-table">
         <tr>
-            <th><?php esc_html_e( 'Cloudflare Turnstile', 'rocinante' ); ?></th>
+            <th><?php echo esc_html( 'none' === $bot->id() ? __( 'Bot check', 'rocinante' ) : $bot->label() ); ?></th>
             <td>
-                <?php if ( $keys ) : ?>
+                <?php if ( 'none' === $bot->id() ) : ?>
+                    <strong><?php esc_html_e( 'Off', 'rocinante' ); ?></strong>
+                    <p class="roci-note"><?php esc_html_e( 'ROCI_ANTIBOT_PROVIDER is "none": forms are protected by a honeypot and a rate limit only.', 'rocinante' ); ?></p>
+                <?php elseif ( $bot->is_active() ) : ?>
                     <strong><?php esc_html_e( 'Configured', 'rocinante' ); ?></strong>
                 <?php else : ?>
                     <strong><?php esc_html_e( 'Not configured', 'rocinante' ); ?></strong>
-                    <p class="roci-note"><?php esc_html_e( 'Forms work, protected by a honeypot and a rate limit only. Add ROCI_TURNSTILE_SITE_KEY and ROCI_TURNSTILE_SECRET_KEY to wp-config.php to turn the check on.', 'rocinante' ); ?></p>
+                    <p class="roci-note"><?php echo esc_html( roci_antibot_keys_hint( $bot->id() ) ); ?></p>
                 <?php endif; ?>
-                <p class="roci-note"><?php esc_html_e( 'The keys live in wp-config.php only and are never shown here.', 'rocinante' ); ?></p>
+                <?php if ( 'none' !== $bot->id() ) : ?>
+                    <p class="roci-note"><?php esc_html_e( 'The keys live in wp-config.php only and are never shown here.', 'rocinante' ); ?></p>
+                <?php endif; ?>
             </td>
         </tr>
         <tr>
@@ -226,6 +240,25 @@ function roci_forms_settings_section() {
 }
 add_action( 'roci_integrations_extra', 'roci_forms_settings_section' );
 
+/**
+ * roci_antibot_keys_hint()
+ *
+ * (internal, 8.14.0) The admin's "not configured" sentence for a provider:
+ * which wp-config.php constants turn its check on. Used by the settings
+ * section above and the Submissions screen notice.
+ *
+ * @param  string $provider
+ * @return string
+ */
+function roci_antibot_keys_hint( $provider ) {
+    if ( 'recaptcha_v3' === $provider ) {
+        return __( 'Forms work, protected by a honeypot and a rate limit only. Add ROCI_RECAPTCHA_SITE_KEY and ROCI_RECAPTCHA_SECRET_KEY to wp-config.php to turn the check on.', 'rocinante' );
+    }
+
+    return __( 'Forms work, protected by a honeypot and a rate limit only. Add ROCI_TURNSTILE_SITE_KEY and ROCI_TURNSTILE_SECRET_KEY to wp-config.php to turn the check on.', 'rocinante' );
+}
+
+require_once get_template_directory() . '/inc/forms/antibot/antibot.php';
 require_once get_template_directory() . '/inc/forms/forms-registry.php';
 require_once get_template_directory() . '/inc/forms/forms-render.php';
 require_once get_template_directory() . '/inc/forms/forms-handler.php';

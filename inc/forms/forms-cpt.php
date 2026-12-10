@@ -40,7 +40,7 @@
  * a Form filter; Date / Form / Status sortable;
  * "Mark as read" row + bulk actions. Opening one marks it read; its screen is
  * a read-only box of label → value (no editor, no title field). Notices: a
- * Turnstile key reminder, a missing-recipient warning and (8.1.0) a
+ * bot-check key reminder, a missing-recipient warning and (8.1.0) a
  * "no SMTP" warning on these screens.
  *
  * 1.2.0 (8.2.0) — the Mail column and the details box show the visitor's
@@ -51,8 +51,13 @@
  * (held)" (Mail); one line above the list from roci_forms_blocked: "Blocked
  * since {date}: honeypot {n}, failed security check {n}, rate limited {n}."
  *
+ * 1.3.0 (8.14.0) — the "failed security check" total reads antibot_failed
+ * (8.13.1's turnstile_failed included); the key reminder names the active
+ * provider's constants (Turnstile or reCAPTCHA v3) and is not shown for
+ * ROCI_ANTIBOT_PROVIDER "none".
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.2.1
+ * Version: 1.3.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -552,7 +557,9 @@ function roci_submission_details_box( $post ) {
 }
 
 /**
- * Admin notices on the Submissions screens: no Turnstile keys; no recipient.
+ * Admin notices on the Submissions screens: the blocked totals; the active
+ * bot-check provider has no keys (8.14.0: Turnstile or reCAPTCHA v3; none for
+ * "none"); no recipient; PHP mail.
  */
 function roci_submission_admin_notices() {
     $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
@@ -572,14 +579,18 @@ function roci_submission_admin_notices() {
                 __( 'Blocked since %1$s: honeypot %2$s, failed security check %3$s, rate limited %4$s.', 'rocinante' ),
                 wp_date( get_option( 'date_format' ), $blocked['since'] ),
                 number_format_i18n( $blocked['counts']['honeypot'] ),
-                number_format_i18n( $blocked['counts']['turnstile_failed'] ),
+                number_format_i18n( $blocked['counts']['antibot_failed'] ),
                 number_format_i18n( $blocked['counts']['rate_limited'] )
             ) ) . '</p></div>';
         }
     }
 
-    if ( ! roci_forms_turnstile_keys() ) {
+    // 8.14.0: about the active provider; nothing when the site chose "none".
+    $bot = roci_antibot();
+    if ( 'turnstile' === $bot->id() && ! $bot->is_active() ) {
         echo '<div class="notice notice-warning"><p>' . esc_html__( 'Cloudflare Turnstile is not configured: forms are protected by a honeypot and a rate limit only. Add ROCI_TURNSTILE_SITE_KEY and ROCI_TURNSTILE_SECRET_KEY to wp-config.php.', 'rocinante' ) . '</p></div>';
+    } elseif ( 'recaptcha_v3' === $bot->id() && ! $bot->is_active() ) {
+        echo '<div class="notice notice-warning"><p>' . esc_html__( 'Google reCAPTCHA v3 is not configured: forms are protected by a honeypot and a rate limit only. Add ROCI_RECAPTCHA_SITE_KEY and ROCI_RECAPTCHA_SECRET_KEY to wp-config.php.', 'rocinante' ) . '</p></div>';
     }
 
     $missing = array();

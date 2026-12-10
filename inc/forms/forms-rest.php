@@ -8,14 +8,15 @@
  * fallback whenever this call fails.
  *
  * SAME PIPELINE: roci_process_form_submission() — honeypot, fields, rate
- * limit, Turnstile, store, mail, roci_form_submitted. Only the transport
- * differs. The browser ran JavaScript by definition, so a missing Turnstile
- * token is "complete the check", never "held".
+ * limit, the bot check, store, mail, roci_form_submitted. Only the transport
+ * differs. The browser ran JavaScript by definition, so a missing token is
+ * the provider's "missing" message, never "held".
  *
  * BODY: the form itself as multipart/form-data (new FormData( form )) — the
- * same names as the page POST (roci_fields[…], roci_website,
- * cf-turnstile-response) plus roci_source, the page URL (kept only when it is
- * on this site; else the referer, else the home URL).
+ * same names as the page POST (roci_fields[…], roci_website, and the active
+ * provider's token field: cf-turnstile-response, or roci_recaptcha_token
+ * filled by forms.js just before the send) plus roci_source, the page URL
+ * (kept only when it is on this site; else the referer, else the home URL).
  *
  * REPLY (JSON):
  *   200  { ok: true,  form, message, classes: { success: [] } }
@@ -33,9 +34,12 @@
  * 1.1.0 (8.2.0) — the success message is the matched auto-reply variant's
  * success_message when it has one.
  *
+ * 1.2.0 (8.14.0) — the token is read by the active anti-bot provider
+ * (roci_antibot()->token_from_request()).
+ *
  * File:    inc/forms/forms-rest.php
- * Version: 1.1.0
- * Updated: 2026-11-03
+ * Version: 1.2.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -89,7 +93,7 @@ function roci_forms_rest_submit( $request ) {
         array(
             'fields'  => isset( $params['roci_fields'] ) && is_array( $params['roci_fields'] ) ? $params['roci_fields'] : array(),
             'website' => isset( $params['roci_website'] ) && is_scalar( $params['roci_website'] ) ? (string) $params['roci_website'] : '',
-            'token'   => isset( $params['cf-turnstile-response'] ) && is_scalar( $params['cf-turnstile-response'] ) ? (string) $params['cf-turnstile-response'] : '',
+            'token'   => roci_antibot()->token_from_request( $params ),
         ),
         true,
         roci_forms_rest_source( isset( $params['roci_source'] ) && is_scalar( $params['roci_source'] ) ? (string) $params['roci_source'] : '' )

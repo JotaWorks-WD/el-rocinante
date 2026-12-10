@@ -28,9 +28,12 @@
  * 1.2.0 (8.2.0) — the 'sent' state shows a matched auto-reply variant's
  * success_message (?roci_v={index}, set by the handler's redirect).
  *
+ * 1.3.0 (8.14.0) — the part's 'antibot' and 'provider' args: the active
+ * anti-bot provider's markup (inc/forms/antibot/).
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.2.0
- * Updated: 2026-11-03
+ * Version: 1.3.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -162,7 +165,11 @@ function roci_get_form_classes( $form_id ) {
  *   'errors'   field id => message, plus '_form' => form-level messages[]
  *   'action'   the form's action URL, with its #roci-form-{id} fragment
  *   'classes'  roci_get_form_classes()
- *   'site_key' the Turnstile site key, or '' when not configured
+ *   'site_key' the Turnstile site key, or '' when not configured or when
+ *              another provider is active (8.14.0)
+ *   'antibot'  the active provider's markup (Turnstile's widget, reCAPTCHA's
+ *              hidden token field), escaped, or '' when no check runs (8.14.0)
+ *   'provider' the active provider's id: turnstile | recaptcha_v3 | none
  *
  * @param  string $id
  * @return string
@@ -192,7 +199,11 @@ function roci_render_form( $id ) {
         }
     }
 
-    $keys = roci_forms_turnstile_keys();
+    // 8.14.0: the active provider's markup. site_key stays Turnstile's key,
+    // and only while Turnstile is the provider, for a child part written
+    // before 8.14.0 that prints the widget itself.
+    $bot  = roci_antibot();
+    $keys = 'turnstile' === $bot->id() ? roci_forms_turnstile_keys() : array();
 
     $html = '';
     foreach ( $form['notices'] as $notice ) {
@@ -208,6 +219,8 @@ function roci_render_form( $id ) {
         'action'   => roci_forms_current_url() . '#roci-form-' . $form['id'],
         'classes'  => roci_get_form_classes( $form['id'] ),
         'site_key' => $keys ? $keys['site'] : '',
+        'antibot'  => $bot->is_active() ? $bot->markup( $form['id'] ) : '',
+        'provider' => $bot->id(),
     ) );
 
     return $html . ob_get_clean();

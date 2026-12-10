@@ -31,8 +31,9 @@
  *   - the honeypot is hidden from sight AND from assistive tech
  *     (aria-hidden, tabindex="-1"), so no person ever fills it in
  *
- * ASSETS: forms.js always; Cloudflare's Turnstile script only when the keys
- * are configured — both enqueued HERE, so only a page that shows a form
+ * ASSETS: forms.js always; the active anti-bot provider's script (Turnstile,
+ * or reCAPTCHA v3, 8.14.0) only when its keys are configured — both enqueued
+ * HERE, through roci_antibot_enqueue(), so only a page that shows a form
  * loads them (the parent's one-script-per-component rule, CLAUDE.md §8).
  *
  * BEM, styled by the child (the parent ships structure only,
@@ -41,12 +42,16 @@
  * · __label · __required · __help · __error · __input / __select /
  * __textarea · __hp · __turnstile · __actions · __submit · __success
  *
- * TURNSTILE ACTION (8.13.1): data-action is roci_forms_turnstile_action()
- * ("roci-form-{id}"); the server requires the same value back. An override
- * of this part must print it the same way.
+ * THE BOT CHECK (8.14.0): $args['antibot'] is the active provider's markup,
+ * printed after the honeypot — Turnstile's widget (data-action
+ * roci_forms_turnstile_action(), "roci-form-{id}", 8.13.1) or reCAPTCHA v3's
+ * hidden roci_recaptcha_token field (forms.js fills it at submit). The server
+ * requires the action back, so an override of this part must print
+ * $args['antibot'] as it is. ($args['site_key'] still carries Turnstile's key
+ * while Turnstile is the provider, for an override written before 8.14.0.)
  *
  * File:    template-parts/form.php
- * Version: 1.0.2
+ * Version: 1.1.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -59,7 +64,7 @@ $roci_state   = isset( $args['state'] ) ? $args['state'] : 'form';
 $roci_values  = isset( $args['values'] ) && is_array( $args['values'] ) ? $args['values'] : array();
 $roci_errors  = isset( $args['errors'] ) && is_array( $args['errors'] ) ? $args['errors'] : array();
 $roci_classes = isset( $args['classes'] ) ? $args['classes'] : roci_get_form_classes( '' );
-$roci_key     = isset( $args['site_key'] ) ? (string) $args['site_key'] : '';
+$roci_antibot = isset( $args['antibot'] ) ? (string) $args['antibot'] : '';
 
 if ( ! $roci_form ) {
     return;
@@ -80,8 +85,8 @@ if ( 'sent' === $roci_state ) : ?>
     return;
 endif;
 
-if ( $roci_key ) {
-    wp_enqueue_script( 'el-rocinante-turnstile' );
+if ( '' !== $roci_antibot ) {
+    roci_antibot_enqueue();
 }
 
 $roci_has_errors = $roci_errors || $roci_form_notes;
@@ -169,10 +174,8 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
         <input type="text" id="<?php echo esc_attr( $roci_id . '-website' ); ?>" name="roci_website" value="" tabindex="-1" autocomplete="off">
     </div>
 
-    <?php if ( $roci_key ) : ?>
-        <div class="roci-form__turnstile">
-            <div class="cf-turnstile" data-sitekey="<?php echo esc_attr( $roci_key ); ?>" data-action="<?php echo esc_attr( roci_forms_turnstile_action( $roci_form['id'] ) ); ?>"></div>
-        </div>
+    <?php if ( '' !== $roci_antibot ) : ?>
+        <?php echo $roci_antibot; // The provider's markup, escaped by the provider. ?>
     <?php endif; ?>
 
     <input type="hidden" name="roci_form_id" value="<?php echo esc_attr( $roci_form['id'] ); ?>">

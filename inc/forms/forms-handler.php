@@ -15,16 +15,19 @@
  *   3. fields valid?                        no  → errors
  *   4. rate limit (5 / IP / 10 min, every   hit → form error; counted
  *      form together — 8.13.1)?
- *   5. Turnstile (when keys are set):
- *        token present                      → verify with Cloudflare (success, hostname,
- *                                             action); fail → form error, counts toward
+ *   5. the bot check — the active provider (8.14.0, inc/forms/antibot/:
+ *      Turnstile by default, reCAPTCHA v3, or none), when its keys are set:
+ *        token present                      → the provider's verify() (success,
+ *                                             hostname, action; reCAPTCHA also the
+ *                                             score); fail → form error, counts toward
  *                                             the rate limit and roci_forms_blocked
- *        no token, JS ran (roci_js = 1)     → form error ("complete the check")
+ *                                             (antibot_failed)
+ *        no token, JS ran (roci_js = 1)     → form error (the provider's message)
  *        no token, no JS                    → HELD: stored, NOT mailed and no auto-reply
  *                                             (8.13.1; roci_forms_notify_held to mail
  *                                             it "[Unverified]" as before), reason no_js
- *      keys not set → skipped (honeypot + rate limit only; decision D3) — a no-JS
- *      submission is then an ordinary one, stored and mailed (unchanged)
+ *      not active (no keys, or provider none) → skipped (honeypot + rate limit only;
+ *      decision D3) — a no-JS submission is then an ordinary one, stored and mailed
  *   errors → the page renders in THIS POST response with the values and the
  *            messages (roci_forms_request_state()); POST is never page-cached
  *   success → store (forms-cpt.php), mail, count it, roci_form_submitted,
@@ -32,8 +35,8 @@
  *
  * NO NONCE (owner decision D4, 2026-11-03). A nonce printed into page-cached
  * HTML goes stale after 12–24 h and breaks the form for every visitor; for an
- * anonymous contact form CSRF has no victim worth protecting, and Turnstile's
- * single-use, server-verified token is the anti-automation check. Because the
+ * anonymous contact form CSRF has no victim worth protecting, and the bot
+ * check's single-use, server-verified token is the anti-automation check. Because the
  * GET markup is identical for everyone, a page with a form needs no
  * page-cache exclusion.
  *
@@ -44,16 +47,19 @@
  * Filters: roci_form_rate_limit( array( 'count' => 5, 'window' => 600 ), $form_id ),
  * roci_form_recipient( $email, $form_id ), roci_form_email_subject( $subject,
  * $form_id, $values ); 8.13.1: roci_forms_notify_held( false, $post_id, $form_id ),
- * roci_turnstile_timeout( 5 ), roci_turnstile_allowed_hostnames( $hosts, $form_id ).
+ * roci_turnstile_timeout( 5 ), roci_turnstile_allowed_hostnames( $hosts, $form_id );
+ * 8.14.0: roci_antibot_provider, roci_antibot_timeout, roci_antibot_allowed_hostnames
+ * (inc/forms/antibot/antibot.php).
  * Action: roci_form_submitted( $form_id, $values, $post_id ) — held submissions
  * included, mailed or not.
  *
  * BLOCKED COUNTERS (8.13.1): the option roci_forms_blocked (autoload off)
- * counts honeypot, turnstile_failed and rate_limited hits — no submission, no
- * IP, no email, only the totals, when counting started and each type's last
- * hit. The Submissions list shows one line from it. Reset: delete the option.
+ * counts honeypot, antibot_failed (turnstile_failed before 8.14.0) and
+ * rate_limited hits — no submission, no IP, no email, only the totals, when
+ * counting started and each type's last hit. The Submissions list shows one
+ * line from it. Reset: delete the option.
  *
- * PRIVACY: Turnstile's siteverify gets the secret and the token only — no
+ * PRIVACY: the provider's siteverify gets the secret and the token only — no
  * remoteip (decision D11). The client IP is used only as a hashed key for the
  * rate limit and expires with the window.
  *
@@ -75,8 +81,14 @@
  * atomic in a persistent object cache; siteverify timeout 5 s and the
  * response's hostname and action checked; the roci_forms_blocked counters.
  *
+ * 1.4.0 (8.14.0) — the bot check runs through the active provider
+ * (roci_antibot(), inc/forms/antibot/); Turnstile behaves exactly as in
+ * 1.3.1. roci_verify_turnstile() and roci_forms_turnstile_hostnames() are
+ * wrappers over Roci_Antibot_Turnstile. The counter turnstile_failed is now
+ * antibot_failed (the old key is still read).
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.3.1
+ * Version: 1.4.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -111,7 +123,7 @@ function roci_handle_form_post() {
         array(
             'fields'  => isset( $_POST['roci_fields'] ) && is_array( $_POST['roci_fields'] ) ? wp_unslash( $_POST['roci_fields'] ) : array(),
             'website' => isset( $_POST['roci_website'] ) ? wp_unslash( $_POST['roci_website'] ) : '',
-            'token'   => isset( $_POST['cf-turnstile-response'] ) ? wp_unslash( $_POST['cf-turnstile-response'] ) : '',
+            'token'   => roci_antibot()->token_from_request( wp_unslash( $_POST ) ),
         ),
         ! empty( $_POST['roci_js'] ),
         roci_forms_current_url()
@@ -145,12 +157,14 @@ add_action( 'template_redirect', 'roci_handle_form_post', 1 );
  *
  * THE ONE PIPELINE, shared by the page POST (roci_handle_form_post()) and the
  * background submit (forms-rest.php, 8.0.1): honeypot → fields → rate limit →
- * Turnstile → store, mail, count, roci_form_submitted. Neither caller checks
+ * the bot check → store, mail, count, roci_form_submitted. Neither caller checks
  * anything itself, so the two paths cannot drift.
  *
  * @param  array  $form   The normalised form.
  * @param  array  $input  'fields' (roci_fields[], unslashed), 'website' (the
- *                        honeypot), 'token' (cf-turnstile-response).
+ *                        honeypot), 'token' (the active provider's
+ *                        token_from_request(): cf-turnstile-response for
+ *                        Turnstile, roci_recaptcha_token for reCAPTCHA v3).
  * @param  bool   $js     The browser ran JavaScript (roci_js, or the REST path).
  * @param  string $source The page URL the form was sent from.
  * @return array{status: string, values: array, errors: array, notes: string[], post_id: int, variant: int}
@@ -186,24 +200,27 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
         $notes[] = __( 'Too many messages in a short time. Please try again in a few minutes.', 'rocinante' );
     }
 
-    // 5. Turnstile — only once everything else passes, so a token is not
-    // spent on a submission that fails anyway.
+    // 5. The bot check (8.14.0: the active provider — Turnstile by default)
+    // — only once everything else passes, so a token is not spent on a
+    // submission that fails anyway. Not active (no keys, or "none") = skipped.
     $held = false;
-    $keys = roci_forms_turnstile_keys();
+    $bot  = roci_antibot();
 
-    if ( $keys && ! $errors && ! $notes ) {
+    if ( $bot->is_active() && ! $errors && ! $notes ) {
         $token = isset( $input['token'] ) && is_scalar( $input['token'] ) ? sanitize_text_field( (string) $input['token'] ) : '';
 
         if ( '' !== $token ) {
-            if ( ! roci_verify_turnstile( $token, $keys['secret'], $form['id'] ) ) {
+            $check = $bot->verify( $token, $form['id'] );
+
+            if ( empty( $check['ok'] ) ) {
                 // 8.13.1: a failed check uses up the sender's limit too, so
                 // spraying tokens runs into it.
                 roci_form_rate_count( $form['id'] );
-                roci_forms_count_blocked( 'turnstile_failed' );
-                $notes[] = __( 'The security check did not pass. Please complete it again, then send.', 'rocinante' );
+                roci_forms_count_blocked( 'antibot_failed' );
+                $notes[] = $bot->message( 'failed' );
             }
         } elseif ( $js ) {
-            $notes[] = __( 'Please complete the security check, then send.', 'rocinante' );
+            $notes[] = $bot->message( 'missing' );
         } else {
             $held = true; // No JavaScript, so no check could run (decision D2).
         }
@@ -220,7 +237,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     $post_id = roci_store_submission( $form, $result['values'], $held, $source );
 
     if ( $post_id ) {
-        // 8.13.1: a held submission (Turnstile on, no JavaScript) stays in the
+        // 8.13.1: a held submission (a bot check on, no JavaScript) stays in the
         // admin and is not mailed, unless the site opts back in.
         $notify = ! $held || (bool) apply_filters( 'roci_forms_notify_held', false, (int) $post_id, $form['id'] );
 
@@ -390,7 +407,7 @@ function roci_form_rate_atomic() {
  * roci_form_rate_limited()
  *
  * Whether this client has used up its window. Counted: sent submissions
- * (held ones too) and, since 8.13.1, failed Turnstile checks. A visitor
+ * (held ones too) and, since 8.13.1, failed bot checks (any provider). A visitor
  * fixing field errors is never counted, so never locked out.
  *
  * @param  string $form_id
@@ -420,7 +437,7 @@ function roci_form_rate_limited( $form_id ) {
  * roci_form_rate_count()
  *
  * (internal) Count one hit against this client's window: a sent submission or
- * a failed Turnstile check. A FIXED window from the first hit. See
+ * a failed bot check. A FIXED window from the first hit. See
  * roci_form_rate_atomic() for the two storage paths.
  *
  * @param string $form_id
@@ -457,89 +474,55 @@ function roci_form_rate_count( $form_id ) {
  *
  * (internal) The hostnames a Turnstile token may have been solved on: the
  * site's host, with and without "www.", lower-case, through
+ * roci_antibot_allowed_hostnames (8.14.0) and then
  * roci_turnstile_allowed_hostnames( $hosts, $form_id ) — add a staging host
  * there, or Cloudflare's test hostname while testing with its test keys.
+ * Kept for callers of 8.13.1; the provider class does the work.
  *
  * @param  string $form_id
  * @return string[]
  */
 function roci_forms_turnstile_hostnames( $form_id = '' ) {
-    $host  = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
-    $bare  = 0 === strpos( $host, 'www.' ) ? substr( $host, 4 ) : $host;
-    $hosts = '' === $bare ? array() : array( $bare, 'www.' . $bare );
-    $hosts = (array) apply_filters( 'roci_turnstile_allowed_hostnames', $hosts, (string) $form_id );
-
-    return array_values( array_unique( array_filter( array_map( function ( $h ) {
-        return strtolower( trim( (string) $h ) );
-    }, $hosts ), 'strlen' ) ) );
+    return ( new Roci_Antibot_Turnstile() )->hostnames( $form_id );
 }
 
 /**
  * roci_verify_turnstile()
  *
- * Cloudflare's server-side check of a Turnstile token. Secret + token only
- * (no remoteip). A FAIL (decision D3: an unreachable Cloudflare is treated as
- * a failed check) on: a network error or timeout, a non-200, success !== true,
- * and since 8.13.1 a hostname not in roci_forms_turnstile_hostnames() or, when
- * $form_id is given, an action other than roci_forms_turnstile_action().
- *
- * Timeout: 5 seconds (8.13.1; was 10), filter roci_turnstile_timeout.
+ * Cloudflare's server-side check of a Turnstile token, as a bool. Since
+ * 8.14.0 a wrapper over Roci_Antibot_Turnstile::verify(), which reads the
+ * secret from the constants itself ($secret is kept for the signature). A
+ * FAIL (decision D3: an unreachable Cloudflare is a failed check) on a
+ * network error or timeout, a non-200, success !== true, a hostname not
+ * accepted, or — with a form id — an action other than
+ * roci_forms_turnstile_action(). Timeout 5 s (roci_antibot_timeout, then
+ * roci_turnstile_timeout).
  *
  * @param  string $token
- * @param  string $secret
+ * @param  string $secret  Unused since 8.14.0.
  * @param  string $form_id The form the token must have been solved for.
  * @return bool
  */
-function roci_verify_turnstile( $token, $secret, $form_id = '' ) {
-    $timeout = max( 1, (int) apply_filters( 'roci_turnstile_timeout', 5 ) );
+function roci_verify_turnstile( $token, $secret = '', $form_id = '' ) {
+    $check = ( new Roci_Antibot_Turnstile() )->verify( $token, $form_id );
 
-    $response = wp_remote_post( 'https://challenges.cloudflare.com/turnstile/v0/siteverify', array(
-        'timeout' => $timeout,
-        'body'    => array(
-            'secret'   => $secret,
-            'response' => $token,
-        ),
-    ) );
-
-    if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-        return false;
-    }
-
-    $body = json_decode( wp_remote_retrieve_body( $response ), true );
-
-    if ( ! is_array( $body ) || empty( $body['success'] ) ) {
-        return false;
-    }
-
-    $hostname = isset( $body['hostname'] ) && is_string( $body['hostname'] ) ? strtolower( $body['hostname'] ) : '';
-
-    if ( '' === $hostname || ! in_array( $hostname, roci_forms_turnstile_hostnames( $form_id ), true ) ) {
-        return false;
-    }
-
-    if ( '' !== (string) $form_id ) {
-        $action = isset( $body['action'] ) && is_string( $body['action'] ) ? $body['action'] : '';
-
-        if ( $action !== roci_forms_turnstile_action( $form_id ) ) {
-            return false;
-        }
-    }
-
-    return true;
+    return ! empty( $check['ok'] );
 }
 
 /**
  * roci_forms_blocked_types()
  *
- * (internal) The blocked-attempt counters, type => admin label.
+ * (internal) The blocked-attempt counters, type => admin label. 8.14.0:
+ * turnstile_failed became the provider-neutral antibot_failed;
+ * roci_forms_blocked() still reads the old key.
  *
  * @return array<string, string>
  */
 function roci_forms_blocked_types() {
     return array(
-        'honeypot'         => __( 'honeypot', 'rocinante' ),
-        'turnstile_failed' => __( 'failed security check', 'rocinante' ),
-        'rate_limited'     => __( 'rate limited', 'rocinante' ),
+        'honeypot'       => __( 'honeypot', 'rocinante' ),
+        'antibot_failed' => __( 'failed security check', 'rocinante' ),
+        'rate_limited'   => __( 'rate limited', 'rocinante' ),
     );
 }
 
@@ -550,6 +533,10 @@ function roci_forms_blocked_types() {
  * time counting started (0 = never), 'counts' => type => int, 'last' => type
  * => unix time of the last hit (0 = none) ). Stored in the option
  * roci_forms_blocked, autoload off. Totals only: no IP, no email, no text.
+ *
+ * 8.14.0: a stored turnstile_failed (8.13.1) is added into antibot_failed,
+ * its last hit kept when later; the next write stores antibot_failed only,
+ * so nothing is counted twice and nothing is lost.
  *
  * @return array{since: int, counts: array<string, int>, last: array<string, int>}
  */
@@ -563,6 +550,13 @@ function roci_forms_blocked() {
         $data['last'][ $type ]   = isset( $stored['last'][ $type ] ) ? (int) $stored['last'][ $type ] : 0;
     }
 
+    if ( isset( $stored['counts']['turnstile_failed'] ) ) {
+        $data['counts']['antibot_failed'] += (int) $stored['counts']['turnstile_failed'];
+    }
+    if ( isset( $stored['last']['turnstile_failed'] ) ) {
+        $data['last']['antibot_failed'] = max( $data['last']['antibot_failed'], (int) $stored['last']['turnstile_failed'] );
+    }
+
     return $data;
 }
 
@@ -573,9 +567,14 @@ function roci_forms_blocked() {
  * option (autoload off) and starts the "since" date. Read-then-write, so two
  * simultaneous hits may count as one — these are indicative totals.
  *
- * @param string $type honeypot | turnstile_failed | rate_limited
+ * @param string $type honeypot | antibot_failed | rate_limited
+ *                     ('turnstile_failed', 8.13.1's name, counts as antibot_failed)
  */
 function roci_forms_count_blocked( $type ) {
+    if ( 'turnstile_failed' === $type ) {
+        $type = 'antibot_failed';
+    }
+
     if ( ! array_key_exists( $type, roci_forms_blocked_types() ) ) {
         return;
     }
@@ -654,7 +653,7 @@ function roci_form_recipient_for( $form ) {
  * @param  array $form
  * @param  array $values
  * @param  int   $post_id
- * @param  bool  $held    No Turnstile check could run — subject "[Unverified]".
+ * @param  bool  $held    No bot check could run — subject "[Unverified]".
  * @return bool  Whether wp_mail() accepted it (false with no valid recipient).
  */
 function roci_send_form_notification( $form, $values, $post_id, $held ) {

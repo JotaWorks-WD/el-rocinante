@@ -34,6 +34,12 @@
  *   5. while sending: the button is disabled (and aria-disabled), its label
  *      reads "Sending…", the form is aria-busy and a polite status line says
  *      "Sending…" for screen readers; a second submit is ignored.
+ *   6. reCAPTCHA v3 (1.2.0, El Rocinante 8.14.0): on a form with the hidden
+ *      input[data-roci-recaptcha], makes the token at submit time
+ *      (grecaptcha.execute with the input's site key and action) before the
+ *      background send AND before the page POST (no fetch, or the fetch
+ *      failed — a fresh token then). Turnstile forms are untouched: their
+ *      widget fills cf-turnstile-response itself.
  *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
@@ -55,8 +61,8 @@
  * scroll-margin-top.
  *
  * File:    forms.js
- * Version: 1.1.1
- * Updated: 2026-11-03
+ * Version: 1.2.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -369,36 +375,100 @@
     HTMLFormElement.prototype.submit.call( root );
   }
 
+  // -------------------------------------------------------------- reCAPTCHA --
+
+  // 1.2.0 (El Rocinante 8.14.0). A reCAPTCHA v3 form carries a hidden
+  // roci_recaptcha_token input with data-roci-recaptcha (the site key) and
+  // data-roci-recaptcha-action. A token lives two minutes, so it is made at
+  // SUBMIT time — grecaptcha.execute( key, { action } ) — written into the
+  // input, and then `next` sends the form. Any other form (Turnstile, or no
+  // check) has no such input: `next` runs at once, exactly as before.
+  // reCAPTCHA still loading → wait for it (up to TOKEN_WAIT_MS); not loaded,
+  // failed or too slow → send without a token, and the server answers with
+  // its "could not run" message.
+  var TOKEN_WAIT_MS = 8000;
+
+  function withToken( root, next ) {
+    var field = root.querySelector( 'input[data-roci-recaptcha]' );
+    if ( ! field ) {
+      next();
+      return;
+    }
+
+    var done    = false;
+    var started = Date.now();
+
+    function finish( token ) {
+      if ( done ) {
+        return;
+      }
+      done = true;
+      field.value = token || '';
+      next();
+    }
+
+    window.setTimeout( function () {
+      finish( '' );
+    }, TOKEN_WAIT_MS );
+
+    ( function run() {
+      var g = window.grecaptcha;
+      if ( ! g || 'function' !== typeof g.ready || 'function' !== typeof g.execute ) {
+        if ( Date.now() - started < TOKEN_WAIT_MS ) {
+          window.setTimeout( run, 100 );
+        }
+        return;
+      }
+      try {
+        g.ready( function () {
+          g.execute( field.getAttribute( 'data-roci-recaptcha' ), {
+            action: field.getAttribute( 'data-roci-recaptcha-action' )
+          } ).then( finish, function () {
+            finish( '' );
+          } );
+        } );
+      } catch ( e ) {
+        finish( '' );
+      }
+    } )();
+  }
+
   function backgroundSubmit( root ) {
     var formId = root.querySelector( 'input[name="roci_form_id"]' ).value;
-    var data   = new FormData( root );
-
-    data.set( 'roci_js', '1' );
-    data.set( 'roci_source', window.location.href.split( '#' )[ 0 ] );
 
     setSending( root, true );
 
-    window.fetch( cfg.endpoint + encodeURIComponent( formId ), {
-      method: 'POST',
-      body: data,
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' }
-    } ).then( function ( response ) {
-      return response.json();
-    } ).then( function ( reply ) {
-      if ( reply && true === reply.ok ) {
-        showSuccess( root, reply );
-        return;
-      }
-      if ( reply && false === reply.ok && ( reply.errors || reply.notes ) ) {
-        setSending( root, false );
-        showErrors( root, reply );
-        return;
-      }
-      throw new Error( 'roci-forms: unexpected reply' );
-    } ).catch( function () {
-      nativeSubmit( root );
+    withToken( root, function () {
+      var data = new FormData( root );
+
+      data.set( 'roci_js', '1' );
+      data.set( 'roci_source', window.location.href.split( '#' )[ 0 ] );
+
+      window.fetch( cfg.endpoint + encodeURIComponent( formId ), {
+        method: 'POST',
+        body: data,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      } ).then( function ( response ) {
+        return response.json();
+      } ).then( function ( reply ) {
+        if ( reply && true === reply.ok ) {
+          showSuccess( root, reply );
+          return;
+        }
+        if ( reply && false === reply.ok && ( reply.errors || reply.notes ) ) {
+          setSending( root, false );
+          showErrors( root, reply );
+          return;
+        }
+        throw new Error( 'roci-forms: unexpected reply' );
+      } ).catch( function () {
+        // A fresh token for the page POST: the one just sent may be spent.
+        withToken( root, function () {
+          nativeSubmit( root );
+        } );
+      } );
     } );
   }
 
@@ -439,6 +509,17 @@
         if ( canFetch( root ) ) {
           event.preventDefault();
           backgroundSubmit( root );
+          return;
+        }
+
+        // No fetch, reCAPTCHA form (1.2.0): hold the POST until the token is
+        // made, then send it the page way.
+        if ( root.querySelector( 'input[data-roci-recaptcha]' ) ) {
+          event.preventDefault();
+          setSending( root, true );
+          withToken( root, function () {
+            nativeSubmit( root );
+          } );
           return;
         }
 

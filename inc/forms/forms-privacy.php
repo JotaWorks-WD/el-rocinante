@@ -16,11 +16,14 @@
  *
  * POLICY TEXT: a suggested paragraph in Settings → Privacy → the policy
  * guide (wp_add_privacy_policy_content()), so each site's policy can say
- * what the forms store and that Cloudflare Turnstile runs.
+ * what the forms store and which bot check runs.
+ *
+ * 1.1.0 (8.14.0) — the bot-check paragraph follows ROCI_ANTIBOT_PROVIDER:
+ * Cloudflare Turnstile (unchanged), Google reCAPTCHA, or none.
  *
  * File:    inc/forms/forms-privacy.php
- * Version: 1.0.0
- * Updated: 2026-11-03
+ * Version: 1.1.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -206,7 +209,7 @@ function roci_forms_privacy_policy_text() {
     $days = roci_forms_retention_days();
 
     $text = '<p>' . esc_html__( 'When you send a form on this site, the details you enter (for example your name, email address and message) are stored on this website and emailed to us so we can reply. We do not store your IP address.', 'rocinante' ) . '</p>'
-        . '<p>' . esc_html__( 'Forms are protected by Cloudflare Turnstile, which checks that a real person is sending them. To do this, Cloudflare processes technical information from your browser.', 'rocinante' ) . '</p>'
+        . roci_forms_privacy_antibot_text()
         . '<p>' . ( $days
             /* translators: %d: number of days. */
             ? esc_html( sprintf( __( 'Form submissions are deleted automatically after %d days, or sooner on request.', 'rocinante' ), $days ) )
@@ -215,3 +218,26 @@ function roci_forms_privacy_policy_text() {
     wp_add_privacy_policy_content( __( 'Forms (El Rocinante)', 'rocinante' ), wp_kses_post( $text ) );
 }
 add_action( 'admin_init', 'roci_forms_privacy_policy_text' );
+
+/**
+ * roci_forms_privacy_antibot_text()
+ *
+ * (internal, 8.14.0) The policy paragraph about the bot check, for the
+ * provider selected by ROCI_ANTIBOT_PROVIDER: Turnstile's (unchanged),
+ * reCAPTCHA v3's, or none for "none". Named by the selection, keys or not,
+ * so the suggested policy matches what the site is set up to run.
+ *
+ * @return string HTML, escaped.
+ */
+function roci_forms_privacy_antibot_text() {
+    switch ( roci_antibot_provider() ) {
+        case 'none':
+            return '';
+
+        case 'recaptcha_v3':
+            return '<p>' . esc_html__( 'Forms are protected by Google reCAPTCHA, which checks that a real person is sending them. To do this, Google processes technical information from your browser and your use of the page, under Google\'s Privacy Policy and Terms of Service.', 'rocinante' ) . '</p>';
+
+        default:
+            return '<p>' . esc_html__( 'Forms are protected by Cloudflare Turnstile, which checks that a real person is sending them. To do this, Cloudflare processes technical information from your browser.', 'rocinante' ) . '</p>';
+    }
+}

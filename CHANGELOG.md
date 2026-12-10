@@ -4,6 +4,40 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.14.0] — 2026-12-10
+
+**FEAT: the forms' bot check is now a choice of provider — Cloudflare Turnstile (the default), Google reCAPTCHA v3, or none.**
+
+**In plain English (2026-12-10):** Forms can now use Google reCAPTCHA instead of Cloudflare Turnstile if a site needs it; nothing changes on sites already using Turnstile.
+
+MINOR. Only sites with `roci-forms` declared are affected. **No setting changes and no cache purge needed:** with `ROCI_ANTIBOT_PROVIDER` unset, the form markup, the enqueued scripts and every check behave exactly as in 8.13.1, and Turnstile keeps its `cf-turnstile-response` field and `roci-form-{id}` action, so cached pages keep working.
+
+New files (all 1.0.0): `inc/forms/antibot/antibot.php`, `class-roci-antibot-turnstile.php`, `class-roci-antibot-recaptcha-v3.php`, `class-roci-antibot-none.php`. Changed: `inc/forms/forms-handler.php` 1.4.0, `inc/forms/forms-loader.php` 1.3.0, `inc/forms/forms-render.php` 1.3.0, `inc/forms/forms-rest.php` 1.2.0, `inc/forms/forms-cpt.php` 1.3.0, `inc/forms/forms-privacy.php` 1.1.0, `template-parts/form.php` 1.1.0, `dist/js/forms.js` 1.2.0.
+
+- **Choosing the provider.** **New constant `ROCI_ANTIBOT_PROVIDER`** (wp-config.php): `turnstile`, `recaptcha_v3` or `none`.
+  - Unset or `''` = `turnstile`, including "no keys, no check".
+  - **New filter `roci_antibot_provider( $id )`** changes it in code.
+  - An unknown value falls back to `turnstile`, and each `manage_options` user sees a one-time notice naming the value (remembered per user in the user meta `roci_antibot_notice`).
+  - `none` = no bot check. The honeypot, field checks and rate limit still run, and a no-JS submission is an ordinary one (stored and emailed), as on a site without keys.
+- **The provider layer.** **New interface `Roci_Antibot_Provider`**: `is_active()` (keys present), `enqueue()`, `markup( $form_id )`, `token_from_request()`, `verify( $token, $form_id )` → `array( 'ok', 'reason', 'score' )`, plus `id()`, `label()` and `message()`. **New functions** `roci_antibot_provider()`, `roci_antibot()` (the active provider object), `roci_antibot_enqueue()` and `roci_antibot_providers()`.
+  - `roci_process_form_submission()` runs the active provider's check. The page POST and the REST submit both read the token through the provider.
+  - Turnstile's code moved into `Roci_Antibot_Turnstile` unchanged: hostname and action checks, 5 s timeout, fail-closed, rate-limit counting. `roci_verify_turnstile()` and `roci_forms_turnstile_hostnames()` remain, as wrappers.
+- **Google reCAPTCHA v3.** **New constants `ROCI_RECAPTCHA_SITE_KEY`, `ROCI_RECAPTCHA_SECRET_KEY` and `ROCI_RECAPTCHA_THRESHOLD`** (default `0.5`), read only with `ROCI_ANTIBOT_PROVIDER` `recaptcha_v3`. Without both keys there is no check, like Turnstile without keys.
+  - The browser script `https://www.google.com/recaptcha/api.js?render={site key}` (handle `el-rocinante-recaptcha`, deferred) loads on form pages only.
+  - The form carries a hidden `roci_recaptcha_token` field. forms.js fills it **at submit time** with `grecaptcha.execute()`, using the action from the **new helper `roci_recaptcha_action()`** (`roci_form_{id}`, reduced to reCAPTCHA's letters, digits, `/` and `_`). This happens on both the background (REST) submit and the page POST; a page POST after a failed background send gets a fresh token. forms.js waits up to 8 s for reCAPTCHA to load; if it doesn't, the form is sent without a token and the visitor is asked to reload.
+  - The server checks success, hostname, action and **score ≥ threshold** (a score equal to the threshold passes). A lower score is a failed check: the message says so, it counts toward the rate limit and `antibot_failed` goes up by 1. Same 5 s timeout and fail-closed rule as Turnstile.
+  - Google's reCAPTCHA badge shows on form pages (Google's terms require the badge, or their notice text, on the page).
+- **Provider-neutral filters.** **New `roci_antibot_timeout( 5, $provider )` and `roci_antibot_allowed_hostnames( $hosts, $form_id, $provider )`** apply to every provider. On Turnstile, `roci_turnstile_timeout` and `roci_turnstile_allowed_hostnames` run **after** them, so hooks written for 8.13.1 still have the last word.
+- **The held rule covers any active provider.** No JavaScript + an active check = held, not emailed, no auto-reply; `roci_forms_notify_held` still opts back in.
+- **Counter change.** In `roci_forms_blocked`, `turnstile_failed` is now **`antibot_failed`** and counts failures from any provider. `roci_forms_blocked()` still reads the old key and adds it in, so 8.13.1 counts carry over; the next write stores `antibot_failed` only. The Submissions line ("failed security check {n}") is unchanged in wording. `roci_forms_count_blocked( 'turnstile_failed' )` still counts.
+- **The form part.** New args **`antibot`** (the active provider's escaped markup) and **`provider`** (its id). The part prints `antibot` after the honeypot and calls `roci_antibot_enqueue()`. `site_key` still carries Turnstile's key **only while Turnstile is the provider**, so an override written before 8.14.0 keeps working on Turnstile.
+- **Admin and privacy text follow the provider.**
+  - Integrations → Forms names the active provider and its constants (`none` shows "Off").
+  - The Submissions key reminder covers Turnstile or reCAPTCHA, and shows nothing for `none`.
+  - The suggested privacy-policy paragraph names Cloudflare Turnstile (unchanged), Google reCAPTCHA, or nothing.
+
+**Deploy:** update the parent. Nothing else on Turnstile sites. To switch a site to reCAPTCHA v3: create a v3 key for the site's domain, add the three `ROCI_RECAPTCHA_*` lines and `define( 'ROCI_ANTIBOT_PROVIDER', 'recaptcha_v3' );` to wp-config.php, then purge the page cache (`wp breeze purge --cache=all`), because cached pages still carry the Turnstile widget.
+
 ## [8.13.1] — 2026-12-10
 
 **FIX: forms hardening — held submissions stay out of the inbox, one rate limit per sender, a stricter Turnstile check, blocked-attempt counters.**
