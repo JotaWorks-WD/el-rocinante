@@ -4,6 +4,31 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.16.0] — 2026-12-10
+
+**FEAT: review held submissions — release the real ones to your inbox, mark the rest as spam.**
+
+**In plain English (2026-12-10):** You can now review held messages, send the real ones to your inbox with one click, and mark the rest as spam.
+
+MINOR. Only sites with `roci-forms` declared are affected. **No setting changes and no cache purge needed** (admin only; the front end is unchanged). New `inc/forms/forms-review.php` 1.0.0. Changed: `inc/forms/forms-cpt.php` 1.5.0, `inc/forms/forms-privacy.php` 1.3.0, `inc/forms/forms-verdict.php` 1.1.0, `inc/forms/forms-loader.php` 1.5.0.
+
+- **New status `spam`.** It lives in `_roci_form_status` like the others (`new` | `read` | `held` | `spam`), with no new post status. `held` now reads "Held" (it read "Held — unverified"); the Verdict column says why.
+- **The list screen.**
+  - **Views:** All (everything but spam) | Flagged (held) | Passed (new and read) | Spam, each with its count. They combine with the Form filter; Trash still lists everything trashed.
+  - **New Verdict column:** "Passed" ("Passed, released" after a release), "Flagged: sent too fast, 3 links" (the 8.15.0 reason labels; a no-JS hold reads "Flagged: no JavaScript"), or "Spam (flagged: …)". The Status column now shows the bare status.
+  - **Menu bubble:** Submissions shows the number of held submissions waiting, like Comments. Hidden at 0.
+  - **Reset counters:** the "Blocked since…" line gains a link that sets every `roci_forms_blocked` total to zero and the date to now. **New function `roci_forms_reset_blocked()`**; the link is nonced and needs `manage_options`, and is shown only to users who have it.
+- **Three review actions**, as row actions, bulk actions and buttons in a new **Review** box on the submission's own screen. Each checks a nonce (row and button: `roci_submission_{action}_{id}`; bulk: core's) and `edit_post` on the submission. Each skips a row it does not apply to, and a notice reports how many changed.
+  - **Release** (held only): `_roci_verdict` becomes `pass`, `_roci_verdict_reasons` is kept for the record, **new meta `_roci_released`** = `array( time, user )`, the status becomes `read`, and **the notification is sent now** through the same builder, `roci_send_form_notification()`, without "[Flagged]" or "[Unverified]". **No auto-reply** (a late one reads oddly). **New filter `roci_forms_release_autoreply( false, $post_id, $form_id )`** sends it. If Akismet flagged it, Akismet gets a `submit-ham`. A submission whose form is no longer declared is still mailed, using its stored labels.
+  - **Mark as spam** (held only): the status becomes `spam`, **new meta `_roci_spam`** = `array( time, user )`, and it leaves the menu count. With Akismet active and keyed, Akismet gets a `submit-spam`.
+  - **Not spam** (spam only): back to `held`, reasons unchanged, `_roci_spam` removed. It can then be released.
+  - **Akismet never fails an action.** **New function `roci_forms_akismet_submit( $type, $form, $values, $source )`** returns `sent`, `error` or `off`; the result is kept in **new meta `_roci_akismet_report`** = `array( type, result, time )`. Submissions store no IP address or browser details, so these reports go without them, and Akismet may answer them with an error; the action completes either way.
+- **Mark as read** (row and bulk) now changes only a `new` row. A held or spam row keeps its status, so it cannot drop out of review by being read.
+- **Spam retention.** **New filter `roci_forms_spam_retention_days( 30 )`**: the daily `roci_forms_cleanup` first deletes spam older than that (200 per run; 0 keeps spam), then applies the site's retention to everything exactly as before. The suggested privacy-policy text adds "Messages marked as spam are deleted after 30 days." while spam is kept for less time than the rest.
+- **Internal:** `roci_forms_akismet_params()` (the Akismet fields a submission supplies, shared by the live check and the reports; the live check is unchanged), `roci_submission_verdict_label()`, `roci_submission_reasons()`, `roci_submission_values()`, `roci_submission_form()`, `roci_submission_release()`, `roci_submission_mark_spam()`, `roci_submission_not_spam()`, `roci_submission_count()`, `roci_submissions_waiting()`.
+
+**Deploy:** update the parent. Nothing else.
+
 ## [8.15.0] — 2026-12-10
 
 **FEAT: layered pass / flag / block for the forms — suspicious messages are kept aside for review, never thrown away.**

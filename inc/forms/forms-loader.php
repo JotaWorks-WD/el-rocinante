@@ -72,8 +72,10 @@
  *
  * 1.4.0 (8.15.0) — requires forms-verdict.php (the pass / flag signals).
  *
+ * 1.5.0 (8.16.0) — requires forms-review.php (release, spam, not spam).
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.4.0
+ * Version: 1.5.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -268,4 +270,5 @@ require_once get_template_directory() . '/inc/forms/forms-verdict.php';
 require_once get_template_directory() . '/inc/forms/forms-rest.php';
 require_once get_template_directory() . '/inc/forms/forms-autoreply.php';
 require_once get_template_directory() . '/inc/forms/forms-cpt.php';
+require_once get_template_directory() . '/inc/forms/forms-review.php';
 require_once get_template_directory() . '/inc/forms/forms-privacy.php';

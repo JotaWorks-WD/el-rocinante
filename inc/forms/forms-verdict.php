@@ -43,8 +43,12 @@
  * under Automattic's terms; the privacy-policy text says so while Akismet is
  * active (forms-privacy.php). The DNS lookup sends only the email's domain.
  *
+ * 1.1.0 (8.16.0) — roci_forms_akismet_params() (shared by the check and the
+ * reports) and roci_forms_akismet_submit(): submit-spam / submit-ham from the
+ * Submissions review actions (forms-review.php). The live check is unchanged.
+ *
  * File:    inc/forms/forms-verdict.php
- * Version: 1.0.0
+ * Version: 1.1.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -382,26 +386,10 @@ function roci_forms_akismet_check( $form, $values, $source ) {
         return 'off';
     }
 
-    $text = array();
-    foreach ( $form['fields'] as $id => $field ) {
-        if ( ! empty( $values[ $id ] ) && ! in_array( $field['role'], array( 'name', 'email', 'site' ), true ) ) {
-            $text[] = (string) $values[ $id ];
-        }
-    }
-
-    $request = array(
-        'blog'                 => home_url( '/' ),
-        'blog_lang'            => get_locale(),
-        'blog_charset'         => get_option( 'blog_charset' ),
-        'user_ip'              => roci_forms_client_ip(),
-        'user_agent'           => isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : '',
-        'referrer'             => isset( $_SERVER['HTTP_REFERER'] ) ? (string) wp_unslash( $_SERVER['HTTP_REFERER'] ) : '',
-        'permalink'            => (string) $source,
-        'comment_type'         => 'contact-form',
-        'comment_author'       => roci_form_role_value( $form, $values, 'name' ),
-        'comment_author_email' => roci_form_role_value( $form, $values, 'email' ),
-        'comment_author_url'   => roci_form_role_value( $form, $values, 'site' ),
-        'comment_content'      => implode( "\n\n", $text ),
+    $request = roci_forms_akismet_params( $form, $values, $source ) + array(
+        'user_ip'    => roci_forms_client_ip(),
+        'user_agent' => isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : '',
+        'referrer'   => isset( $_SERVER['HTTP_REFERER'] ) ? (string) wp_unslash( $_SERVER['HTTP_REFERER'] ) : '',
     );
 
     try {
@@ -417,6 +405,72 @@ function roci_forms_akismet_check( $form, $values, $source ) {
     }
 
     return 'false' === $body ? 'ham' : 'error';
+}
+
+/**
+ * roci_forms_akismet_params()
+ *
+ * (internal, 8.16.0) The Akismet fields a submission itself supplies — the
+ * site, the page, comment_type contact-form, the name / email / website roles
+ * in the author slots and every other field as the content. The live
+ * comment-check adds the visitor's IP, user agent and referrer; a later
+ * submit-spam / submit-ham cannot, because a submission stores none of them.
+ *
+ * @param  array  $form
+ * @param  array  $values
+ * @param  string $source
+ * @return array<string, string>
+ */
+function roci_forms_akismet_params( $form, $values, $source ) {
+    $text = array();
+    foreach ( $form['fields'] as $id => $field ) {
+        if ( ! empty( $values[ $id ] ) && ! in_array( $field['role'], array( 'name', 'email', 'site' ), true ) ) {
+            $text[] = (string) $values[ $id ];
+        }
+    }
+
+    return array(
+        'blog'                 => home_url( '/' ),
+        'blog_lang'            => get_locale(),
+        'blog_charset'         => (string) get_option( 'blog_charset' ),
+        'permalink'            => (string) $source,
+        'comment_type'         => 'contact-form',
+        'comment_author'       => roci_form_role_value( $form, $values, 'name' ),
+        'comment_author_email' => roci_form_role_value( $form, $values, 'email' ),
+        'comment_author_url'   => roci_form_role_value( $form, $values, 'site' ),
+        'comment_content'      => implode( "\n\n", $text ),
+    );
+}
+
+/**
+ * roci_forms_akismet_submit()
+ *
+ * (8.16.0) Teach Akismet from the review screen: submit-spam when a held
+ * submission is marked as spam, submit-ham when an Akismet-flagged one is
+ * released. NEVER throws and never blocks the action: Akismet absent → 'off',
+ * any failure → 'error'.
+ *
+ * @param  string $type   spam | ham
+ * @param  array  $form
+ * @param  array  $values
+ * @param  string $source
+ * @return string sent | error | off
+ */
+function roci_forms_akismet_submit( $type, $form, $values, $source ) {
+    if ( ! roci_forms_akismet_available() || ! in_array( $type, array( 'spam', 'ham' ), true ) ) {
+        return 'off';
+    }
+
+    try {
+        $response = Akismet::http_post( http_build_query( roci_forms_akismet_params( $form, $values, $source ) ), 'submit-' . $type );
+    } catch ( \Throwable $e ) {
+        return 'error';
+    }
+
+    // Akismet answers a submit with a thank-you line; anything else is an error.
+    $body = is_array( $response ) && isset( $response[1] ) ? trim( (string) $response[1] ) : '';
+
+    return 0 === stripos( $body, 'Thanks' ) ? 'sent' : 'error';
 }
 
 /**

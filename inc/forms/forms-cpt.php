@@ -16,7 +16,11 @@
  *   _roci_form_name     } the role-mapped values, ALSO as their own keys, so
  *   _roci_form_email    } the admin list can sort and the privacy exporter /
  *   _roci_form_site     } eraser can match on the email
- *   _roci_form_status   new | read | held (no security check could run)
+ *   _roci_form_status   new | read | held (no-JS or flagged, 8.15.0) | spam (8.16.0)
+ *   _roci_released      array( time, user ) once released from review (8.16.0)
+ *   _roci_spam          array( time, user ) while marked as spam (8.16.0)
+ *   _roci_akismet_report array( type spam | ham, result sent | error, time ) —
+ *                       the last report to Akismet from review (8.16.0)
  *   _roci_hold_reason   why it is held: no_js (8.13.1; only on no-JS holds)
  *   _roci_verdict       pass | flag (8.15.0; flag = the "held" status)
  *   _roci_verdict_reasons the signal slugs that fired (8.15.0; array, empty
@@ -65,8 +69,16 @@
  * not emailed" (Status, and the single screen); the blocked line ends
  * " · Flagged {n}." (and names "blocked by a site rule" when that happened).
  *
+ * 1.5.0 (8.16.0) — review (forms-review.php): the status `spam`; a Verdict
+ * column ("Passed", "Flagged: …", "Spam (flagged: …)"); the Status column the
+ * bare status (held reads "Held", was "Held — unverified"); the views All
+ * (not spam) | Flagged (held) | Passed | Spam; Release / Mark as spam / Not
+ * spam as row and bulk actions; a Review box on the submission's screen;
+ * "Reset counters" on the blocked line. Mark as read now only turns a NEW row
+ * read (a held or spam row is reviewed instead).
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.4.0
+ * Version: 1.5.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -205,7 +217,8 @@ function roci_submission_statuses() {
     return array(
         'new'  => __( 'New', 'rocinante' ),
         'read' => __( 'Read', 'rocinante' ),
-        'held' => __( 'Held — unverified', 'rocinante' ),
+        'held' => __( 'Held', 'rocinante' ), // 8.16.0: was "Held — unverified"; the Verdict column says why
+        'spam' => __( 'Spam', 'rocinante' ), // 8.16.0: marked as spam on review (forms-review.php)
     );
 }
 
@@ -215,7 +228,8 @@ function roci_submission_statuses() {
  * (8.13.1) A submission's status as shown in the list and on its screen. A
  * held row with a reason says why, and whether it was mailed:
  * "Held: no JavaScript, not emailed" / "Held: no JavaScript". A held row
- * without a reason (stored before 8.13.1) keeps "Held — unverified".
+ * without a reason (stored before 8.13.1) reads "Held" (8.16.0; it read
+ * "Held — unverified" before).
  *
  * @param  int $post_id
  * @return string
@@ -257,6 +271,38 @@ function roci_submission_status_label( $post_id ) {
 }
 
 
+/**
+ * roci_submission_verdict_label()
+ *
+ * (8.16.0) The Verdict column / Review box text: "Passed" (", released" once
+ * released from review), "Flagged: sent too fast, 3 links" for a held row (a
+ * pre-8.15.0 no-JS hold reads "Flagged: no JavaScript"; no reasons at all,
+ * "Flagged"), "Spam (flagged: …)" for spam.
+ *
+ * @param  int $post_id
+ * @return string
+ */
+function roci_submission_verdict_label( $post_id ) {
+    $status  = (string) get_post_meta( $post_id, '_roci_form_status', true );
+    $reasons = roci_submission_reasons( $post_id );
+    $text    = $reasons ? roci_forms_reasons_text( $reasons, roci_get_form( (string) get_post_meta( $post_id, '_roci_form_id', true ) ), roci_submission_values( $post_id ) ) : '';
+
+    if ( 'spam' === $status ) {
+        /* translators: %s: the reasons in plain words. */
+        return '' !== $text ? sprintf( __( 'Spam (flagged: %s)', 'rocinante' ), $text ) : __( 'Spam', 'rocinante' );
+    }
+
+    if ( 'held' === $status ) {
+        /* translators: %s: the reasons in plain words. */
+        return '' !== $text ? sprintf( __( 'Flagged: %s', 'rocinante' ), $text ) : __( 'Flagged', 'rocinante' );
+    }
+
+    return is_array( get_post_meta( $post_id, '_roci_released', true ) )
+        ? __( 'Passed, released', 'rocinante' )
+        : __( 'Passed', 'rocinante' );
+}
+
+
 // ------------------------------------------------------------
 // The list screen
 // ------------------------------------------------------------
@@ -273,8 +319,9 @@ function roci_submission_columns( $columns ) {
         'roci_name'   => __( 'Name', 'rocinante' ),
         'roci_email'  => __( 'Email', 'rocinante' ),
         'roci_site'   => __( 'Site', 'rocinante' ),
-        'roci_status' => __( 'Status', 'rocinante' ),
-        'roci_mail'   => __( 'Mail', 'rocinante' ),
+        'roci_status'  => __( 'Status', 'rocinante' ),
+        'roci_verdict' => __( 'Verdict', 'rocinante' ), // 8.16.0
+        'roci_mail'    => __( 'Mail', 'rocinante' ),
     );
 }
 add_filter( 'manage_roci_submission_posts_columns', 'roci_submission_columns' );
@@ -336,7 +383,14 @@ function roci_submission_column( $column, $post_id ) {
             break;
 
         case 'roci_status':
-            echo esc_html( roci_submission_status_label( $post_id ) );
+            // 8.16.0: the bare status; why it is held is in the Verdict column.
+            $statuses = roci_submission_statuses();
+            $status   = (string) get_post_meta( $post_id, '_roci_form_status', true );
+            echo esc_html( isset( $statuses[ $status ] ) ? $statuses[ $status ] : $status );
+            break;
+
+        case 'roci_verdict':
+            echo esc_html( roci_submission_verdict_label( $post_id ) );
             break;
 
         case 'roci_mail':
@@ -419,15 +473,24 @@ function roci_submission_list_query( $query ) {
         return;
     }
 
-    // The filter is a meta_query, so it never collides with a meta sort below.
+    // The filters are a meta_query, so they never collide with a meta sort below.
+    $clauses = array();
+
     $form = isset( $_GET['roci_form'] ) ? sanitize_key( wp_unslash( $_GET['roci_form'] ) ) : '';
     if ( '' !== $form ) {
-        $query->set( 'meta_query', array(
-            array(
-                'key'   => '_roci_form_id',
-                'value' => $form,
-            ),
-        ) );
+        $clauses[] = array(
+            'key'   => '_roci_form_id',
+            'value' => $form,
+        );
+    }
+
+    // 8.16.0: the view (All = everything but spam); the Trash view lists all.
+    if ( 'trash' !== $query->get( 'post_status' ) ) {
+        $clauses[] = roci_submission_view_meta_query( roci_submission_current_view() );
+    }
+
+    if ( $clauses ) {
+        $query->set( 'meta_query', array( 'relation' => 'AND' ) + $clauses );
     }
 
     $orderby = $query->get( 'orderby' );
@@ -448,9 +511,19 @@ function roci_submission_row_actions( $actions, $post ) {
 
     unset( $actions['inline hide-if-no-js'], $actions['view'] );
 
-    if ( 'read' !== get_post_meta( $post->ID, '_roci_form_status', true ) ) {
+    $status = (string) get_post_meta( $post->ID, '_roci_form_status', true );
+
+    // Mark as read is for new rows; held and spam rows are reviewed instead.
+    if ( 'new' === $status ) {
         $url = wp_nonce_url( admin_url( 'admin-post.php?action=roci_submission_read&post=' . $post->ID ), 'roci_submission_read_' . $post->ID );
         $actions['roci_read'] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Mark as read', 'rocinante' ) . '</a>';
+    }
+
+    // 8.16.0: Release / Mark as spam on held rows, Not spam on spam rows.
+    foreach ( roci_submission_review_actions() as $action => $def ) {
+        if ( $def['from'] === $status ) {
+            $actions[ 'roci_' . $action ] = '<a href="' . esc_url( roci_submission_review_url( $action, $post->ID ) ) . '">' . esc_html( $def['label'] ) . '</a>';
+        }
     }
 
     return $actions;
@@ -469,7 +542,10 @@ function roci_submission_mark_read_action() {
         wp_die( esc_html__( 'You cannot change this submission.', 'rocinante' ) );
     }
 
-    update_post_meta( $post_id, '_roci_form_status', 'read' );
+    // 8.16.0: a held or spam row keeps its status (reviewed, not "read").
+    if ( 'new' === get_post_meta( $post_id, '_roci_form_status', true ) ) {
+        update_post_meta( $post_id, '_roci_form_status', 'read' );
+    }
 
     wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'edit.php?post_type=roci_submission' ) );
     exit;
@@ -482,6 +558,11 @@ add_action( 'admin_post_roci_submission_read', 'roci_submission_mark_read_action
 function roci_submission_bulk_actions( $actions ) {
     unset( $actions['edit'] );
     $actions['roci_mark_read'] = __( 'Mark as read', 'rocinante' );
+
+    // 8.16.0 (handled in forms-review.php; each skips rows it does not apply to).
+    $actions['roci_release'] = __( 'Release', 'rocinante' );
+    $actions['roci_spam']    = __( 'Mark as spam', 'rocinante' );
+    $actions['roci_unspam']  = __( 'Not spam', 'rocinante' );
 
     return $actions;
 }
@@ -496,7 +577,9 @@ function roci_submission_handle_bulk( $redirect, $action, $ids ) {
     }
 
     foreach ( (array) $ids as $id ) {
-        if ( current_user_can( 'edit_post', $id ) ) {
+        // 8.16.0: only a new row becomes read — a held or spam row keeps its
+        // status (it is reviewed with Release / Mark as spam / Not spam).
+        if ( current_user_can( 'edit_post', $id ) && 'new' === get_post_meta( (int) $id, '_roci_form_status', true ) ) {
             update_post_meta( (int) $id, '_roci_form_status', 'read' );
         }
     }
@@ -517,6 +600,7 @@ add_filter( 'handle_bulk_actions-edit-roci_submission', 'roci_submission_handle_
  */
 function roci_submission_meta_boxes( $post ) {
     add_meta_box( 'roci-submission-details', __( 'Submission', 'rocinante' ), 'roci_submission_details_box', 'roci_submission', 'normal', 'high' );
+    add_meta_box( 'roci-submission-review', __( 'Review', 'rocinante' ), 'roci_submission_review_box', 'roci_submission', 'side', 'high' ); // 8.16.0
 
     if ( 'new' === get_post_meta( $post->ID, '_roci_form_status', true ) ) {
         update_post_meta( $post->ID, '_roci_form_status', 'read' );
@@ -640,7 +724,10 @@ function roci_submission_admin_notices() {
                 number_format_i18n( $blocked['counts']['rate_limited'] ),
                 $rule,
                 number_format_i18n( $blocked['counts']['flagged'] )
-            ) ) . '</p></div>';
+            ) )
+                // 8.16.0: zero the totals and restart the date (nonced, manage_options).
+                . ( current_user_can( 'manage_options' ) ? ' <a href="' . esc_url( roci_forms_reset_blocked_url() ) . '">' . esc_html__( 'Reset counters', 'rocinante' ) . '</a>' : '' )
+                . '</p></div>';
         }
     }
 

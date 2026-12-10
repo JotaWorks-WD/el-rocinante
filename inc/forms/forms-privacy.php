@@ -24,8 +24,13 @@
  * 1.2.0 (8.15.0) — an Akismet paragraph while Akismet is active with a key
  * (the akismet signal sends each submission to it).
  *
+ * 1.3.0 (8.16.0) — the cleanup deletes spam rows after
+ * roci_forms_spam_retention_days() (30, filterable), before the site's own
+ * retention pass, which is unchanged for every other row; the policy text
+ * says so while spam is kept for a shorter time.
+ *
  * File:    inc/forms/forms-privacy.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -50,15 +55,63 @@ function roci_forms_schedule_cleanup() {
 add_action( 'init', 'roci_forms_schedule_cleanup' );
 
 /**
+ * roci_forms_spam_retention_days()
+ *
+ * (8.16.0) Days a submission marked as spam is kept:
+ * roci_forms_spam_retention_days( 30 ). 0 = keep spam (the site's own
+ * retention below still applies to it).
+ *
+ * @return int
+ */
+function roci_forms_spam_retention_days() {
+    return max( 0, (int) apply_filters( 'roci_forms_spam_retention_days', 30 ) );
+}
+
+/**
  * roci_forms_cleanup()
  *
  * Delete submissions past the retention period, 200 per run (the rest go on
- * the next run). 0 days = keep everything.
+ * the next run). 0 days = keep everything. 8.16.0: first, spam rows older than
+ * roci_forms_spam_retention_days() (30), 200 per run; every other row is
+ * untouched by that pass and keeps the site's retention.
  */
 function roci_forms_cleanup() {
+    if ( ! roci_forms_enabled() ) {
+        return;
+    }
+
+    $spam_days = roci_forms_spam_retention_days();
+
+    if ( $spam_days ) {
+        $spam = get_posts( array(
+            'post_type'        => 'roci_submission',
+            'post_status'      => 'any',
+            'numberposts'      => 200,
+            'fields'           => 'ids',
+            'suppress_filters' => true,
+            'meta_query'       => array(
+                array(
+                    'key'   => '_roci_form_status',
+                    'value' => 'spam',
+                ),
+            ),
+            'date_query'       => array(
+                array(
+                    'before'    => gmdate( 'Y-m-d H:i:s', time() - $spam_days * DAY_IN_SECONDS ),
+                    'column'    => 'post_date_gmt',
+                    'inclusive' => true,
+                ),
+            ),
+        ) );
+
+        foreach ( $spam as $id ) {
+            wp_delete_post( (int) $id, true );
+        }
+    }
+
     $days = roci_forms_retention_days();
 
-    if ( ! roci_forms_enabled() || 0 === $days ) {
+    if ( 0 === $days ) {
         return;
     }
 
@@ -217,7 +270,8 @@ function roci_forms_privacy_policy_text() {
         . '<p>' . ( $days
             /* translators: %d: number of days. */
             ? esc_html( sprintf( __( 'Form submissions are deleted automatically after %d days, or sooner on request.', 'rocinante' ), $days ) )
-            : esc_html__( 'Form submissions are kept until you ask us to delete them.', 'rocinante' ) ) . '</p>';
+            : esc_html__( 'Form submissions are kept until you ask us to delete them.', 'rocinante' ) )
+        . roci_forms_privacy_spam_text( $days ) . '</p>';
 
     wp_add_privacy_policy_content( __( 'Forms (El Rocinante)', 'rocinante' ), wp_kses_post( $text ) );
 }
@@ -244,6 +298,26 @@ function roci_forms_privacy_antibot_text() {
         default:
             return '<p>' . esc_html__( 'Forms are protected by Cloudflare Turnstile, which checks that a real person is sending them. To do this, Cloudflare processes technical information from your browser.', 'rocinante' ) . '</p>';
     }
+}
+
+/**
+ * roci_forms_privacy_spam_text()
+ *
+ * (internal, 8.16.0) " Messages marked as spam are deleted after {n} days."
+ * when spam is kept for less time than everything else; '' otherwise.
+ *
+ * @param  int $days The site's retention (0 = forever).
+ * @return string Escaped text with a leading space, or ''.
+ */
+function roci_forms_privacy_spam_text( $days ) {
+    $spam = roci_forms_spam_retention_days();
+
+    if ( ! $spam || ( $days && $spam >= $days ) ) {
+        return '';
+    }
+
+    /* translators: %d: number of days. */
+    return ' ' . esc_html( sprintf( _n( 'Messages marked as spam are deleted after %d day.', 'Messages marked as spam are deleted after %d days.', $spam, 'rocinante' ), $spam ) );
 }
 
 /**
