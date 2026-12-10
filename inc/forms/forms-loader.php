@@ -70,8 +70,10 @@
  * settings section names the active provider and its constants
  * (roci_antibot_keys_hint()).
  *
+ * 1.4.0 (8.15.0) — requires forms-verdict.php (the pass / flag signals).
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.3.0
+ * Version: 1.4.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -262,6 +264,7 @@ require_once get_template_directory() . '/inc/forms/antibot/antibot.php';
 require_once get_template_directory() . '/inc/forms/forms-registry.php';
 require_once get_template_directory() . '/inc/forms/forms-render.php';
 require_once get_template_directory() . '/inc/forms/forms-handler.php';
+require_once get_template_directory() . '/inc/forms/forms-verdict.php';
 require_once get_template_directory() . '/inc/forms/forms-rest.php';
 require_once get_template_directory() . '/inc/forms/forms-autoreply.php';
 require_once get_template_directory() . '/inc/forms/forms-cpt.php';

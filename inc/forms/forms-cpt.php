@@ -17,7 +17,11 @@
  *   _roci_form_email    } the admin list can sort and the privacy exporter /
  *   _roci_form_site     } eraser can match on the email
  *   _roci_form_status   new | read | held (no security check could run)
- *   _roci_hold_reason   why it is held: no_js (8.13.1; only on held rows)
+ *   _roci_hold_reason   why it is held: no_js (8.13.1; only on no-JS holds)
+ *   _roci_verdict       pass | flag (8.15.0; flag = the "held" status)
+ *   _roci_verdict_reasons the signal slugs that fired (8.15.0; array, empty
+ *                       on a plain pass): no_js, low_score, too_fast, links,
+ *                       disallowed, email_domain, akismet
  *   _roci_form_mailed   '1' | '0'  (kept for 8.0.x rows)
  *   _roci_mail_status   sent | failed  (8.1.0) | skipped (8.13.1: held, not mailed)
  *   _roci_mail_error    the wp_mail_failed / PHPMailer text on failure, with
@@ -56,8 +60,13 @@
  * provider's constants (Turnstile or reCAPTCHA v3) and is not shown for
  * ROCI_ANTIBOT_PROVIDER "none".
  *
+ * 1.4.0 (8.15.0) — every stored row gets _roci_verdict and
+ * _roci_verdict_reasons; a flagged row reads "Flagged: sent too fast, 4 links,
+ * not emailed" (Status, and the single screen); the blocked line ends
+ * " · Flagged {n}." (and names "blocked by a site rule" when that happened).
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.3.0
+ * Version: 1.4.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -127,11 +136,23 @@ add_action( 'init', 'roci_register_submission_cpt' );
  *
  * @param  array  $form
  * @param  array  $values field id => sanitised value
- * @param  bool   $held   No security check could run.
+ * @param  bool   $held   Held: flagged, or no security check could run.
  * @param  string $source The page URL.
+ * @param  array|null $verdict 8.15.0: roci_form_verdict()'s result, stored as
+ *                        _roci_verdict / _roci_verdict_reasons. null (the 8.14.0
+ *                        call) = pass, or a no-JS flag when $held.
  * @return int
  */
-function roci_store_submission( $form, $values, $held, $source ) {
+function roci_store_submission( $form, $values, $held, $source, $verdict = null ) {
+    if ( null === $verdict ) {
+        $verdict = array(
+            'verdict' => $held ? 'flag' : 'pass',
+            'reasons' => $held ? array( 'no_js' ) : array(),
+        );
+    }
+
+    $reasons = array_values( array_map( 'strval', (array) $verdict['reasons'] ) );
+
     $list = array();
     foreach ( $form['fields'] as $id => $field ) {
         $list[ $id ] = array(
@@ -165,7 +186,9 @@ function roci_store_submission( $form, $values, $held, $source ) {
             '_roci_form_status' => $held ? 'held' : 'new',
             '_roci_form_mailed' => '0',
             '_roci_form_source' => esc_url_raw( $source ),
-        ) + ( $held ? array( '_roci_hold_reason' => 'no_js' ) : array() ), // 8.13.1
+            '_roci_verdict'         => $held ? 'flag' : 'pass', // 8.15.0
+            '_roci_verdict_reasons' => $reasons,                // 8.15.0
+        ) + ( $held && in_array( 'no_js', $reasons, true ) ? array( '_roci_hold_reason' => 'no_js' ) : array() ), // 8.13.1
     ) ), true );
 
     return is_wp_error( $post_id ) ? 0 : (int) $post_id;
@@ -200,6 +223,29 @@ function roci_submission_statuses() {
 function roci_submission_status_label( $post_id ) {
     $statuses = roci_submission_statuses();
     $status   = (string) get_post_meta( $post_id, '_roci_form_status', true );
+    $reasons  = get_post_meta( $post_id, '_roci_verdict_reasons', true );
+
+    // 8.15.0 — a flag with reasons other than no_js names them all:
+    // "Flagged: sent too fast, 4 links, not emailed".
+    if ( 'held' === $status && is_array( $reasons ) && array_diff( $reasons, array( 'no_js' ) ) ) {
+        $form   = roci_get_form( (string) get_post_meta( $post_id, '_roci_form_id', true ) );
+        $values = array();
+        foreach ( (array) get_post_meta( $post_id, '_roci_form_values', true ) as $id => $row ) {
+            $values[ $id ] = is_array( $row ) && isset( $row['value'] ) ? (string) $row['value'] : '';
+        }
+        $text = roci_forms_reasons_text( $reasons, $form, $values );
+
+        return 'skipped' === roci_submission_mail_state( $post_id )['state']
+            /* translators: %s: the reasons in plain words. */
+            ? sprintf( __( 'Flagged: %s, not emailed', 'rocinante' ), $text )
+            /* translators: %s: the reasons in plain words. */
+            : sprintf( __( 'Flagged: %s', 'rocinante' ), $text );
+    }
+
+    // A flag the roci_forms_verdict filter made with no signal behind it.
+    if ( 'held' === $status && is_array( $reasons ) && ! $reasons && 'flag' === get_post_meta( $post_id, '_roci_verdict', true ) ) {
+        return __( 'Flagged by a site rule', 'rocinante' );
+    }
 
     if ( 'held' === $status && 'no_js' === get_post_meta( $post_id, '_roci_hold_reason', true ) ) {
         return 'skipped' === roci_submission_mail_state( $post_id )['state']
@@ -548,7 +594,12 @@ function roci_submission_details_box( $post ) {
         <p><strong><?php esc_html_e( 'Sent from:', 'rocinante' ); ?></strong> <a href="<?php echo esc_url( $source ); ?>"><?php echo esc_html( $source ); ?></a></p>
     <?php endif; ?>
     <?php if ( 'held' === $status ) : ?>
-        <p><?php esc_html_e( 'Held: the visitor\'s browser did not run JavaScript, so the security check could not run. It may be spam.', 'rocinante' ); ?></p>
+        <?php $roci_reasons = get_post_meta( $post->ID, '_roci_verdict_reasons', true ); ?>
+        <?php if ( is_array( $roci_reasons ) && array_diff( $roci_reasons, array( 'no_js' ) ) ) : // 8.15.0 ?>
+            <p><?php echo esc_html( roci_submission_status_label( $post->ID ) ); ?>. <?php esc_html_e( 'It may be spam.', 'rocinante' ); ?></p>
+        <?php else : ?>
+            <p><?php esc_html_e( 'Held: the visitor\'s browser did not run JavaScript, so the security check could not run. It may be spam.', 'rocinante' ); ?></p>
+        <?php endif; ?>
         <?php if ( 'skipped' === $mail['state'] ) : ?>
             <p class="description"><?php esc_html_e( 'Not emailed and no confirmation sent: held submissions are kept here only. Reply from the address above if it is genuine.', 'rocinante' ); ?></p>
         <?php endif; ?>
@@ -574,13 +625,21 @@ function roci_submission_admin_notices() {
         $blocked = roci_forms_blocked();
 
         if ( $blocked['since'] ) {
+            // 8.15.0: "· Flagged n." (stored, held); a site-rule block
+            // (roci_forms_verdict) is listed only once one has happened.
+            $rule = $blocked['counts']['verdict_blocked']
+                /* translators: %s: count. */
+                ? sprintf( __( ', blocked by a site rule %s', 'rocinante' ), number_format_i18n( $blocked['counts']['verdict_blocked'] ) )
+                : '';
             echo '<div class="notice notice-info inline"><p>' . esc_html( sprintf(
-                /* translators: 1: date, 2–4: counts. */
-                __( 'Blocked since %1$s: honeypot %2$s, failed security check %3$s, rate limited %4$s.', 'rocinante' ),
+                /* translators: 1: date, 2–4: counts, 5: an optional ", blocked by a site rule n", 6: the flagged count. */
+                __( 'Blocked since %1$s: honeypot %2$s, failed security check %3$s, rate limited %4$s%5$s · Flagged %6$s.', 'rocinante' ),
                 wp_date( get_option( 'date_format' ), $blocked['since'] ),
                 number_format_i18n( $blocked['counts']['honeypot'] ),
                 number_format_i18n( $blocked['counts']['antibot_failed'] ),
-                number_format_i18n( $blocked['counts']['rate_limited'] )
+                number_format_i18n( $blocked['counts']['rate_limited'] ),
+                $rule,
+                number_format_i18n( $blocked['counts']['flagged'] )
             ) ) . '</p></div>';
         }
     }

@@ -6,8 +6,10 @@
  * no widget, a score from 0.0 (likely a bot) to 1.0 (likely a person).
  *   keys      ROCI_RECAPTCHA_SITE_KEY + ROCI_RECAPTCHA_SECRET_KEY (wp-config.php
  *             only); either missing = not active (honeypot + rate limit only)
- *   threshold ROCI_RECAPTCHA_THRESHOLD, 0.0–1.0, default 0.5; a score below it
- *             is a failed check
+ *   threshold ROCI_RECAPTCHA_THRESHOLD, 0.0–1.0, default 0.5; verify() still
+ *             reports a score below it as not ok, reason "score" — and since
+ *             8.15.0 the pipeline FLAGS that (signal low_score: stored, held,
+ *             not emailed) instead of failing it; a missing score still fails
  *   script    el-rocinante-recaptcha: https://www.google.com/recaptcha/api.js
  *             ?render={site key}, deferred, on form pages only
  *   markup    a hidden field, roci_recaptcha_token, carrying the site key and
@@ -24,8 +26,10 @@
  * Without JavaScript no token can be made: the submission is held, not
  * emailed (the 8.13.1 rule, any active provider).
  *
+ * 1.0.1 (8.15.0) — docblock only: what the pipeline now does with a low score.
+ *
  * File:    inc/forms/antibot/class-roci-antibot-recaptcha-v3.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-10
  *
  * @package ElRocinante

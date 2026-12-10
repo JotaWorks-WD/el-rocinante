@@ -4,6 +4,38 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.15.0] — 2026-12-10
+
+**FEAT: layered pass / flag / block for the forms — suspicious messages are kept aside for review, never thrown away.**
+
+**In plain English (2026-12-10):** Suspicious form messages are now kept aside for you to review instead of landing in your inbox, and real messages are never thrown away.
+
+**⚠ Deploy note: Switching a site needs a Breeze purge (forms.js changed)** (`wp breeze purge --cache=all`). Cached pages keep loading the old forms.js until the purge. Nothing breaks before it: those pages just send no timing, so the "sent too fast" signal stays quiet on them.
+
+MINOR. Only sites with `roci-forms` declared are affected. New `inc/forms/forms-verdict.php` 1.0.0. Changed: `inc/forms/forms-handler.php` 1.5.0, `inc/forms/forms-cpt.php` 1.4.0, `inc/forms/forms-autoreply.php` 1.1.0, `inc/forms/forms-rest.php` 1.3.0, `inc/forms/forms-loader.php` 1.4.0, `inc/forms/forms-privacy.php` 1.2.0, `inc/forms/antibot/class-roci-antibot-recaptcha-v3.php` 1.0.1 (docblock only), `dist/js/forms.js` 1.3.0.
+
+- **Three outcomes.**
+  - **Block (unchanged):** the honeypot (silent), the rate limit, a failed bot check. Never stored; counted only, as before.
+  - **Flag (new):** stored with the existing "held" status, **not emailed, no auto-reply**, counted as `flagged`. `roci_forms_notify_held` still opts back into email, for held and flagged alike; a flagged email's subject starts "[Flagged]" and the body names the reasons (a no-JS one keeps "[Unverified]").
+  - **Pass:** stored, emailed and auto-replied, exactly as in 8.14.0.
+  - **The rule:** a new signal only ever flags. It never blocks.
+- **The verdict.** **New function `roci_form_verdict( $form, $values, $context )`** runs every signal after the blocks pass and returns `array( 'verdict', 'reasons' )`. **New filter `roci_forms_verdict( $verdict, $reasons, $data, $form_id )`** has the last word: return `pass` (promote a flag), `flag`, or `block` (not stored, counted as `verdict_blocked`, the visitor sees the usual success, and it uses up the sender's rate limit). `$data` carries `values`, `js`, `elapsed`, `score`, `source` and `provider`.
+- **The signals.** Each returns a reason slug or nothing. Each has its own on/off filter, **`roci_forms_signal_{slug}( true, $form_id )`**, on by default.
+  - `no_js`: an active bot check and no JavaScript, as in 8.13.1.
+  - `too_fast`: sent under **`roci_forms_min_seconds( 3, $form_id )`** seconds after the form became interactive. forms.js measures it in the browser and sends **`roci_elapsed_ms`** on both the background and page-POST paths, in an input the script adds. The page markup carries no time, so a cached page is timed from when the visitor loaded it. No measurement (no JS, or a page with the old forms.js) means no signal.
+  - `links`: more than **`roci_forms_max_links( 2, $form_id )`** URLs (`http://`, `https://` or `www.`) in the text fields. URL- and email-type fields are not counted.
+  - `disallowed`: any field matches Settings → Discussion → **Disallowed Comment Keys**, through core's own `wp_check_comment_disallowed_list()`, so the matching is core's.
+  - `akismet`: only when Akismet is active with an API key. One `comment-check` with `comment_type` `contact-form`; "spam" flags. An Akismet error, or no Akismet, never flags.
+  - `email_domain`: the email's domain has no MX, A or AAAA record. Each answer is cached for 24 hours (transient `roci_dns_{md5}`); a DNS error counts as a pass and is not cached. **New pre-filter `roci_forms_dns_lookup( null, $domain, $type )`** can answer instead of `dns_get_record()`.
+  - `low_score`: a reCAPTCHA v3 score below `ROCI_RECAPTCHA_THRESHOLD` **now flags instead of failing**. A missing score, wrong action, wrong hostname or a timeout still fail, as in 8.14.0. Turning `roci_forms_signal_low_score` off restores 8.14.0's fail. Turnstile has no score.
+- **Stored meta.** **New `_roci_verdict`** (`pass` | `flag`) and **`_roci_verdict_reasons`** (an array of slugs; it keeps the reasons on a pass the filter promoted) on every stored submission. `_roci_hold_reason` = `no_js` is still written on a no-JS hold, and `no_js` is also in the reasons. New **`roci_forms_reasons_text()`** turns reasons into plain words ("sent too fast, 3 links").
+- **Counters.** `roci_forms_blocked` gains **`flagged`** and **`verdict_blocked`**. The Submissions line reads "Blocked since {date}: honeypot n, failed security check n, rate limited n · Flagged n." (", blocked by a site rule n" appears only once that has happened).
+- **Admin (minimal).** The Status column and the submission screen read e.g. "Flagged: sent too fast, 3 links, not emailed", using the existing held display. A flag the filter made with no signal reads "Flagged by a site rule". No-JS holds and rows from before 8.15.0 read as before. The auto-reply's skip reason names the flag.
+- **Privacy.** While Akismet is active with a key, the suggested privacy-policy text adds a paragraph saying submissions (name, email, website, message, IP, browser details) are sent to Akismet. The DNS check sends only the domain. Nothing new is stored on the submission besides the verdict.
+- **Docs.** `forms-autoreply.php`'s note said "a failed Turnstile"; it now says "a failed bot check".
+
+**Deploy:** update the parent, then purge the page cache (above). No setting changes. Optional: fill Settings → Discussion → Disallowed Comment Keys; install Akismet with a key to add its check.
+
 ## [8.14.0] — 2026-12-10
 
 **FEAT: the forms' bot check is now a choice of provider — Cloudflare Turnstile (the default), Google reCAPTCHA v3, or none.**

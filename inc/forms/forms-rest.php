@@ -15,7 +15,8 @@
  * BODY: the form itself as multipart/form-data (new FormData( form )) — the
  * same names as the page POST (roci_fields[…], roci_website, and the active
  * provider's token field: cf-turnstile-response, or roci_recaptcha_token
- * filled by forms.js just before the send) plus roci_source, the page URL
+ * filled by forms.js just before the send, and roci_elapsed_ms, 8.15.0) plus
+ * roci_source, the page URL
  * (kept only when it is on this site; else the referer, else the home URL).
  *
  * REPLY (JSON):
@@ -37,8 +38,12 @@
  * 1.2.0 (8.14.0) — the token is read by the active anti-bot provider
  * (roci_antibot()->token_from_request()).
  *
+ * 1.3.0 (8.15.0) — passes roci_elapsed_ms (forms.js's load-to-submit time) to
+ * the pipeline for the too_fast signal. A submission a site rule blocks
+ * (roci_forms_verdict) gets the same 200 success as the honeypot.
+ *
  * File:    inc/forms/forms-rest.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -93,7 +98,8 @@ function roci_forms_rest_submit( $request ) {
         array(
             'fields'  => isset( $params['roci_fields'] ) && is_array( $params['roci_fields'] ) ? $params['roci_fields'] : array(),
             'website' => isset( $params['roci_website'] ) && is_scalar( $params['roci_website'] ) ? (string) $params['roci_website'] : '',
-            'token'   => roci_antibot()->token_from_request( $params ),
+            'token'      => roci_antibot()->token_from_request( $params ),
+            'elapsed_ms' => isset( $params['roci_elapsed_ms'] ) ? $params['roci_elapsed_ms'] : null,
         ),
         true,
         roci_forms_rest_source( isset( $params['roci_source'] ) && is_scalar( $params['roci_source'] ) ? (string) $params['roci_source'] : '' )

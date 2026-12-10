@@ -23,15 +23,29 @@
  *                                             the rate limit and roci_forms_blocked
  *                                             (antibot_failed)
  *        no token, JS ran (roci_js = 1)     → form error (the provider's message)
- *        no token, no JS                    → HELD: stored, NOT mailed and no auto-reply
- *                                             (8.13.1; roci_forms_notify_held to mail
- *                                             it "[Unverified]" as before), reason no_js
+ *        reCAPTCHA score under the threshold → passes the check, signal low_score
+ *                                             (8.15.0; it failed in 8.14.0)
+ *        no token, JS ran (roci_js = 1)     → form error (the provider's message)
+ *        no token, no JS                    → signal no_js (8.13.1's hold)
  *      not active (no keys, or provider none) → skipped (honeypot + rate limit only;
  *      decision D3) — a no-JS submission is then an ordinary one, stored and mailed
+ *   6. the verdict (8.15.0, forms-verdict.php) — the signals no_js, low_score,
+ *      too_fast, links, disallowed, email_domain, akismet:
+ *        none fired                         → PASS: stored, mailed, auto-replied
+ *        any fired                          → FLAG: stored "held", NOT mailed, no
+ *                                             auto-reply, counted "flagged"
+ *                                             (roci_forms_notify_held to mail it,
+ *                                             "[Unverified]" / "[Flagged]")
+ *        roci_forms_verdict → block         → silent fake success, nothing stored,
+ *                                             counted verdict_blocked
  *   errors → the page renders in THIS POST response with the values and the
  *            messages (roci_forms_request_state()); POST is never page-cached
  *   success → store (forms-cpt.php), mail, count it, roci_form_submitted,
  *            303 → ?roci_sent={id}#roci-form-{id}-success
+ *
+ * BLOCKS NEVER CHANGE WITH A NEW SIGNAL: only the honeypot, the rate limit and
+ * a failed bot check block. A new signal only flags — a real message is never
+ * thrown away.
  *
  * NO NONCE (owner decision D4, 2026-11-03). A nonce printed into page-cached
  * HTML goes stale after 12–24 h and breaks the form for every visitor; for an
@@ -49,15 +63,22 @@
  * $form_id, $values ); 8.13.1: roci_forms_notify_held( false, $post_id, $form_id ),
  * roci_turnstile_timeout( 5 ), roci_turnstile_allowed_hostnames( $hosts, $form_id );
  * 8.14.0: roci_antibot_provider, roci_antibot_timeout, roci_antibot_allowed_hostnames
- * (inc/forms/antibot/antibot.php).
- * Action: roci_form_submitted( $form_id, $values, $post_id ) — held submissions
- * included, mailed or not.
+ * (inc/forms/antibot/antibot.php); 8.15.0: roci_forms_verdict, roci_forms_min_seconds,
+ * roci_forms_max_links, roci_forms_signal_{slug}, roci_forms_dns_lookup
+ * (forms-verdict.php).
+ * Action: roci_form_submitted( $form_id, $values, $post_id ) — held and flagged
+ * submissions included, mailed or not.
  *
  * BLOCKED COUNTERS (8.13.1): the option roci_forms_blocked (autoload off)
  * counts honeypot, antibot_failed (turnstile_failed before 8.14.0) and
- * rate_limited hits — no submission, no IP, no email, only the totals, when
- * counting started and each type's last hit. The Submissions list shows one
- * line from it. Reset: delete the option.
+ * rate_limited hits, and since 8.15.0 verdict_blocked and flagged — no
+ * submission, no IP, no email, only the totals, when counting started and each
+ * type's last hit. The Submissions list shows one line from it. Reset: delete
+ * the option.
+ *
+ * TIMING (8.15.0): forms.js sends roci_elapsed_ms, the milliseconds from the
+ * form becoming interactive to the submit, on both paths. It is measured in
+ * the browser, so a page served from cache hours later is timed from its load.
  *
  * PRIVACY: the provider's siteverify gets the secret and the token only — no
  * remoteip (decision D11). The client IP is used only as a hashed key for the
@@ -87,8 +108,14 @@
  * wrappers over Roci_Antibot_Turnstile. The counter turnstile_failed is now
  * antibot_failed (the old key is still read).
  *
+ * 1.5.0 (8.15.0) — step 6, the verdict (roci_form_verdict()): pass or flag
+ * from the signals, the roci_forms_verdict filter may also block; a reCAPTCHA
+ * score under the threshold flags instead of failing; the notification names
+ * the reasons ("[Flagged]"); the counters gain verdict_blocked and flagged;
+ * the page POST reads roci_elapsed_ms.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.4.0
+ * Version: 1.5.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -123,7 +150,8 @@ function roci_handle_form_post() {
         array(
             'fields'  => isset( $_POST['roci_fields'] ) && is_array( $_POST['roci_fields'] ) ? wp_unslash( $_POST['roci_fields'] ) : array(),
             'website' => isset( $_POST['roci_website'] ) ? wp_unslash( $_POST['roci_website'] ) : '',
-            'token'   => roci_antibot()->token_from_request( wp_unslash( $_POST ) ),
+            'token'      => roci_antibot()->token_from_request( wp_unslash( $_POST ) ),
+            'elapsed_ms' => isset( $_POST['roci_elapsed_ms'] ) ? wp_unslash( $_POST['roci_elapsed_ms'] ) : null,
         ),
         ! empty( $_POST['roci_js'] ),
         roci_forms_current_url()
@@ -164,11 +192,13 @@ add_action( 'template_redirect', 'roci_handle_form_post', 1 );
  * @param  array  $input  'fields' (roci_fields[], unslashed), 'website' (the
  *                        honeypot), 'token' (the active provider's
  *                        token_from_request(): cf-turnstile-response for
- *                        Turnstile, roci_recaptcha_token for reCAPTCHA v3).
+ *                        Turnstile, roci_recaptcha_token for reCAPTCHA v3),
+ *                        'elapsed_ms' (8.15.0: roci_elapsed_ms, raw, or null).
  * @param  bool   $js     The browser ran JavaScript (roci_js, or the REST path).
  * @param  string $source The page URL the form was sent from.
  * @return array{status: string, values: array, errors: array, notes: string[], post_id: int, variant: int}
- *         status 'sent' | 'spam' (honeypot — report success, nothing stored) | 'error';
+ *         status 'sent' (a pass or a flag) | 'spam' (honeypot, or a roci_forms_verdict
+ *         block — report success, nothing stored) | 'error';
  *         variant: the matched auto-reply variant (8.2.0), -1 for the default.
  */
 function roci_process_form_submission( $form, $input, $js, $source ) {
@@ -203,16 +233,23 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     // 5. The bot check (8.14.0: the active provider — Turnstile by default)
     // — only once everything else passes, so a token is not spent on a
     // submission that fails anyway. Not active (no keys, or "none") = skipped.
-    $held = false;
-    $bot  = roci_antibot();
+    $no_js     = false;
+    $low_score = false;
+    $score     = null;
+    $bot       = roci_antibot();
 
     if ( $bot->is_active() && ! $errors && ! $notes ) {
         $token = isset( $input['token'] ) && is_scalar( $input['token'] ) ? sanitize_text_field( (string) $input['token'] ) : '';
 
         if ( '' !== $token ) {
             $check = $bot->verify( $token, $form['id'] );
+            $score = isset( $check['score'] ) ? $check['score'] : null;
 
-            if ( empty( $check['ok'] ) ) {
+            if ( empty( $check['ok'] ) && 'score' === $check['reason'] && null !== $score && roci_forms_signal_on( 'low_score', $form['id'] ) ) {
+                // 8.15.0: a score under the threshold FLAGS (every other part
+                // of the check passed). A missing score still fails.
+                $low_score = true;
+            } elseif ( empty( $check['ok'] ) ) {
                 // 8.13.1: a failed check uses up the sender's limit too, so
                 // spraying tokens runs into it.
                 roci_form_rate_count( $form['id'] );
@@ -222,7 +259,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
         } elseif ( $js ) {
             $notes[] = $bot->message( 'missing' );
         } else {
-            $held = true; // No JavaScript, so no check could run (decision D2).
+            $no_js = true; // No JavaScript, so no check could run (decision D2).
         }
     }
 
@@ -234,15 +271,41 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
         return $outcome;
     }
 
-    $post_id = roci_store_submission( $form, $result['values'], $held, $source );
+    // 6. The verdict (8.15.0, forms-verdict.php): pass or flag from the
+    // signals; roci_forms_verdict may also block.
+    $verdict = roci_form_verdict( $form, $result['values'], array(
+        'no_js'     => $no_js,
+        'low_score' => $low_score,
+        'score'     => $score,
+        'js'        => (bool) $js,
+        'elapsed'   => isset( $input['elapsed_ms'] ) ? roci_forms_elapsed_seconds( $input['elapsed_ms'] ) : null,
+        'source'    => $source,
+    ) );
+
+    if ( 'block' === $verdict['verdict'] ) {
+        // A site rule blocked it: not stored, counted, the visitor sees the
+        // usual success (like the honeypot), and it uses up the sender's limit.
+        roci_forms_count_blocked( 'verdict_blocked' );
+        roci_form_rate_count( $form['id'] );
+        $outcome['status'] = 'spam';
+        $outcome['values'] = array();
+        return $outcome;
+    }
+
+    $held    = 'flag' === $verdict['verdict'];
+    $post_id = roci_store_submission( $form, $result['values'], $held, $source, $verdict );
+
+    if ( $held ) {
+        roci_forms_count_blocked( 'flagged' );
+    }
 
     if ( $post_id ) {
-        // 8.13.1: a held submission (a bot check on, no JavaScript) stays in the
-        // admin and is not mailed, unless the site opts back in.
+        // 8.13.1 / 8.15.0: a held or flagged submission stays in the admin and
+        // is not mailed, unless the site opts back in.
         $notify = ! $held || (bool) apply_filters( 'roci_forms_notify_held', false, (int) $post_id, $form['id'] );
 
         if ( $notify ) {
-            $mailed = roci_send_form_notification( $form, $result['values'], $post_id, $held );
+            $mailed = roci_send_form_notification( $form, $result['values'], $post_id, $held, $verdict['reasons'] );
             update_post_meta( $post_id, '_roci_form_mailed', $mailed ? '1' : '0' );
         } else {
             roci_form_record_mail_skipped( $post_id );
@@ -256,7 +319,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     // reply (variant) also picks the on-page success message.
     $pick = roci_form_autoreply_pick( $form, $result['values'] );
     if ( $post_id ) {
-        roci_form_send_autoreply( $form, $result['values'], $post_id, $held );
+        roci_form_send_autoreply( $form, $result['values'], $post_id, $held, $verdict['reasons'] );
     }
 
     /**
@@ -520,9 +583,11 @@ function roci_verify_turnstile( $token, $secret = '', $form_id = '' ) {
  */
 function roci_forms_blocked_types() {
     return array(
-        'honeypot'       => __( 'honeypot', 'rocinante' ),
-        'antibot_failed' => __( 'failed security check', 'rocinante' ),
-        'rate_limited'   => __( 'rate limited', 'rocinante' ),
+        'honeypot'        => __( 'honeypot', 'rocinante' ),
+        'antibot_failed'  => __( 'failed security check', 'rocinante' ),
+        'rate_limited'    => __( 'rate limited', 'rocinante' ),
+        'verdict_blocked' => __( 'blocked by a site rule', 'rocinante' ), // 8.15.0: roci_forms_verdict → block
+        'flagged'         => __( 'flagged', 'rocinante' ),               // 8.15.0: stored, held, not emailed
     );
 }
 
@@ -567,7 +632,8 @@ function roci_forms_blocked() {
  * option (autoload off) and starts the "since" date. Read-then-write, so two
  * simultaneous hits may count as one — these are indicative totals.
  *
- * @param string $type honeypot | antibot_failed | rate_limited
+ * @param string $type honeypot | antibot_failed | rate_limited | verdict_blocked |
+ *                     flagged (8.15.0; a flag is stored, but counted here too)
  *                     ('turnstile_failed', 8.13.1's name, counts as antibot_failed)
  */
 function roci_forms_count_blocked( $type ) {
@@ -653,10 +719,16 @@ function roci_form_recipient_for( $form ) {
  * @param  array $form
  * @param  array $values
  * @param  int   $post_id
- * @param  bool  $held    No bot check could run — subject "[Unverified]".
+ * @param  bool  $held    Held or flagged (only reached through roci_forms_notify_held).
+ * @param  array|null $reasons 8.15.0: the verdict's reason slugs. With no_js
+ *                       (or null, the 8.14.0 call) the subject is prefixed
+ *                       "[Unverified]" and the no-JavaScript line is added;
+ *                       other reasons prefix "[Flagged]" and list them.
  * @return bool  Whether wp_mail() accepted it (false with no valid recipient).
  */
-function roci_send_form_notification( $form, $values, $post_id, $held ) {
+function roci_send_form_notification( $form, $values, $post_id, $held, $reasons = null ) {
+    $no_js   = $held && ( null === $reasons || in_array( 'no_js', (array) $reasons, true ) );
+    $flagged = $held ? array_values( array_diff( (array) $reasons, array( 'no_js' ) ) ) : array();
     $to = roci_form_recipient_for( $form );
 
     if ( '' === $to ) {
@@ -678,8 +750,10 @@ function roci_send_form_notification( $form, $values, $post_id, $held ) {
 
     $subject = (string) apply_filters( 'roci_form_email_subject', $subject, $form['id'], $values );
 
-    if ( $held ) {
+    if ( $no_js ) {
         $subject = __( '[Unverified]', 'rocinante' ) . ' ' . $subject;
+    } elseif ( $flagged ) {
+        $subject = __( '[Flagged]', 'rocinante' ) . ' ' . $subject;
     }
 
     $lines = array();
@@ -693,8 +767,12 @@ function roci_send_form_notification( $form, $values, $post_id, $held ) {
 
     $lines[] = '';
     $lines[] = '—';
-    if ( $held ) {
+    if ( $no_js ) {
         $lines[] = __( 'Unverified: the visitor\'s browser did not run JavaScript, so the security check could not run. Treat with care.', 'rocinante' );
+    }
+    if ( $flagged ) {
+        /* translators: %s: the reasons in plain words, e.g. "sent too fast, 4 links". */
+        $lines[] = sprintf( __( 'Flagged: %s. It may be spam; treat with care.', 'rocinante' ), roci_forms_reasons_text( $flagged, $form, $values ) );
     }
     /* translators: %s: the URL of the page the form was sent from. */
     $lines[] = sprintf( __( 'Sent from: %s', 'rocinante' ), (string) get_post_meta( $post_id, '_roci_form_source', true ) );

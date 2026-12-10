@@ -21,8 +21,11 @@
  * 1.1.0 (8.14.0) — the bot-check paragraph follows ROCI_ANTIBOT_PROVIDER:
  * Cloudflare Turnstile (unchanged), Google reCAPTCHA, or none.
  *
+ * 1.2.0 (8.15.0) — an Akismet paragraph while Akismet is active with a key
+ * (the akismet signal sends each submission to it).
+ *
  * File:    inc/forms/forms-privacy.php
- * Version: 1.1.0
+ * Version: 1.2.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -210,6 +213,7 @@ function roci_forms_privacy_policy_text() {
 
     $text = '<p>' . esc_html__( 'When you send a form on this site, the details you enter (for example your name, email address and message) are stored on this website and emailed to us so we can reply. We do not store your IP address.', 'rocinante' ) . '</p>'
         . roci_forms_privacy_antibot_text()
+        . roci_forms_privacy_akismet_text()
         . '<p>' . ( $days
             /* translators: %d: number of days. */
             ? esc_html( sprintf( __( 'Form submissions are deleted automatically after %d days, or sooner on request.', 'rocinante' ), $days ) )
@@ -240,4 +244,21 @@ function roci_forms_privacy_antibot_text() {
         default:
             return '<p>' . esc_html__( 'Forms are protected by Cloudflare Turnstile, which checks that a real person is sending them. To do this, Cloudflare processes technical information from your browser.', 'rocinante' ) . '</p>';
     }
+}
+
+/**
+ * roci_forms_privacy_akismet_text()
+ *
+ * (internal, 8.15.0) The policy paragraph about Akismet, only while Akismet
+ * is active with a key and its signal is on (the forms then send it each
+ * submission for a spam check — forms-verdict.php).
+ *
+ * @return string HTML, escaped.
+ */
+function roci_forms_privacy_akismet_text() {
+    if ( ! roci_forms_akismet_available() || ! roci_forms_signal_on( 'akismet', '' ) ) {
+        return '';
+    }
+
+    return '<p>' . esc_html__( 'Form submissions are checked for spam by Akismet, a service of Automattic. To do this, your name, email address, website, message, IP address and browser details are sent to Akismet, under Automattic\'s privacy policy.', 'rocinante' ) . '</p>';
 }

@@ -31,8 +31,9 @@
  * ⚠ ABUSE SAFETY — an auto-reply can be aimed at a stranger's inbox, so:
  *   - it is sent ONLY from the 'sent' end of roci_process_form_submission(),
  *     after every check passed and the submission was stored: never for the
- *     honeypot, a validation error, the rate limit or a failed Turnstile;
- *     never for a HELD (unverified, no-JS) submission either;
+ *     honeypot, a validation error, the rate limit or a failed bot check
+ *     (whichever provider is active); never for a HELD submission either —
+ *     no-JS (unverified) or, since 8.15.0, flagged by a signal;
  *   - the visitor's own text is NEVER echoed: no message, no URL, no free
  *     text — only {name}, filtered as above; the copy is the site's, in code;
  *   - at most ONE per email address per form per 24 hours (a transient keyed
@@ -52,9 +53,13 @@
  * default, to the form's notification recipient, "[Preview]" in the subject.
  * Also `wp roci mail-preview <form> [<to>]`.
  *
+ * 1.1.0 (8.15.0) — a flagged submission is never auto-replied either; the
+ * skip reason names the flag's reasons. The abuse-safety note is
+ * provider-neutral (it said "a failed Turnstile").
+ *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.0.0
- * Updated: 2026-11-03
+ * Version: 1.1.0
+ * Updated: 2026-12-10
  *
  * @package ElRocinante
  */
@@ -266,10 +271,12 @@ function roci_form_autoreply_deliver( $to, $rendered, $reply_to ) {
  * @param  array $form
  * @param  array $values
  * @param  int   $post_id
- * @param  bool  $held    No security check could run — never auto-reply.
+ * @param  bool  $held    Held (no-JS or flagged) — never auto-reply.
+ * @param  array|null $reasons 8.15.0: the verdict's reason slugs (null = the
+ *                       8.14.0 call, a no-JS hold).
  * @return string sent | failed | skipped
  */
-function roci_form_send_autoreply( $form, $values, $post_id, $held ) {
+function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = null ) {
     $pick = roci_form_autoreply_pick( $form, $values );
 
     $skip = function ( $reason ) use ( $post_id, $pick ) {
@@ -282,7 +289,14 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held ) {
     }
 
     if ( $held ) {
-        return $skip( __( 'held: no security check could run', 'rocinante' ) );
+        $flags = array_diff( (array) $reasons, array( 'no_js' ) );
+
+        if ( null === $reasons || ! $flags ) {
+            return $skip( __( 'held: no security check could run', 'rocinante' ) );
+        }
+
+        /* translators: %s: the reasons in plain words, e.g. "sent too fast, 4 links". */
+        return $skip( sprintf( __( 'flagged: %s', 'rocinante' ), roci_forms_reasons_text( (array) $reasons, $form, $values ) ) );
     }
 
     $email = roci_form_role_value( $form, $values, 'email' );

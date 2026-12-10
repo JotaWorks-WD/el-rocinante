@@ -40,6 +40,11 @@
  *      background send AND before the page POST (no fetch, or the fetch
  *      failed — a fresh token then). Turnstile forms are untouched: their
  *      widget fills cf-turnstile-response itself.
+ *   7. timing (1.3.0, El Rocinante 8.15.0): on submit, adds roci_elapsed_ms —
+ *      the milliseconds since this script made the form interactive — to
+ *      every path (background and page POST). Measured here, never printed by
+ *      the server, so a cached page stays correct. The server flags a
+ *      submission sent faster than roci_forms_min_seconds (3 s).
  *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
@@ -61,7 +66,7 @@
  * scroll-margin-top.
  *
  * File:    forms.js
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -472,9 +477,34 @@
     } );
   }
 
+  // ----------------------------------------------------------------- timing --
+
+  // 1.3.0 (El Rocinante 8.15.0). How long the visitor had the form before
+  // sending it: ms from init (the form became interactive) to the submit, on
+  // the browser's monotonic clock. Sent as roci_elapsed_ms in an input this
+  // script adds, so the page markup carries no time and stays cacheable; a page
+  // served from cache is timed from when THIS visitor loaded it. The server
+  // flags (never blocks) under roci_forms_min_seconds.
+  function now() {
+    return window.performance && 'function' === typeof window.performance.now ? window.performance.now() : Date.now();
+  }
+
+  function stampElapsed( root, readyAt ) {
+    var input = root.querySelector( 'input[name="roci_elapsed_ms"]' );
+    if ( ! input ) {
+      input = document.createElement( 'input' );
+      input.type = 'hidden';
+      input.name = 'roci_elapsed_ms';
+      root.appendChild( input );
+    }
+    input.value = String( Math.max( 0, Math.round( now() - readyAt ) ) );
+  }
+
   // ------------------------------------------------------------------- init --
 
   function init() {
+    var readyAt = now();
+
     each( document.querySelectorAll( '.roci-form' ), function ( root ) {
 
       // 1. JavaScript ran.
@@ -506,6 +536,10 @@
           event.preventDefault();
           return;
         }
+
+        // 1.3.0: the time the visitor had the form, for every path below.
+        stampElapsed( root, readyAt );
+
         if ( canFetch( root ) ) {
           event.preventDefault();
           backgroundSubmit( root );
