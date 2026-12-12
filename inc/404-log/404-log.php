@@ -53,9 +53,12 @@
  * before this logger) and, in the admin, redirects-admin.php; the screen
  * shows the "Create redirect" form above the table (roci_redirect_log_panel()).
  *
+ * 1.3.0 (El Rocinante 8.21.0, F11): requires inc/404-log/redirects-cli.php
+ * under WP-CLI (wp roci redirect add | list | delete).
+ *
  * File:    inc/404-log/404-log.php
- * Version: 1.2.1
- * Updated: 2026-12-10
+ * Version: 1.3.0
+ * Updated: 2026-12-12
  *
  * @package ElRocinante
  */
@@ -70,6 +73,9 @@ define( 'ROCI_404_LOG_DB_VERSION', '1.0.0' );
 require_once get_template_directory() . '/inc/404-log/redirects.php';
 if ( is_admin() ) {
     require_once get_template_directory() . '/inc/404-log/redirects-admin.php';
+}
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+    require_once get_template_directory() . '/inc/404-log/redirects-cli.php'; // 8.21.0 (F11).
 }
 
 

@@ -23,8 +23,11 @@
  * inc/indexnow-admin.php (admin) and inc/indexnow-cli.php (WP-CLI);
  * el_rocinante_load_insights() also loads Insights for roci-indexnow alone.
  *
+ * 1.33.0 (8.21.0): requires inc/version-status.php in the admin (the El
+ * Rocinante block inside the Site Health dashboard widget).
+ *
  * File:    functions.php
- * Version: 1.32.0
+ * Version: 1.33.0
  * Updated: 2026-12-12
  *
  * @package ElRocinante
@@ -778,6 +781,19 @@ require_once get_template_directory() . '/inc/file-edit-lock.php';
 // Site Health → Info, and wp roci catch-up.
 
 require_once get_template_directory() . '/inc/catch-up.php';
+
+
+// ============================================================
+// VERSION STATUS — the Dashboard's El Rocinante block (v8.21.0)
+// ============================================================
+//
+// Admin only. Inside core's Site Health widget for manage_options (else a
+// small fallback widget): installed / latest parent, the child's tested
+// version, the catch-up status, and "View changes".
+
+if ( is_admin() ) {
+    require_once get_template_directory() . '/inc/version-status.php';
+}
 
 
 // ============================================================

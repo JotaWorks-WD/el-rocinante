@@ -4,6 +4,68 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.21.0] — 2026-12-12
+
+**FEAT: the Dashboard shows El Rocinante's version status inside core's Site Health widget (F10), and redirects can be managed from WP-CLI (F11). Plus two CHANGELOG fixes.**
+
+**In plain English (2026-12-12):** The Dashboard now shows whether the theme is up to date and what changed, and redirects can be managed from the command line.
+
+**Child action:** none
+
+MINOR. Decided 2026-12-11/12 in the jota.works catch-up: show the status inside core's Site Health dashboard widget by wrapping its callback, with a small widget as the fallback. Admin and WP-CLI only; no front-end change. **No setting changes and no cache purge needed.**
+
+### F10: the version status block (`inc/version-status.php` 1.0.0, new)
+
+- **Where it shows.** On `wp_dashboard_setup` at priority 999, for `manage_options` only (`roci_version_status_dashboard()`):
+  - `dashboard_site_health` is found in `$wp_meta_boxes['dashboard']` in any context and priority. Core's callback is kept in the box's `args` (`roci_core_callback`) and replaced by `roci_version_status_site_health_wrap()`, which prints core's output first, then the block.
+  - **When the widget isn't registered,** a small "El Rocinante" widget shows the same block (`roci_version_status_widget()`). That covers no `view_site_health_checks` (for example `DISALLOW_FILE_MODS`), a plugin removing it, or a core change.
+  - Users without `manage_options` see core's widget untouched.
+  - When Site Health is hidden in Screen Options, the box still renders hidden, so the block hides with it.
+- **The block** (`roci_version_status_block()`):
+  - **Parent:** the installed version, and the latest one from core's `update_themes` site transient (`response[ get_template() ]['new_version']`, else `no_update[…]`). **No network call** (`roci_version_status_parent()`). When newer: "Update available → x.y.z", linking to update-core.php.
+  - **Child:** name, version, El Rocinante Tested (or "not recorded").
+  - **Status:** "Caught up" (green), or "N releases behind · M with child actions" (amber, prefixed "Not recorded" when the header is missing), from `roci_catch_up_status()`. It links to Site Health → Info.
+- **"View changes"** is a native `<details>`, shown only when something is behind:
+  - **The parent is behind the latest version.** The remote CHANGELOG entries after the installed version, up to the latest, newest first.
+    - They are fetched only when the disclosure is opened, never on a Dashboard load. `dist/js/version-status.js` 1.0.0 (new, admin) calls admin-ajax **`roci_version_changes`** (`roci_version_status_changes_ajax()`, nonce `roci_version_changes` + `manage_options`, else 403).
+    - That makes one GET of `https://raw.githubusercontent.com/JotaWorks-WD/el-rocinante/main/CHANGELOG.md`, cached 12h in the transient **`roci_version_remote_changelog`**. A cached copy without the latest version's heading is fetched again.
+    - On failure: the summary plus a link to the repo CHANGELOG. Without JavaScript the disclosure holds that link.
+  - **The child is behind the installed parent.** The local CHANGELOG entries after El Rocinante Tested, newest first, capped at 20. The summary reads "N releases behind: 8.1.0, 8.2.0, 8.2.1". Each entry is a nested `<details>` with its Child action highlighted in the summary; "none" entries are dimmed.
+- **Markdown:** `roci_version_status_markdown()` (blocks) and `roci_version_status_inline()` escape everything first, then convert:
+  - headings (`##` → h4);
+  - paragraphs, bold / italic, inline code;
+  - lists, one nested level;
+  - links, through `esc_url` with http / https / mailto only and `rel="noopener noreferrer"`. Any other scheme keeps the text and drops the link.
+
+  No raw HTML passes through. `roci_version_status_entries()` splits CHANGELOG text with the same heading rule as `roci_catch_up_parse()`.
+- **Styling:** core admin colours; the disclosure and links follow the admin colour scheme. One small inline stylesheet (`roci_version_status_styles()`), fitted to the dashboard's narrow column.
+- **Git Updater:** its own cache is not read. Its option shape isn't documented and its source isn't in this workspace. The latest version comes from core's transient, which Git Updater fills.
+
+### F11: WP-CLI redirects (`inc/404-log/redirects-cli.php` 1.0.0, new)
+
+Registered only under WP-CLI with `roci-404-log` (required by `404-log.php`).
+
+- **`wp roci redirect add <source> <target> [--type=301|302]`** calls `roci_redirect_add()` with all its guards. It prints the id, or the guard's message with exit 1.
+- **`wp roci redirect list [--format=table|json|csv]`** prints id, source, target, type, hits, last_hit and created.
+- **`wp roci redirect delete <id|source>`** deletes by id, or by the old address normalized like a save. It uses `roci_redirect_delete()`, which purges the page cache like the admin screen.
+- **Who:** without the global `--user`, the commands run as the first administrator (lowest ID; `roci_redirect_cli_user()`), so "created by" matches an admin save.
+
+### CHANGELOG fixes
+
+- **8.12.1 Child action** now adds "then run `wp git-updater cache delete` and Refresh Cache in the browser (Settings → Git Updater) before updating".
+- **8.6.0 Child action:** checked. The raw file already has spaces around "and" (`roci_maps_embed_url()` and `roci_footer_tagline()`), so nothing changed.
+
+### Files
+
+- `inc/version-status.php`: 1.0.0 (new)
+- `dist/js/version-status.js`: 1.0.0 (new)
+- `inc/404-log/redirects-cli.php`: 1.0.0 (new)
+- `inc/404-log/404-log.php`: 1.2.1 → 1.3.0 (requires the CLI file under WP-CLI)
+- `functions.php`: 1.32.0 → 1.33.0 (requires `inc/version-status.php` in the admin)
+- `CHANGELOG.md`: the 8.12.1 Child action
+
+---
+
 ## [8.20.0] — 2026-12-12
 
 **FEAT / FIX: IndexNow skips non-public posts (#27), submits every page at launch (F12) and can be triggered by hand (F13); the Insights chart's hidden table is clipped again (#28).**
@@ -610,7 +672,7 @@ PATCH. Every site now runs on Cloudways (Nginx, Breeze 2.6.6 + Varnish, Object C
 
 **In plain English (2026-12-10):** Fixes theme updates failing on some sites because the updater looked for the wrong branch.
 
-**Child action:** If Git Updater reports 'No commit found for the ref master': change the installed wp-content/themes/el-rocinante/style.css header to `Primary Branch: main` once, then update (site step, no theme change).
+**Child action:** If Git Updater reports 'No commit found for the ref master': change the installed wp-content/themes/el-rocinante/style.css header to `Primary Branch: main` once, then run `wp git-updater cache delete` and Refresh Cache in the browser (Settings → Git Updater) before updating (site step, no theme change).
 
 PATCH. `style.css` header only; no code change.
 
