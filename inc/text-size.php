@@ -30,9 +30,20 @@
  * higher specificity than html { font-size }, so the step wins wherever the
  * base is declared.
  *
+ * 1.1.0 (El Rocinante 8.21.1, F14): a short VISIBLE label, opt-in.
+ * roci_text_size_toggle( $class, array( 'visible' => 'short' | 'short-step' ) )
+ * makes each step's label visible: its start ("Text size", or "Text size
+ * 115%" with short-step) in .roci-text-size__text, the rest of the full
+ * wording in screen-reader text. The label is still the step's
+ * .roci-text-size__label, so the same data-text-size + inline style rules
+ * show only the current one, and its text is still the full wording (the
+ * accessible name; the visible text is its start, WCAG 2.5.3). Filter
+ * roci_text_size_labels rewords both. No args: the markup and the inline
+ * style are byte-identical to 1.0.0.
+ *
  * File:    inc/text-size.php
- * Version: 1.0.0
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-12
  *
  * @package ElRocinante
  */
@@ -189,6 +200,91 @@ function roci_text_size_enqueue() {
 add_action( 'wp_enqueue_scripts', 'roci_text_size_enqueue', 20 );
 
 /**
+ * roci_text_size_visible_mode()
+ *
+ * Internal. The 'visible' arg: 'none' | 'short' | 'short-step'; anything
+ * else is 'none'.
+ *
+ * @param  array $args
+ * @return string
+ */
+function roci_text_size_visible_mode( $args ) {
+    $mode = is_array( $args ) && isset( $args['visible'] ) ? $args['visible'] : 'none';
+
+    return in_array( $mode, array( 'none', 'short', 'short-step' ), true ) ? $mode : 'none';
+}
+
+/**
+ * roci_text_size_labels()
+ *
+ * The wording per step: step => array( 'full' => the accessible name (the
+ * current size and the action), 'short' => the visible text ('' unless a
+ * visible mode asks for one), 'status' => the live-region text ). Defaults:
+ *   full    "Text size 115%. Make text larger" ("… Reset text size" on the
+ *           last step), as since 1.0.0;
+ *   short   'short': the short label ("Text size") on every step;
+ *           'short-step': "Text size" at 100%, "Text size 115%" above;
+ *   status  "Text size 115%".
+ *
+ * Filter roci_text_size_labels( $labels, $args ) rewords them; $args holds the
+ * normalized 'visible' and 'short_label'. Afterwards, per step: a non-string
+ * or empty full falls back to the default; when a short text is shown and the
+ * full wording does not start with it exactly, the full wording
+ * becomes "{short}. {full}", so the visible text is always the start of the
+ * accessible name (WCAG 2.5.3).
+ *
+ * @param  string[] $all  Every step, 100 first.
+ * @param  array    $args Normalized: visible, short_label.
+ * @return array<string,array{full:string,short:string,status:string}>
+ */
+function roci_text_size_labels( $all, $args ) {
+    $last     = end( $all );
+    $defaults = array();
+
+    foreach ( $all as $step ) {
+        $full = $step === $last
+            /* translators: %s: the current text size, a whole-number percentage. */
+            ? sprintf( __( 'Text size %s%%. Reset text size', 'rocinante' ), $step )
+            /* translators: %s: the current text size, a whole-number percentage. */
+            : sprintf( __( 'Text size %s%%. Make text larger', 'rocinante' ), $step );
+
+        $short = '';
+        if ( 'short' === $args['visible'] || ( 'short-step' === $args['visible'] && '100' === $step ) ) {
+            $short = $args['short_label'];
+        } elseif ( 'short-step' === $args['visible'] ) {
+            $short = $args['short_label'] . ' ' . $step . '%';
+        }
+
+        $defaults[ $step ] = array(
+            'full'   => $full,
+            'short'  => $short,
+            /* translators: %s: the new text size, a whole-number percentage. */
+            'status' => sprintf( __( 'Text size %s%%', 'rocinante' ), $step ),
+        );
+    }
+
+    $filtered = apply_filters( 'roci_text_size_labels', $defaults, $args );
+    $filtered = is_array( $filtered ) ? $filtered : array();
+    $labels   = array();
+
+    foreach ( $defaults as $step => $d ) {
+        $f = isset( $filtered[ $step ] ) && is_array( $filtered[ $step ] ) ? $filtered[ $step ] : array();
+
+        $full   = isset( $f['full'] ) && is_string( $f['full'] ) && '' !== trim( $f['full'] ) ? trim( $f['full'] ) : $d['full'];
+        $short  = 'none' !== $args['visible'] && isset( $f['short'] ) && is_string( $f['short'] ) ? trim( $f['short'] ) : $d['short'];
+        $status = isset( $f['status'] ) && is_string( $f['status'] ) && '' !== trim( $f['status'] ) ? trim( $f['status'] ) : $d['status'];
+
+        if ( '' !== $short && 0 !== strpos( $full, $short ) ) {
+            $full = $short . '. ' . $full;
+        }
+
+        $labels[ $step ] = array( 'full' => $full, 'short' => $short, 'status' => $status );
+    }
+
+    return $labels;
+}
+
+/**
  * roci_text_size_toggle_markup()
  *
  * Internal. The button's markup. A child never calls it:
@@ -202,30 +298,57 @@ add_action( 'wp_enqueue_scripts', 'roci_text_size_enqueue', 20 );
  * carries the live-region text for its step in data-roci-text-size-status.
  * No aria-pressed: the label names the size and the action.
  *
+ * 1.1.0 — $args:
+ *   'visible'     'none' (default: the markup above, byte-identical to 1.0.0)
+ *                 | 'short' (a visible "Text size")
+ *                 | 'short-step' ("Text size" at 100%, "Text size 115%" /
+ *                 "Text size 130%" at the other steps). Unknown → 'none'.
+ *   'short_label' the short text, default "Text size".
+ * With a visible mode, each step's label drops screen-reader-text (gaining
+ * roci-text-size__label--visible) and holds two spans:
+ *   <span class="roci-text-size__text">Text size 115%</span>
+ *   <span class="screen-reader-text">. Make text larger</span>
+ * The inline CSS still shows only the current step's label, and the label's
+ * textContent is still the full wording, which text-size.js copies into
+ * aria-label. The child styles .roci-text-size__text (gap, size).
+ *
  * @param  string $class Extra class(es) for the button.
+ * @param  array  $args  See above.
  * @return string
  */
-function roci_text_size_toggle_markup( $class = '' ) {
+function roci_text_size_toggle_markup( $class = '', $args = array() ) {
     $steps = array_keys( roci_text_size_steps() );
     if ( ! $steps ) {
         return '';
     }
 
     $all     = array_merge( array( '100' ), $steps );
-    $last    = end( $all );
     $classes = trim( 'roci-text-size ' . (string) $class );
+    $args    = array(
+        'visible'     => roci_text_size_visible_mode( $args ),
+        'short_label' => is_array( $args ) && isset( $args['short_label'] ) && is_string( $args['short_label'] ) && '' !== trim( $args['short_label'] )
+            ? trim( $args['short_label'] )
+            : __( 'Text size', 'rocinante' ),
+    );
+    $words   = roci_text_size_labels( $all, $args );
 
     $labels = '';
     foreach ( $all as $step ) {
-        $label = $step === $last
-            /* translators: %s: the current text size, a whole-number percentage. */
-            ? sprintf( __( 'Text size %s%%. Reset text size', 'rocinante' ), $step )
-            /* translators: %s: the current text size, a whole-number percentage. */
-            : sprintf( __( 'Text size %s%%. Make text larger', 'rocinante' ), $step );
-        /* translators: %s: the new text size, a whole-number percentage. */
-        $status = sprintf( __( 'Text size %s%%', 'rocinante' ), $step );
+        $full  = $words[ $step ]['full'];
+        $short = 'none' !== $args['visible'] ? $words[ $step ]['short'] : '';
+        $attrs = ' data-roci-text-size-step="' . esc_attr( $step ) . '" data-roci-text-size-status="' . esc_attr( $words[ $step ]['status'] ) . '"';
 
-        $labels .= '<span class="screen-reader-text roci-text-size__label" data-roci-text-size-step="' . esc_attr( $step ) . '" data-roci-text-size-status="' . esc_attr( $status ) . '">' . esc_html( $label ) . '</span>';
+        if ( '' === $short ) {
+            $labels .= '<span class="screen-reader-text roci-text-size__label"' . $attrs . '>' . esc_html( $full ) . '</span>';
+            continue;
+        }
+
+        // $full starts with $short (roci_text_size_labels() guarantees it).
+        $rest    = (string) substr( $full, strlen( $short ) );
+        $labels .= '<span class="roci-text-size__label roci-text-size__label--visible"' . $attrs . '>'
+            . '<span class="roci-text-size__text">' . esc_html( $short ) . '</span>'
+            . ( '' !== $rest ? '<span class="screen-reader-text">' . esc_html( $rest ) . '</span>' : '' )
+            . '</span>';
     }
 
     return '<button type="button" class="' . esc_attr( $classes ) . '" data-roci-text-size>'

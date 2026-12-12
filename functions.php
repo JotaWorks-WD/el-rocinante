@@ -26,8 +26,11 @@
  * 1.33.0 (8.21.0): requires inc/version-status.php in the admin (the El
  * Rocinante block inside the Site Health dashboard widget).
  *
+ * 1.33.1 (8.21.1): roci_text_size_toggle( $class, $args ) passes $args
+ * through (the short visible label, inc/text-size.php 1.1.0).
+ *
  * File:    functions.php
- * Version: 1.33.0
+ * Version: 1.33.1
  * Updated: 2026-12-12
  *
  * @package ElRocinante
@@ -427,11 +430,17 @@ add_action( 'after_setup_theme', 'el_rocinante_load_text_size', 100 );
  * DEFINED, so a child may call it unconditionally: it returns '' without the
  * roci-text-size flag. The markup is built by inc/text-size.php.
  *
+ * 8.21.1: $args, passed through. 'visible' => 'none' (default, unchanged
+ * markup) | 'short' (a visible "Text size") | 'short-step' ("Text size" /
+ * "Text size 115%"); 'short_label' => the short text. The accessible name
+ * stays the full wording. Filter roci_text_size_labels rewords both.
+ *
  * @param  string $class Extra class(es) for the button.
+ * @param  array  $args  'visible', 'short_label'.
  * @return string
  */
-function roci_text_size_toggle( $class = '' ) {
-    return function_exists( 'roci_text_size_toggle_markup' ) ? roci_text_size_toggle_markup( $class ) : '';
+function roci_text_size_toggle( $class = '', $args = array() ) {
+    return function_exists( 'roci_text_size_toggle_markup' ) ? roci_text_size_toggle_markup( $class, $args ) : '';
 }
 
 

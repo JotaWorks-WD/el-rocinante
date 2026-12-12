@@ -4,6 +4,58 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.21.1] — 2026-12-12
+
+**FEAT: the text-size button can show a short visible label (F14).**
+
+**In plain English (2026-12-12):** The text-size button can now show a short visible label, such as "Text size 115%", next to its icon.
+
+**Child action:** none
+
+PATCH. Requested in the jota.works catch-up (jota-works' top bar will pass `'short-step'`). Opt-in per call: **without the new argument the button's markup and the inline style are byte-identical to 8.21.0**, at every step and for any `roci_text_size_steps` set. Only on a site that declares `roci-text-size`.
+
+### The arguments (`roci_text_size_toggle()`, `functions.php` 1.33.1; `inc/text-size.php` 1.1.0)
+
+- `roci_text_size_toggle( $class = '', $args = array() )`, passed through to `roci_text_size_toggle_markup( $class, $args )`.
+- `'visible'`:
+  - `'none'` (default): today's markup exactly.
+  - `'short'`: a visible "Text size" at every step.
+  - `'short-step'`: a visible "Text size" at 100%, "Text size 115%" / "Text size 130%" at the other steps.
+  - Any other value (wrong case, empty, not a string) falls back to `'none'`, as does an `$args` that isn't an array.
+- `'short_label'`: the short text, default "Text size" (translatable). Empty or not a string → the default.
+
+### The markup with a visible mode
+
+- Each step's label keeps `roci-text-size__label` and its `data-roci-text-size-step` / `data-roci-text-size-status`. It drops `screen-reader-text` and gains `roci-text-size__label--visible`, and holds two spans:
+  - `<span class="roci-text-size__text">Text size 115%</span>`: the visible text;
+  - `<span class="screen-reader-text">. Make text larger</span>`: the rest of the full wording.
+- **The same first-paint mechanism** as before shows only the current step's label: the `data-text-size` attribute and the existing inline style. No CSS was added.
+- **The accessible name stays the full wording.** The label's text is still "Text size 115%. Make text larger", so `dist/js/text-size.js` (unchanged, 1.0.0) still copies the full wording into `aria-label` after each click, and the live region announces "Text size 115%" as before.
+- **Label in name (WCAG 2.5.3):** the visible text is always the start of the accessible name.
+- **Styling is the child's:** the gap and size of `.roci-text-size__text`.
+
+### The filter `roci_text_size_labels` (new)
+
+- `roci_text_size_labels()` builds `step => array( 'full', 'short', 'status' )` and passes it through `roci_text_size_labels( $labels, $args )`. `$args` holds the normalized `visible` and `short_label`.
+- The defaults equal today's wording: `full` "Text size 115%. Make text larger" ("… Reset text size" on the last step), `status` "Text size 115%". `short` is `''` with `'none'`, else as above.
+- A site can reword both. Afterwards, per step:
+  - a missing or empty `full` / `status` falls back to the default;
+  - `short` is ignored with `'none'`;
+  - when a shown `short` is not the exact start of `full`, `full` becomes "{short}. {full}", so label-in-name always holds.
+- A filter that returns something other than an array gives the defaults.
+
+### Checks
+
+- `php -l` clean on both files; `node --check` on `text-size.js`.
+- A harness compared the default output with 8.21.0: byte-identical for the markup (with and without a class), the inline style and the pre-paint line, for the default steps, three steps and one step.
+- The `'short'` and `'short-step'` modes were checked: the visible text and the screen-reader text per step, the accessible name starting with the visible text, `short_label`, the filter, unknown values and escaping.
+- `text-size.js` was run against the real markup in node with a stub DOM, four clicks per mode:
+  - `'short-step'`: the attribute, `aria-label` (the full wording) and the shown visible text cycle together;
+  - `'none'`: the trace is identical to 8.21.0's;
+  - `'short'`: "Text size" stays visible while `aria-label` follows the step.
+
+---
+
 ## [8.21.0] — 2026-12-12
 
 **FEAT: the Dashboard shows El Rocinante's version status inside core's Site Health widget (F10), and redirects can be managed from WP-CLI (F11). Plus two CHANGELOG fixes.**
