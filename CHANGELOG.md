@@ -4,6 +4,62 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.22.0] — 2026-12-12
+
+**FEAT: a shared utility top bar above the main nav (F9), opt-in flag `roci-topbar`.**
+
+**In plain English (2026-12-12):** Sites can now show a slim bar above the menu with WhatsApp, social links and the display buttons, shared by every site that wants it.
+
+**Child action:** none (opt-in; see the migration notes)
+
+MINOR. Decided 2026-12-12 in the jota.works catch-up. Fish Potrero and Coco ATV each carried their own copy of a top bar (WhatsApp + socials at the start, a weather chip and Contact at the end) and a third was building one. This is the one parent component. **Without the flag nothing loads**: `inc/topbar.php` is never required, `roci_topbar()` returns `''`, and every page's markup is unchanged. The only output change without the flag is CSS: new zero-specificity rules appended to `dist/css/style.css` (every existing rule byte-identical).
+
+### The function (`functions.php` 1.34.0; new `inc/topbar.php` 1.0.0)
+
+- `el_rocinante_load_topbar()` on `after_setup_theme` 100 requires `inc/topbar.php` when the child declares `add_theme_support( 'roci-topbar' )`.
+- `roci_topbar( $args = array() )` is **always defined** and **returns** the markup, like `roci_text_size_toggle()`. The child echoes it where it wants, normally first in its `roci_nav` callback, before its `<nav>`:
+
+  ```php
+  echo roci_topbar( array( 'theme_toggle' => true, 'text_size' => 'short-step' ) );
+  ```
+
+- Markup: `<div class="roci-topbar [class]">` with `<div class="roci-topbar__start">` and `<div class="roci-topbar__end">`. `''` when both zones are empty.
+- Args (all optional; unknown keys ignored):
+  - `'whatsapp'` (bool, default true): a text link "WhatsApp" to `roci_whatsapp_url()`; nothing when that is `''`. `'whatsapp_label'` replaces the visible text (e.g. the display number from `roci_phone_number()`).
+  - `'socials'` (bool, default true): `roci_social_links()` as `<ul class="roci-topbar__social" role="list" aria-label="Social media">`, one text link per profile (`roci-topbar__social-link--{network}`).
+  - `'theme_toggle'` (bool, default false): `roci_get_theme_toggle()`, only with `roci-dark-mode` (and Colour mode "toggle").
+  - `'text_size'` (`false` | `'none'` | `'short'` | `'short-step'`, default false): `roci_text_size_toggle( …, array( 'visible' => … ) )`, only with `roci-text-size`. The button is byte-identical to calling it directly with the bar's class.
+  - `'contact'` (`false` | a URL | `true`, default false): `true` resolves the Contact page with `roci_get_page_url( 'pages/page-contact.php', 'contact' )`; no link when nothing resolves. `'contact_label'` replaces "Contact".
+  - `'class'`: extra classes on the bar.
+- Links get `jw_link_atts()`, `jw_new_tab_note()` and `roci_current_atts()`; a URL that `esc_url()` rejects prints nothing.
+
+### Slots and filter
+
+- **Order (fixed):** start = WhatsApp → socials → `do_action( 'roci_topbar_start', $args )`; end = `do_action( 'roci_topbar_end', $args )` → theme toggle → text size → Contact. So a child's own item (a weather chip, an email link) sits in the middle of the bar, between the parent's groups. DOM order = visual order = tab order.
+- Slot callbacks echo; their output is captured into the zone. Slot output alone keeps the bar.
+- `roci_topbar_args( $args )` filters the merged args; a non-array return gives the defaults.
+
+### Accessibility
+
+- No landmark role on the bar: it sits inside the header's banner, before the primary nav.
+- Every parent control names itself in text; the buttons keep the names their own builders give them.
+- Targets: `.roci-topbar__link` is at least `--target-min` both ways.
+
+### CSS (Build `components/_topbar.scss` 1.0.0, `main.scss` 1.5.0)
+
+Structure only, every rule under `:where()`: flex row with wrap, zones pushed apart (`__end` has `margin-inline-start: auto`), vertical centring, `--space-*` gaps and padding, a `--color-border` rule under the bar, the socials list unstyled. No brand colour, no font, no breakpoint hiding: the child decides colours and where the bar shows.
+
+**`--roci-topbar-h`** is declared on `:root` (so the header, an ancestor, can read it): `calc(var(--target-min) + 2 * var(--space-10) + 1px)`, the bar's minimum height. The bar uses it as its `min-height`. **Where the bar shows, add `--roci-topbar-h` to `--site-header-h` / `scroll-padding-top`**; a child whose items are taller sets `--roci-topbar-h` to its measured height.
+
+New selectors: `:where(:root)` (the custom property), `:where(.roci-topbar)`, `:where(.roci-topbar__start)`, `:where(.roci-topbar__end)`, `:where(.roci-topbar__social)`, `:where(.roci-topbar__link)`.
+
+### Migration notes (optional)
+
+- **Fish Potrero and Coco ATV** (`div.nav-topbar` in their `template-parts/nav/desktop.php`): optional, at their catch-ups: replace `div.nav-topbar` with `echo roci_topbar( array( 'whatsapp_label' => roci_phone_number(), 'contact' => true, 'class' => 'nav-topbar' ) );` and hook the weather chip on `roci_topbar_end`. Their skin moves to the `roci-topbar__*` classes. What the component doesn't do for them: icons (the parent prints text links; a child adds its SVGs through its own markup or keeps its icon-only styling with the text visually hidden), the absolutely centred chip (CSS the child keeps), and their Contact link helper classes.
+- **jota-works** (its own `template-parts/nav/topbar.php`): use `roci_topbar( array( 'theme_toggle' => true, 'text_size' => 'short-step' ) )` instead of its own markup; an email link or hours go on `roci_topbar_end` (or `roci_topbar_start`).
+
+---
+
 ## [8.21.1] — 2026-12-12
 
 **FEAT: the text-size button can show a short visible label (F14).**

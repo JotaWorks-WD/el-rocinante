@@ -29,8 +29,11 @@
  * 1.33.1 (8.21.1): roci_text_size_toggle( $class, $args ) passes $args
  * through (the short visible label, inc/text-size.php 1.1.0).
  *
+ * 1.34.0 (8.22.0): the opt-in utility top bar — el_rocinante_load_topbar()
+ * (roci-topbar) and the always-defined roci_topbar() (inc/topbar.php 1.0.0).
+ *
  * File:    functions.php
- * Version: 1.33.1
+ * Version: 1.34.0
  * Updated: 2026-12-12
  *
  * @package ElRocinante
@@ -441,6 +444,49 @@ add_action( 'after_setup_theme', 'el_rocinante_load_text_size', 100 );
  */
 function roci_text_size_toggle( $class = '', $args = array() ) {
     return function_exists( 'roci_text_size_toggle_markup' ) ? roci_text_size_toggle_markup( $class, $args ) : '';
+}
+
+
+// ============================================================
+// TOP BAR — opt-in via add_theme_support( 'roci-topbar' ) (v8.22.0)
+// ============================================================
+//
+// A slim utility bar above the main nav: WhatsApp and the socials at the
+// start, the display buttons and Contact at the end, with two slots for the
+// child. Without the flag inc/topbar.php is never loaded and roci_topbar()
+// returns ''. Loaded on after_setup_theme at priority 100, as dark mode.
+
+function el_rocinante_load_topbar() {
+
+    if ( ! current_theme_supports( 'roci-topbar' ) ) {
+        return;
+    }
+
+    require_once get_template_directory() . '/inc/topbar.php';
+}
+add_action( 'after_setup_theme', 'el_rocinante_load_topbar', 100 );
+
+/**
+ * roci_topbar()
+ *
+ * RETURNS the utility top bar for a child to place, normally first in its
+ * roci_nav callback: echo roci_topbar( array( … ) );. ALWAYS DEFINED, so a
+ * child may call it unconditionally: it returns '' without the roci-topbar
+ * flag. The markup is built by inc/topbar.php.
+ *
+ * Args (all optional): 'whatsapp' (bool, true), 'whatsapp_label', 'socials'
+ * (bool, true), 'theme_toggle' (bool, false; needs roci-dark-mode),
+ * 'text_size' (false | 'none' | 'short' | 'short-step', false; needs
+ * roci-text-size), 'contact' (false | URL | true for the Contact page),
+ * 'contact_label', 'class'. Slots: actions roci_topbar_start (after the
+ * parent's start items) and roci_topbar_end (before its end items). Filter:
+ * roci_topbar_args.
+ *
+ * @param  array $args
+ * @return string
+ */
+function roci_topbar( $args = array() ) {
+    return function_exists( 'roci_topbar_markup' ) ? roci_topbar_markup( $args ) : '';
 }
 
 
