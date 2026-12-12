@@ -46,7 +46,7 @@
  * which the forms module stores on each submission.
  *
  * File:    inc/mail/mail.php
- * Version: 1.0.1
+ * Version: 1.0.2
  * Updated: 2026-12-10
  *
  * @package ElRocinante
@@ -371,7 +371,7 @@ function roci_mail_recipient() {
  * roci_mail_domain_matches()
  *
  * Whether an address's domain is the site's domain (or a parent of it:
- * bookings@fishpotrero.com on www.fishpotrero.com or staging.fishpotrero.com).
+ * bookings@example.com on www.example.com or staging.example.com).
  *
  * @param  string $email
  * @return bool

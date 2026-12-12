@@ -14,10 +14,10 @@ Since **8.1.0** every `wp_mail()` on an El Rocinante site — form notifications
 
 The From address must be on a domain you have verified, or providers will send it to spam or reject it.
 
-1. In Brevo, open **Senders, Domains & Dedicated IPs → Domains** and add the site's domain (for example `fishpotrero.com`).
+1. In Brevo, open **Senders, Domains & Dedicated IPs → Domains** and add the site's domain (for example `example.com`).
 2. Brevo shows the DNS records to add: a Brevo verification code, **DKIM** and **DMARC**, plus **SPF**. Add each one at the domain's DNS host **exactly as Brevo shows it** — copy the values, do not retype them. If the domain already has an SPF record, add Brevo's `include:` to it; a domain must have only one SPF record.
 3. Back in Brevo, verify the domain. DNS can take a while to propagate.
-4. Under **Senders**, add the From address you will use (for example `bookings@fishpotrero.com`).
+4. Under **Senders**, add the From address you will use (for example `bookings@example.com`).
 
 ### 2. Create the SMTP key
 
@@ -43,9 +43,9 @@ define( 'ROCI_SMTP_SECURE', 'tls' );                     // 'tls' for 587, 'ssl'
 
 ### 4. Theme Settings → Mail
 
-1. **From Name** — the business name people see (for example "Fish Potrero").
+1. **From Name** — the business name people see (for example "Your Business").
 2. **From Email** — the address on the domain verified in step 1. A warning appears if its domain is not the site's: that is fine only if that domain is verified too.
-3. **Form Notifications To** — where form submissions are emailed (for example `fishpotrero@gmail.com`). It can be any inbox; it is separate from the From address. Empty → the site admin email (after any older Forms or Business setting).
+3. **Form Notifications To** — where form submissions are emailed (for example `you@gmail.com`). It can be any inbox; it is separate from the From address. Empty → the site admin email (after any older Forms or Business setting).
 4. Save. The **Status** line should read "SMTP active: host:port (TLS), user ab•••@…".
 
 The From settings replace only WordPress's default `wordpress@…` sender; mail that sets its own From keeps it. Form notifications always come From the site, with Reply-To set to the visitor.
