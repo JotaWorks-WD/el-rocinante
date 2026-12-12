@@ -4,6 +4,95 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.20.0] — 2026-12-12
+
+**FEAT / FIX: IndexNow skips non-public posts (#27), submits every page at launch (F12) and can be triggered by hand (F13); the Insights chart's hidden table is clipped again (#28).**
+
+**In plain English (2026-12-12):** IndexNow now ignores private posts like form messages, sends every page to search engines automatically when a site goes live, and can be triggered by hand from Insights.
+
+**Child action:** none
+
+MINOR. Decided 2026-12-12, from the jota.works catch-up (2026-12-11/12). On that site the log showed form submissions (`roci_submission`, p=212–215, 2026-12-07) queued for pings and stopped only because `blog_public` was 0, and all 35 launch URLs had to be submitted by hand. Everything except #28 works only with `roci-indexnow`. **No setting changes and no cache purge needed.**
+
+### #27: the gate runs first
+
+- **`roci_indexnow_post_is_eligible( $post )`** returns false unless:
+  - the post exists;
+  - `is_post_type_viewable()` is true for its type;
+  - its status is `publish`;
+  - it has no password.
+- **`roci_indexnow_ineligible_reason( $post )`** gives the reason: `no post`, `not viewable`, `not published` or `password`.
+- **The gate runs first:** in `roci_indexnow_on_save()` before the post is queued, and again on shutdown before anything else. An ineligible post is never queued and never logged, even on a public site. `roci_submission` is `public` / `publicly_queryable` false, so it is not viewable.
+- **Every existing check after it is unchanged,** in the same order: `blog_public`, Maintenance mode, viewable, password, `roci_effective_robots()` noindex, the 5-minute debounce.
+- The automatic ping keeps its non-blocking 2s request and its per-URL `sent` entries. The checks after the gate moved, unchanged, into `roci_indexnow_prepare()`, which the manual pings share.
+
+### Batch submissions
+
+- **`roci_indexnow_submit_urls( array $urls, string $kind )`** (kind `backfill` | `manual` | `ping`) sends one JSON POST to `https://api.indexnow.org/indexnow` with `host`, `key`, `keyLocation` and `urlList`.
+  - It sends 10,000 URLs per request, with a 10s timeout.
+  - It logs **one entry per request**: `"{kind} {N} URLs → {HTTP code}"`, in `roci_indexnow_log` with the same 20-entry cap. A batch entry's `url` is `''`.
+  - It returns the HTTP code (the first non-2xx when there were several requests), or the `WP_Error` message.
+- **It refuses** while `blog_public` is 0, Maintenance mode is on, or there is no valid key. It then sends no request, logs `"{kind} refused: {reason}"` and returns the reason.
+- Helpers:
+  - `roci_indexnow_submit_refusal()`;
+  - `roci_indexnow_code_ok()`;
+  - `roci_indexnow_key_file_check( $key )`, one HEAD loopback to `/{key}.txt`.
+
+### The URL list
+
+- **`roci_indexnow_all_urls()`** lists every URL the core sitemap would list. It is read in PHP from the sitemap server's providers (each subtype, each page), with no HTTP loopback, so the parent's sitemap filters apply: no users, no category / tag / format archives, the `roci_sitemap_post_types` allowlist, no noindex entries.
+  - Post entries go through the gate (`wp_sitemaps_posts_entry`, only while it runs). Core lists password-protected posts; this list does not.
+  - Same host only, de-duplicated.
+  - **Filter `roci_indexnow_backfill_urls( $urls )`.** The filter's return is cleaned the same way.
+- When core sitemaps are switched off (`wp_sitemaps_enabled` false, as an SEO plugin does), the three core providers are registered fresh, through `wp_sitemaps_add_provider`, so the list is the same.
+
+### F12: the launch backfill
+
+- **`blog_public` 0 → 1** (`update_option_blog_public`) schedules one single event, **`roci_indexnow_backfill`**, 60s later. Nothing runs during the settings save.
+- **`admin_init`:** a public site with no run recorded gets the event once. This covers a site that switched IndexNow on after launch.
+- **The event** (`roci_indexnow_run_backfill()`):
+  - it does nothing while `blog_public` is 0 or once a run is recorded;
+  - with Maintenance mode on, it is rescheduled in 1 hour and sends no request;
+  - otherwise it ensures the key exists (`roci_indexnow_key()`, as before) and calls `roci_indexnow_submit_all( 'backfill' )`.
+- **Option `roci_indexnow_backfill`** (autoload off) holds `array( time, count, code, kind )`. Manual "submit all" runs write it too. A run that was refused is not recorded. A run with a failed code is recorded and not retried automatically; use the button.
+- **`blog_public` 1 → 0** clears the record and any pending event, so a relaunch submits again.
+
+### F13: manual triggers
+
+All of these need a nonce and `manage_options`, and none is registered without `roci-indexnow`.
+
+- **Insights → IndexNow** (`roci-insights-indexnow`, new `inc/indexnow-admin.php`):
+  - the key, and the key-file URL with the HTTP code it answers (one `wp_remote_head` loopback per load, or the error text when the loopback fails);
+  - the last backfill / manual run (time, count, code) and the last 10 log entries;
+  - **"Submit all URLs now"** (kind `manual`, `roci_indexnow_submit_all()`). It is disabled with a one-line reason when `blog_public` is 0, Maintenance mode is on, there is no key, or the key file doesn't answer 200 (`roci_indexnow_manual_block()`). The handler (`admin-post.php?action=roci_indexnow_submit_all`) checks the same four again.
+  - Insights now also loads for `roci-indexnow` alone. Overview gains an IndexNow panel (`roci_indexnow_overview_panel()`).
+- **"Ping IndexNow" row action** (`post_row_actions`, `page_row_actions`), shown only on rows that pass the gate.
+  - It runs `roci_indexnow_ping_post()`: the gate, the automatic path's checks and the per-URL debounce, then `roci_indexnow_submit_urls( …, 'ping' )`.
+  - The notice gives the result code, or says the URL was debounced.
+  - Debounce transients are set only on a 2xx.
+- **WP-CLI** (new `inc/indexnow-cli.php`, loaded only under WP-CLI):
+  - **`wp roci indexnow submit-all [--yes]`** asks for confirmation unless `--yes`.
+  - **`wp roci indexnow ping <url|post-id>`**: a post ID goes through the gate. A URL must be on the site's host; one that resolves to a post is pinged as that post, and any other URL is debounced and sent as `ping`.
+  - **`wp roci indexnow status [--format=json]`**: the flag, `blog_public`, Maintenance mode, the key, the key-file URL and its HTTP code, the last run and the last 10 log entries.
+
+### #28: the Insights hidden table
+
+- `roci_insights_chart()` printed `<table class="screen-reader-text">`. A table ignores `width: 1px` / `overflow: hidden`, so it was not clipped.
+- It is now `<div class="screen-reader-text"><table>…</table></div>`, with the table left plain.
+- A grep of the parent found no other visually hidden `<table>`.
+
+### Files
+
+- `inc/indexnow.php`: 1.2.1 → 1.3.0
+- `inc/indexnow-admin.php`: 1.0.0 (new)
+- `inc/indexnow-cli.php`: 1.0.0 (new)
+- `inc/insights/insights.php`: 1.1.1 → 1.2.0
+- `functions.php`: 1.31.0 → 1.32.0. `el_rocinante_load_indexnow()` requires the two new files (admin / WP-CLI); `el_rocinante_load_insights()` also loads for `roci-indexnow`.
+
+To remove for good: `wp cron event unschedule roci_indexnow_backfill` · `wp option delete roci_indexnow_key roci_indexnow_log roci_indexnow_backfill`.
+
+---
+
 ## [8.19.0] — 2026-12-10
 
 **FEAT: child catch-up tracking. A child records the parent version it was last caught up to; Site Health and WP-CLI show how far behind it is and what to do.**

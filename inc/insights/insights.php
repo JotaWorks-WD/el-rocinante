@@ -2,8 +2,8 @@
 /**
  * Insights — visitor numbers and missing-page reports in one admin menu
  *
- * LOADED ONLY WHEN THE CHILD DECLARES roci-stats AND / OR roci-404-log
- * (el_rocinante_load_insights(), functions.php). Display only: the tables,
+ * LOADED ONLY WHEN THE CHILD DECLARES roci-stats, roci-404-log AND / OR
+ * roci-indexnow (el_rocinante_load_insights(), functions.php). Display only: the tables,
  * the stats beacon and the 404 logger are the modules' own and untouched.
  *
  * THE MENU — top level "Insights" (dashicons-chart-area), right after
@@ -17,9 +17,17 @@
  *   Redirects (roci-insights-redirects) roci-404-log only (8.17.0, F2b): the
  *                                      rule list, delete, "Add redirect"
  *                                      (inc/404-log/redirects-admin.php).
+ *   IndexNow  (roci-insights-indexnow) roci-indexnow only (8.20.0): key, key
+ *                                      file, last full submission, log,
+ *                                      "Submit all URLs now", for
+ *                                      manage_options (inc/indexnow-admin.php).
  *
  * 1.1.0 (8.17.0): the Redirects submenu; the "Redirected" badge and the
  * redirect form's spacing in the stylesheet.
+ *
+ * 1.2.0 (8.20.0): the IndexNow submenu and Overview panel; the chart's
+ * visually hidden table is wrapped in <div class="screen-reader-text"> and
+ * left plain (#28) — a table ignores the class's width / overflow clip.
  *
  * DASHBOARD — "Visitors" (replaces stats.php's widget, same id) and "404s
  * this week", each for the capability and only with its module.
@@ -32,8 +40,8 @@
  * and an arrow, never colour alone.
  *
  * File:    inc/insights/insights.php
- * Version: 1.1.1
- * Updated: 2026-12-10
+ * Version: 1.2.0
+ * Updated: 2026-12-12
  *
  * @package ElRocinante
  */
@@ -62,13 +70,15 @@ function roci_insights_capability() {
 /**
  * roci_insights_has()
  *
- * Internal. Whether a module is on: 'stats' or '404'.
+ * Internal. Whether a module is on: 'stats', '404' or (8.20.0) 'indexnow'.
  *
  * @param  string $module
  * @return bool
  */
 function roci_insights_has( $module ) {
-    return current_theme_supports( 'stats' === $module ? 'roci-stats' : 'roci-404-log' );
+    $flags = array( 'stats' => 'roci-stats', '404' => 'roci-404-log', 'indexnow' => 'roci-indexnow' );
+
+    return current_theme_supports( isset( $flags[ $module ] ) ? $flags[ $module ] : 'roci-404-log' );
 }
 
 /**
@@ -119,6 +129,11 @@ function roci_insights_menu() {
         if ( $hook ) {
             add_action( 'load-' . $hook, 'roci_redirects_load' );
         }
+    }
+
+    // 8.20.0 (F13): IndexNow, manage_options whatever the Insights capability.
+    if ( roci_insights_has( 'indexnow' ) && function_exists( 'roci_indexnow_screen' ) ) {
+        add_submenu_page( 'roci-insights', __( 'IndexNow', 'rocinante' ), __( 'IndexNow', 'rocinante' ), 'manage_options', 'roci-insights-indexnow', 'roci_indexnow_screen' );
     }
 }
 add_action( 'admin_menu', 'roci_insights_menu' );
@@ -475,7 +490,8 @@ function roci_insights_delta( $change ) {
  *
  * Internal. The bar chart: per day a views bar (#8c8f94, 3.4:1 on white)
  * with the visitors bar inside it (the admin theme colour). role="img" with a
- * <title>; the numbers in a visually hidden table after it. Day labels thin
+ * <title>; the numbers in a plain table inside a visually hidden div after it
+ * (a table ignores .screen-reader-text's clip, 8.20.0). Day labels thin
  * out at 30 / 90 days; counts above bars only at 7.
  *
  * @param  array  $days  roci_insights_stats_series().
@@ -520,12 +536,12 @@ function roci_insights_chart( $days, $title ) {
     $svg .= '<p class="roci-ins-legend"><span class="roci-ins-key" style="background:#8c8f94" aria-hidden="true"></span>' . esc_html__( 'Views', 'rocinante' )
         . ' &nbsp; <span class="roci-ins-key" style="background:var(--wp-admin-theme-color,#2271b1)" aria-hidden="true"></span>' . esc_html__( 'Visitors', 'rocinante' ) . '</p>';
 
-    $svg .= '<table class="screen-reader-text"><caption>' . esc_html( $title ) . '</caption><thead><tr><th scope="col">' . esc_html__( 'Day', 'rocinante' ) . '</th><th scope="col">' . esc_html__( 'Views', 'rocinante' ) . '</th><th scope="col">' . esc_html__( 'Visitors', 'rocinante' ) . '</th></tr></thead><tbody>';
+    $svg .= '<div class="screen-reader-text"><table><caption>' . esc_html( $title ) . '</caption><thead><tr><th scope="col">' . esc_html__( 'Day', 'rocinante' ) . '</th><th scope="col">' . esc_html__( 'Views', 'rocinante' ) . '</th><th scope="col">' . esc_html__( 'Visitors', 'rocinante' ) . '</th></tr></thead><tbody>';
     foreach ( $days as $d ) {
         $svg .= '<tr><th scope="row">' . esc_html( date_i18n( get_option( 'date_format' ), strtotime( $d['day'] . ' 12:00:00' ) ) ) . '</th><td>' . (int) $d['views'] . '</td><td>' . (int) $d['uniques'] . '</td></tr>';
     }
 
-    return $svg . '</tbody></table>';
+    return $svg . '</tbody></table></div>';
 }
 
 /**
@@ -635,6 +651,9 @@ function roci_insights_overview_screen() {
                     <?php endif; ?>
                     <p class="roci-ins-foot"><a href="<?php echo esc_url( roci_insights_404_url() ); ?>"><?php esc_html_e( 'Open 404 log', 'rocinante' ); ?></a></p>
                 </section>
+            <?php endif; ?>
+            <?php if ( roci_insights_has( 'indexnow' ) && function_exists( 'roci_indexnow_overview_panel' ) && current_user_can( 'manage_options' ) ) : ?>
+                <?php roci_indexnow_overview_panel(); ?>
             <?php endif; ?>
         </div>
     </div>

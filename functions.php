@@ -19,9 +19,13 @@
  * 1.31.0 (8.19.0): requires inc/catch-up.php (the El Rocinante Tested child
  * header, the CHANGELOG Child action lines, Site Health and wp roci catch-up).
  *
+ * 1.32.0 (8.20.0): el_rocinante_load_indexnow() also requires
+ * inc/indexnow-admin.php (admin) and inc/indexnow-cli.php (WP-CLI);
+ * el_rocinante_load_insights() also loads Insights for roci-indexnow alone.
+ *
  * File:    functions.php
- * Version: 1.31.0
- * Updated: 2026-12-10
+ * Version: 1.32.0
+ * Updated: 2026-12-12
  *
  * @package ElRocinante
  */
@@ -468,15 +472,16 @@ add_action( 'after_setup_theme', 'el_rocinante_load_stats', 100 );
 
 // ============================================================
 // INSIGHTS — the admin menu over roci-stats + roci-404-log (v8.10.0)
+// + roci-indexnow (v8.20.0)
 // ============================================================
 //
-// Loaded when either module's flag is declared, after both modules (101).
-// Display only: no table, script or cron of its own. Without both flags
+// Loaded when any of the three flags is declared, after the modules (101).
+// Display only: no table, script or cron of its own. Without any of them
 // there is no menu, screen or widget.
 
 function el_rocinante_load_insights() {
 
-    if ( ! current_theme_supports( 'roci-stats' ) && ! current_theme_supports( 'roci-404-log' ) ) {
+    if ( ! current_theme_supports( 'roci-stats' ) && ! current_theme_supports( 'roci-404-log' ) && ! current_theme_supports( 'roci-indexnow' ) ) {
         return;
     }
 
@@ -490,8 +495,10 @@ add_action( 'after_setup_theme', 'el_rocinante_load_insights', 101 );
 // ============================================================
 //
 // Inert without the flag: inc/indexnow.php is never loaded, so there is no
-// key, key file or ping. Loaded at after_setup_theme 100, like the modules
-// above.
+// key, key file, ping, backfill, Insights screen, row action or command.
+// Loaded at after_setup_theme 100, like the modules above. Since v8.20.0 the
+// manual triggers load beside it: inc/indexnow-admin.php in the admin,
+// inc/indexnow-cli.php under WP-CLI.
 
 function el_rocinante_load_indexnow() {
 
@@ -500,6 +507,13 @@ function el_rocinante_load_indexnow() {
     }
 
     require_once get_template_directory() . '/inc/indexnow.php';
+
+    if ( is_admin() ) {
+        require_once get_template_directory() . '/inc/indexnow-admin.php';
+    }
+    if ( defined( 'WP_CLI' ) && WP_CLI ) {
+        require_once get_template_directory() . '/inc/indexnow-cli.php';
+    }
 }
 add_action( 'after_setup_theme', 'el_rocinante_load_indexnow', 100 );
 
