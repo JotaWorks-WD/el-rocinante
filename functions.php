@@ -29,11 +29,14 @@
  * 1.33.1 (8.21.1): roci_text_size_toggle( $class, $args ) passes $args
  * through (the short visible label, inc/text-size.php 1.1.0).
  *
+ * 1.35.0 (8.23.0): requires inc/icons.php (roci_icon(), always loaded); the
+ * roci_topbar() docblock lists the 8.23.0 args, the middle zone and its slot.
+ *
  * 1.34.0 (8.22.0): the opt-in utility top bar — el_rocinante_load_topbar()
  * (roci-topbar) and the always-defined roci_topbar() (inc/topbar.php 1.0.0).
  *
  * File:    functions.php
- * Version: 1.34.0
+ * Version: 1.35.0
  * Updated: 2026-12-12
  *
  * @package ElRocinante
@@ -474,13 +477,15 @@ add_action( 'after_setup_theme', 'el_rocinante_load_topbar', 100 );
  * child may call it unconditionally: it returns '' without the roci-topbar
  * flag. The markup is built by inc/topbar.php.
  *
- * Args (all optional): 'whatsapp' (bool, true), 'whatsapp_label', 'socials'
- * (bool, true), 'theme_toggle' (bool, false; needs roci-dark-mode),
- * 'text_size' (false | 'none' | 'short' | 'short-step', false; needs
- * roci-text-size), 'contact' (false | URL | true for the Contact page),
- * 'contact_label', 'class'. Slots: actions roci_topbar_start (after the
- * parent's start items) and roci_topbar_end (before its end items). Filter:
- * roci_topbar_args.
+ * Args (all optional): 'icons' (bool, true), 'show_labels' (bool, false),
+ * 'whatsapp' (bool, true), 'whatsapp_label' ('' | 'number' | text), 'email'
+ * (bool, false), 'hours' (bool | text, false), 'socials' (bool, true),
+ * 'theme_toggle' (bool, false; needs roci-dark-mode), 'text_size' (false |
+ * 'none' | 'short' | 'short-step', false; needs roci-text-size), 'contact'
+ * (false | URL | true for the Contact page), 'contact_label', 'contact_class',
+ * 'class'. Slots: actions roci_topbar_start (after the parent's start items),
+ * roci_topbar_middle (its own centred zone, printed only when hooked) and
+ * roci_topbar_end (before the parent's end items). Filter: roci_topbar_args.
  *
  * @param  array $args
  * @return string
@@ -885,6 +890,16 @@ require_once get_template_directory() . '/inc/comment-suppression.php';
 // ============================================================
 
 require_once get_template_directory() . '/inc/helpers.php';
+
+
+// ============================================================
+// ICONS — roci_icon(), the parent's general icon helper (v8.23.0)
+// ============================================================
+//
+// Prints nothing by itself. Used by the utility top bar; any child template may
+// call it. Filter roci_icons.
+
+require_once get_template_directory() . '/inc/icons.php';
 
 
 // ============================================================

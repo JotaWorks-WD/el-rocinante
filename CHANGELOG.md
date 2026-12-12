@@ -4,6 +4,55 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.23.0] — 2026-12-12
+
+**FEAT: the top bar completes (icons, a middle zone, email and hours, a Contact class), and the parent gets a general icon helper. DOCS: this CHANGELOG names no client or site.**
+
+**In plain English (2026-12-12):** The top bar now shows icons, can centre extra information, and can show the business email and hours.
+
+**Child action:** none (opt-in)
+
+MINOR. Everything new is in the `roci-topbar` component, which prints only where a child echoes `roci_topbar()`, plus one always-loaded helper that prints nothing by itself. **`'icons' => false` gives the 8.22.0 markup byte for byte.** No site uses the top bar yet, so the new default (icons on) changes no live page.
+
+### The icon helper (new `inc/icons.php` 1.0.0, always loaded)
+
+- `roci_icon( $name, $class = '' )` returns a decorative inline SVG, or `''` for an unknown name: `class="roci-icon roci-icon--{name} …"`, a 24 × 24 viewBox, stroked in `currentColor` (fill none, stroke-width 2, round caps and joins), `aria-hidden="true" focusable="false"`, no `<title>`. The name lives on the link or button around it.
+- The set: `whatsapp`, `email`, `clock`, `phone`, `link` (the fallback for an unknown network), and one per `roci_social_platforms()` key: `google_business`, `bing_places`, `facebook`, `instagram`, `tiktok`, `youtube`, `linkedin`, `twitter` (alias `x`), `tripadvisor`. Brand icons are simplified single-colour line glyphs, not the brands' official marks.
+- `roci_icons()` returns the set after the new filter **`roci_icons( $icons )`**: name => the inner markup of the `<svg>` (paths, circles …) on the 24 × 24 grid. The wrapper and its attributes stay the parent's, so a child-added icon is decorative and sized like the rest. Not memoized.
+- The dark-mode toggle and the blog shortcodes keep their own icons; their markup is unchanged.
+- **The icon-markup convention is now "use the parent icon helper"** (`roci_icon()`, extended through `roci_icons`).
+
+### `roci_topbar()` (`inc/topbar.php` 1.1.0)
+
+New args:
+
+- **`'icons'`** (bool, default true): WhatsApp, email, hours and each social render the icon, then the text. With icons, the text is visually hidden (still the accessible name) unless a label arg shows it. **`false` prints the 8.22.0 text links, byte for byte.**
+- **`'show_labels'`** (bool, default false): shows the text next to every icon.
+- **`'whatsapp_label'`** gains **`'number'`**: the display number, shown next to the icon. It is the Business phone (primary, then secondary) whose digits are the WhatsApp number's, else "+" and the digits. Screen readers hear "{number} on WhatsApp", so the visible text starts the accessible name (WCAG 2.5.3). Any other non-empty text is shown as before; `''` is "WhatsApp", hidden with icons.
+- **`'email'`** (bool, default false): Theme Settings → Business → Email as a `mailto:` link (`antispambot()` on the text and the address). The hidden name is "Email {address}"; shown, it is the address. Nothing when empty or invalid.
+- **`'hours'`** (bool or text, default false): `true` prints the Business hours as one line from the schema's own grouping (`roci_group_business_hours()`), e.g. "Mon–Fri 8:00 am – 5:00 pm · Sat 9:00 am – 1:00 pm · Sun Open 24 hours", times in the site's time format; text prints that text. Plain text in `span.roci-topbar__hours`, with the clock icon and a hidden "Opening hours:". **Its text is always shown**: it is not a link, so an icon alone could not be read by sight. Nothing when no day is open.
+- **`'contact_class'`**: extra classes on the Contact link.
+
+Order of the start zone: WhatsApp → email → hours → socials → `roci_topbar_start`.
+
+**The middle zone.** New action **`roci_topbar_middle`**, fired between the start and end zones and printed as `<div class="roci-topbar__middle">` only when a callback prints something. Then the bar also carries **`roci-topbar--has-middle`**. Slot output alone keeps the bar. Order: start (parent items, then `roci_topbar_start`) → middle (`roci_topbar_middle` alone) → end (`roci_topbar_end`, then the parent items).
+
+### CSS (Build `components/_topbar.scss` 1.1.0, new `components/_icons.scss` 1.0.0, `main.scss` 1.6.0)
+
+Appended after the 8.22.0 rules; every existing compiled rule is byte-identical. New selectors:
+
+- `:where(.roci-topbar--has-middle)`: a grid, `minmax(0, 1fr) auto minmax(0, 1fr)`, so the middle zone is truly centred whatever the widths of start and end. No absolute positioning; narrow widths are the child's call.
+- `:where(.roci-topbar__middle)`: a centred, wrapping flex row.
+- `:where(.roci-topbar__hours)`: icon and text, `--target-min` high.
+- `:where(.roci-topbar)` (a second rule): `--roci-icon-size: 1.25em`.
+- `:where(.roci-icon)`: `inline-block`, `flex: 0 0 auto`, `var(--roci-icon-size, 1em)` square, `vertical-align: middle`. A component sets `--roci-icon-size` on its box, so the order the rules compile in does not matter.
+
+### This CHANGELOG is client-visible
+
+The Dashboard's "View changes" (8.21.0) shows these entries to site admins. **From now on it never names a client, site, person or domain**; site-specific notes go in that site's own docs. Every earlier entry was rewritten to match ("a child", "one site", "Child A … E" where several are compared); versions, dates, facts and Child action lines are unchanged in meaning.
+
+---
+
 ## [8.22.0] — 2026-12-12
 
 **FEAT: a shared utility top bar above the main nav (F9), opt-in flag `roci-topbar`.**
@@ -12,7 +61,7 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 **Child action:** none (opt-in; see the migration notes)
 
-MINOR. Decided 2026-12-12 in the jota.works catch-up. Fish Potrero and Coco ATV each carried their own copy of a top bar (WhatsApp + socials at the start, a weather chip and Contact at the end) and a third was building one. This is the one parent component. **Without the flag nothing loads**: `inc/topbar.php` is never required, `roci_topbar()` returns `''`, and every page's markup is unchanged. The only output change without the flag is CSS: new zero-specificity rules appended to `dist/css/style.css` (every existing rule byte-identical).
+MINOR. Decided 2026-12-12. Two children each carried their own copy of a top bar (WhatsApp + socials at the start, a weather chip and Contact at the end) and a third was building one. This is the one parent component. **Without the flag nothing loads**: `inc/topbar.php` is never required, `roci_topbar()` returns `''`, and every page's markup is unchanged. The only output change without the flag is CSS: new zero-specificity rules appended to `dist/css/style.css` (every existing rule byte-identical).
 
 ### The function (`functions.php` 1.34.0; new `inc/topbar.php` 1.0.0)
 
@@ -55,8 +104,8 @@ New selectors: `:where(:root)` (the custom property), `:where(.roci-topbar)`, `:
 
 ### Migration notes (optional)
 
-- **Fish Potrero and Coco ATV** (`div.nav-topbar` in their `template-parts/nav/desktop.php`): optional, at their catch-ups: replace `div.nav-topbar` with `echo roci_topbar( array( 'whatsapp_label' => roci_phone_number(), 'contact' => true, 'class' => 'nav-topbar' ) );` and hook the weather chip on `roci_topbar_end`. Their skin moves to the `roci-topbar__*` classes. What the component doesn't do for them: icons (the parent prints text links; a child adds its SVGs through its own markup or keeps its icon-only styling with the text visually hidden), the absolutely centred chip (CSS the child keeps), and their Contact link helper classes.
-- **jota-works** (its own `template-parts/nav/topbar.php`): use `roci_topbar( array( 'theme_toggle' => true, 'text_size' => 'short-step' ) )` instead of its own markup; an email link or hours go on `roci_topbar_end` (or `roci_topbar_start`).
+- **Children with their own two-zone top bar:** optional, at their catch-ups: replace their bar with `echo roci_topbar( array( 'whatsapp_label' => roci_phone_number(), 'contact' => true ) );` and hook the weather chip on `roci_topbar_end`. Their skin moves to the `roci-topbar__*` classes. What the component doesn't do for them: icons (the parent prints text links; a child adds its SVGs through its own markup or keeps its icon-only styling with the text visually hidden), the absolutely centred chip (CSS the child keeps), and their Contact link helper classes.
+- **A child with its own bar for the display buttons:** use `roci_topbar( array( 'theme_toggle' => true, 'text_size' => 'short-step' ) )` instead of its own markup; an email link or hours go on `roci_topbar_end` (or `roci_topbar_start`).
 
 ---
 
@@ -68,7 +117,7 @@ New selectors: `:where(:root)` (the custom property), `:where(.roci-topbar)`, `:
 
 **Child action:** none
 
-PATCH. Requested in the jota.works catch-up (jota-works' top bar will pass `'short-step'`). Opt-in per call: **without the new argument the button's markup and the inline style are byte-identical to 8.21.0**, at every step and for any `roci_text_size_steps` set. Only on a site that declares `roci-text-size`.
+PATCH. Requested for a child's top bar, which will pass `'short-step'`. Opt-in per call: **without the new argument the button's markup and the inline style are byte-identical to 8.21.0**, at every step and for any `roci_text_size_steps` set. Only on a site that declares `roci-text-size`.
 
 ### The arguments (`roci_text_size_toggle()`, `functions.php` 1.33.1; `inc/text-size.php` 1.1.0)
 
@@ -120,7 +169,7 @@ PATCH. Requested in the jota.works catch-up (jota-works' top bar will pass `'sho
 
 **Child action:** none
 
-MINOR. Decided 2026-12-11/12 in the jota.works catch-up: show the status inside core's Site Health dashboard widget by wrapping its callback, with a small widget as the fallback. Admin and WP-CLI only; no front-end change. **No setting changes and no cache purge needed.**
+MINOR. Decided 2026-12-11/12: show the status inside core's Site Health dashboard widget by wrapping its callback, with a small widget as the fallback. Admin and WP-CLI only; no front-end change. **No setting changes and no cache purge needed.**
 
 ### F10: the version status block (`inc/version-status.php` 1.0.0, new)
 
@@ -182,7 +231,7 @@ Registered only under WP-CLI with `roci-404-log` (required by `404-log.php`).
 
 **Child action:** none
 
-MINOR. Decided 2026-12-12, from the jota.works catch-up (2026-12-11/12). On that site the log showed form submissions (`roci_submission`, p=212–215, 2026-12-07) queued for pings and stopped only because `blog_public` was 0, and all 35 launch URLs had to be submitted by hand. Everything except #28 works only with `roci-indexnow`. **No setting changes and no cache purge needed.**
+MINOR. Decided 2026-12-12, from a child catch-up (2026-12-11/12). On one site the log showed form submissions (`roci_submission`, p=212–215, 2026-12-07) queued for pings and stopped only because `blog_public` was 0, and all 35 launch URLs had to be submitted by hand. Everything except #28 works only with `roci-indexnow`. **No setting changes and no cache purge needed.**
 
 ### #27: the gate runs first
 
@@ -413,7 +462,7 @@ Theme Settings → Integrations stores `ga_id` and `gtm_id` in `roci_integration
   - GTM must be `GTM-` plus 4–12.
   - An invalid ID counts as not set: it prints nothing, and the Integrations tab says so. An old `UA-…` ID no longer prints (Universal Analytics stopped processing in 2023). A lower-case ID is invalid, because Google issues them upper case. With an invalid GTM ID, a valid GA ID still loads.
 - **The noscript** is `roci_gtm_noscript()` on `wp_body_open` priority 0, ahead of the skip link (1) and the loader (5). It is `display:none` and not focusable, so the skip link is still the first tab stop. Google's snippet, plus `title="Google Tag Manager"` on the iframe.
-- **Children without `wp_body_open()` don't get the GTM noscript.** Today every child (jota-works, casa-jicaro, rjk-splendor, coco-atv, Fish Potrero) uses the parent's `header.php`, which calls it right after `<body>`.
+- **Children without `wp_body_open()` don't get the GTM noscript.** Today every child uses the parent's `header.php`, which calls it right after `<body>`.
 - **Logged-in users, administrators included, still get the tags**, as before; nothing is skipped for them.
 
 ### The Integrations tab (`inc/theme-settings/tabs/tab-integrations.php` 1.2.0)
@@ -495,7 +544,7 @@ Every PHP file under `inc/` (82) now opens with its docblock and then `defined( 
 
 **⚠ Sites with a redirects mu-plugin: move its rules into Insights → Redirects at the site's catch-up.** None are in the repos. A plugin or mu-plugin that redirects the same URL on `init`, `parse_request` or `template_redirect` priority 0 runs first and wins; one on `template_redirect` after priority 1 never sees a URL this list redirects.
 
-MINOR. Only sites with `roci-404-log` declared are affected (jota.works today); without the flag nothing new is loaded, hooked or shown. **No setting changes and no cache purge needed.** New files (all 1.0.0): `inc/404-log/redirects.php`, `inc/404-log/redirects-admin.php`, `inc/404-log/class-roci-redirects-table.php`. Changed: `inc/404-log/404-log.php` 1.2.0, `inc/404-log/class-roci-404-log-table.php` 1.2.0, `inc/insights/insights.php` 1.1.0, `inc/cache-purge.php` 1.0.1 (docblock only).
+MINOR. Only sites with `roci-404-log` declared are affected (one site today); without the flag nothing new is loaded, hooked or shown. **No setting changes and no cache purge needed.** New files (all 1.0.0): `inc/404-log/redirects.php`, `inc/404-log/redirects-admin.php`, `inc/404-log/class-roci-redirects-table.php`. Changed: `inc/404-log/404-log.php` 1.2.0, `inc/404-log/class-roci-404-log-table.php` 1.2.0, `inc/insights/insights.php` 1.1.0, `inc/cache-purge.php` 1.0.1 (docblock only).
 
 - **The store.** **New option `roci_redirects`** (autoload off): one rule per source, with `source`, `target`, `type` (301, the default, or 302), `created` (time and user), `hits` and `last_hit`.
   - A **source** is a path from the domain root: leading slash, no domain, no trailing slash (except `/`), no fragment. A query string is kept only when the rule is given one, sorted so parameter order does not matter.
@@ -651,7 +700,7 @@ PATCH. `inc/forms/forms-handler.php` 1.3.1, `inc/forms/forms-cpt.php` 1.2.1, `in
 
 **Child action:** if the site has a security-headers mu-plugin: delete it (the theme sends the same headers now).
 
-**⚠ Release note — Fish Potrero: after updating to 8.13.0, delete `wp-content/mu-plugins/roci-security-headers.php`.** The theme now sends the same headers. Until the file is deleted, the theme sends with replace = true, so a header the mu-plugin set first is replaced, not repeated.
+**⚠ Release note — a site that runs the security-headers mu-plugin: after updating to 8.13.0, delete `wp-content/mu-plugins/roci-security-headers.php`.** The theme now sends the same headers. Until the file is deleted, the theme sends with replace = true, so a header the mu-plugin set first is replaced, not repeated.
 
 MINOR. New `inc/security-headers.php` 1.0.0; `functions.php` 1.27.0 (requires it with the always-on includes), `inc/theme-settings/tabs/tab-design.php` 2.1.2 (labels only).
 
@@ -676,7 +725,7 @@ MINOR. New `inc/security-headers.php` 1.0.0; `functions.php` 1.27.0 (requires it
   - Backgrounds, Typography and Buttons keep the client-editing line.
   - No field, key or behaviour changed.
 
-**Deploy:** parent first, then on Fish Potrero delete the mu-plugin (above). No setting changes. Check with securityheaders.com or `curl -I` on a page and on `/wp-login.php`.
+**Deploy:** parent first, then, on any site that has it, delete the mu-plugin (above). No setting changes. Check with securityheaders.com or `curl -I` on a page and on `/wp-login.php`.
 
 ## [8.12.4] — 2026-12-10
 
@@ -753,7 +802,7 @@ PATCH. Every site now runs on Cloudways (Nginx, Breeze 2.6.6 + Varnish, Object C
   2. `breeze_clear_all_cache`;
   3. `breeze_clear_varnish`;
   4. **new action `roci_purge_page_cache( $context )`**, so a child or a site mu-plugin can add its own purge.
-  - Both Breeze action names were verified on Breeze 2.6.6 (jota.works, 2026-12-10).
+  - Both Breeze action names were verified on Breeze 2.6.6 (2026-12-10).
   - The parent's context values: `'maintenance'`, `'dark-mode'`, `'llms-txt'`; `'all'` is the default.
 - **The three LiteSpeed-only purges now call it:**
   - Maintenance mode switched on or off (`update_option_roci_maintenance` / `add_option_roci_maintenance`): `'maintenance'` (`inc/maintenance-mode.php` 1.3.2). A message-only change still does not purge.
@@ -844,7 +893,7 @@ PATCH. `<head>` only (`header.php` 2.8.1).
 - **The tag:** `<meta name="twitter:image:alt" content="…">`, printed directly after `twitter:image`.
 - **Same value, same escaping as `og:image:alt`:** `$roci_og_image_alt` through `esc_attr()`. That value's chain is unchanged: the typed OG Image Alt field, then the winning image's own alt text, then the meta description, then the title.
 - **When:** only when `twitter:image` prints (inside the same image test) **and** the alt is non-empty after `trim()`. No image means neither tag; an image with no alt means `twitter:image` alone. Never `content=""`; the file's no-empty-content rule (2.2.1) now lists it.
-- **Children inherit it.** No child prints its own `twitter:*` tags or defines `header.php` (checked: jota.works, the clients, the Boilerplate; every match is a comment about the parent's tags). **No child change is needed.** The only requirement is the existing rule: alt text on every OG image and featured image.
+- **Children inherit it.** No child prints its own `twitter:*` tags or defines `header.php` (checked: every child and the Boilerplate; every match is a comment about the parent's tags). **No child change is needed.** The only requirement is the existing rule: alt text on every OG image and featured image.
 - **Checked** (a harness running the real Open Graph + Twitter Card blocks cut out of `header.php`):
   - Image + alt → `twitter:image` then `twitter:image:alt` on the next line, with a value identical to `og:image:alt` (`&`, `"` and `<` escaped the same way).
   - Image, alt only whitespace → `twitter:image` and no `:alt` tag; no `content=""` anywhere.
@@ -870,7 +919,7 @@ PATCH. Sitemap only (`inc/sitemap.php` 1.2.0).
   - **Not `NOT LIKE`:** core wraps a LIKE value in `%` on both sides, which would test "contains", not "starts with".
   - **No lost or doubled posts:** with a `NOT EXISTS` in the OR, core turns every meta JOIN into a LEFT JOIN and groups by post ID.
 - **Merged, never replaced:** an existing `meta_query` (a child's own sitemap rule) is kept and ANDed with the new clause.
-  - Priority 20 means a child callback at the default 10 that **sets** `meta_query` outright (jota.works' case-study permission gate does) runs first and is merged too.
+  - Priority 20 means a child callback at the default 10 that **sets** `meta_query` outright (one child's permission gate does) runs first and is merged too.
   - Every other query arg is untouched.
 - **Pagination follows:** core uses the same filtered args for each sitemap page and for the index's page count (`get_url_list()` and `get_max_num_pages()` share `get_posts_query_args()`).
 - **Which post types are listed** is unchanged: `wp_sitemaps_post_types` + `roci_sitemap_post_types`.
@@ -896,7 +945,7 @@ PATCH. Sitemap only (`inc/sitemap.php` 1.2.0).
 
 PATCH. Admin only; no front-end change.
 
-- **The cause:** three Standby status rows had no `action` key: Default theme, Brand snapshot, and the Active theme row (shown only while roci-standby is active). The tab's `wp_list_pluck( $roci_rows, 'action' )` read the key on every row, so a normal site logged the warning twice and a site running on standby three times (Query Monitor on jota.works staging, 8.11.0).
+- **The cause:** three Standby status rows had no `action` key: Default theme, Brand snapshot, and the Active theme row (shown only while roci-standby is active). The tab's `wp_list_pluck( $roci_rows, 'action' )` read the key on every row, so a normal site logged the warning twice and a site running on standby three times (Query Monitor on a staging site, 8.11.0).
 - **The fix, at the source and at the reader:**
   - **Source:** `roci_standby_status()` gives every row `action` and `button`, `''` when the row has no install button (`inc/maintenance-mode.php` 1.3.1).
   - **Reader:** the tab tests for buttons with `array_column()`, which skips a row without the key instead of warning (`inc/theme-settings/tabs/tab-maintenance.php` 1.1.1).
@@ -940,7 +989,7 @@ A side-by-side render of HEAD (8.10.0) and this release, running `header.php`'s 
 
 ### Follow-ups
 
-- **Coco ATV Tours:** its `maps_url` currently holds an embed address. That address is an http(s) URL, so it passes `roci_maps_link_url()` and becomes Coco's `hasMap` until Coco's run-through moves it to `maps_embed_url` and fills a proper share link. Valid, but weaker than a place link.
+- **A child whose `maps_url` holds an embed address:** that address is an http(s) URL, so it passes `roci_maps_link_url()` and becomes its `hasMap` until its run-through moves it to `maps_embed_url` and fills a proper share link. Valid, but weaker than a place link.
 
 ### Docs (wrapper, not committed)
 
@@ -1120,11 +1169,11 @@ MINOR. Nothing outside the maintenance / standby page changes. Pairs with roci-s
 
 | Site | Text on surface | Button label on accent | Accent edge | What happens |
 |---|---|---|---|---|
-| Coco | 18.78 | 5.39 | 5.39 | as filled |
-| Fish Potrero | 14.13 | white on teal is 3.48, so the label switches to `#000` (6.03) | 3.48 | label switched |
-| Jota Works | 15.36 | 4.63 | 4.63 | as filled |
-| Casa Jícaro | 10.49 | 4.74 | 4.74 | as filled |
-| RJK 360 | 15.99 | 5.41 | 5.41 | as filled; a light page, though its own site is dark (`roci_brand_snapshot` can remap) |
+| Site A | 18.78 | 5.39 | 5.39 | as filled |
+| Site B | 14.13 | white on teal is 3.48, so the label switches to `#000` (6.03) | 3.48 | label switched |
+| Site D | 15.36 | 4.63 | 4.63 | as filled |
+| Site E | 10.49 | 4.74 | 4.74 | as filled |
+| Site C | 15.99 | 5.41 | 5.41 | as filled; a light page, though its own site is dark (`roci_brand_snapshot` can remap) |
 
 ---
 
@@ -1202,7 +1251,7 @@ MINOR (new helpers, a new filter, a new Social field).
   - **WhatsApp is left out by default** (a contact channel). With `'include' => array( 'whatsapp' )` it is added, and its url is `roci_whatsapp_url()`.
   - **Args:** `include` (only these, still in the parent's order) and `exclude`.
   - **New filter** `roci_social_links( $links, $args )`.
-- **No `roci_social_links_html()`:** every child that shows social links (Coco, Fish Potrero, Jota Works) ships its own icons, screen-reader names and classes, and the parent ships no icon set. A default list would have no consumer.
+- **No `roci_social_links_html()`:** every child that shows social links ships its own icons, screen-reader names and classes, and the parent ships no icon set. A default list would have no consumer.
 - **New Social network** `google_business`, "Google Business Profile", help text "Your Google Business Profile share link."
   - Appended **last**, so every existing `sameAs` keeps its order.
   - A profile, so it is not in `roci_schema_sameas_exclude()` and is published.
@@ -1215,21 +1264,21 @@ MINOR (new helpers, a new filter, a new Social field).
 ### Child follow-ups (each in that site's run-through; nothing changes until then)
 
 **Phone links → `roci_phone_number()` + `roci_tel_href()`:**
-- **Coco:** footer and Contact info. Both build `tel:` with `[^0-9+]`, which keeps every `+`.
-- **Fish Potrero:** footer (leading `+` only when the value starts with one) and Contact info (keeps every `+`, and a hardcoded fallback `+(506) 8614 2958`). The two disagree today.
-- **RJK 360:** footer (its own `global.phone` field) and Contact info (its own `phone_href` field). It keeps its fields and passes them to `roci_tel_href()`.
-- **Jota Works:** `jwd_contact_details()` (Business `phone` and `phone_secondary`) → `roci_phone_number( 'primary' | 'secondary' )` + `roci_tel_href()`. Its country tag and US-number rule stay its own.
+- **Child A:** footer and Contact info. Both build `tel:` with `[^0-9+]`, which keeps every `+`.
+- **Child B:** footer (leading `+` only when the value starts with one) and Contact info (keeps every `+`, and a hardcoded fallback number). The two disagree today.
+- **Child C:** footer (its own `global.phone` field) and Contact info (its own `phone_href` field). It keeps its fields and passes them to `roci_tel_href()`.
+- **Child D:** its own contact-details function (Business `phone` and `phone_secondary`) → `roci_phone_number( 'primary' | 'secondary' )` + `roci_tel_href()`. Its country tag and US-number rule stay its own.
 
 **Social links → `roci_social_links()`:**
-- **Coco:** `cocoatv_social_links()` → `roci_social_links( array( 'include' => array( 'facebook', 'instagram' ) ) )`, keeping its icons. Its topbar WhatsApp (Social, raw) → `include` WhatsApp / `roci_whatsapp_url()`.
-- **Fish Potrero:**
+- **Child A:** its own social-links function → `roci_social_links( array( 'include' => array( 'facebook', 'instagram' ) ) )`, keeping its icons. Its topbar WhatsApp (Social, raw) → `include` WhatsApp / `roci_whatsapp_url()`.
+- **Child B:**
   - footer, topbar and Contact info lists → `roci_social_links()` with `include`;
   - WhatsApp → `include` + `roci_whatsapp_url()`;
   - fill in Google Business Profile and drop the dead `google` entry (an unregistered key that could never print);
   - the hardcoded Contact fallbacks (phone, WhatsApp URL) are its own content, for its run-through.
-- **Jota Works:** `jwd_social_links()` → `roci_social_links()` (WhatsApp is already left out by default).
+- **Child D:** its own social-links function → `roci_social_links()` (WhatsApp is already left out by default).
 
-**Read time:** Fish Potrero's `fpp_read_time()` (200 wpm, rounded, `false` with no words) → `roci_reading_time()`, keeping its hide-when-empty rule in its template. Jota Works already uses the parent's.
+**Read time:** Child B's own read-time function (200 wpm, rounded, `false` with no words) → `roci_reading_time()`, keeping its hide-when-empty rule in its template. Child D already uses the parent's.
 
 ---
 
@@ -1279,22 +1328,22 @@ MINOR (new helpers and one new setting). Nothing a live site renders changes: no
 - **Footer Logo:** the help text is now true. `roci_footer_logo_url()` returns the setting, else the site logo (full size; the file URL for an SVG), else `''`.
 - **Credit:** `roci_footer_credit()` has built the escaped credit line since 8.0.0, and the parent's footer part already calls it, so there was nothing to refactor. The harness proves the parent footer byte-identical against the 8.5.0 helpers in all six credit / follow combinations (sha1 `25da4cd…`).
 
-### Who reads what (checked across the parent, Boilerplate, Casa Jícaro, Coco, Fish Potrero, RJK 360, Jota Works, every Build and roci-standby)
+### Who reads what (checked across the parent, the Boilerplate, every child, every Build and roci-standby)
 
 - **Unchanged readers:**
-  - `whatsapp`: Jota Works reads Business; Coco and Fish Potrero read Social.
-  - `maps_url`: Coco reads it as an embed, Fish Potrero as a link-out.
-  - `tagline`: Fish Potrero and Jota Works. `blurb`: Coco and Fish Potrero.
+  - `whatsapp`: Child D reads Business; Children A and B read Social.
+  - `maps_url`: Child A reads it as an embed, Child B as a link-out.
+  - `tagline`: Children B and D. `blurb`: Children A and B.
   - `header_style` / `sticky_header`: the parent's body classes.
 - **No reader anywhere:** the six Design values and `logo_url`.
-- **RJK 360 and Casa Jícaro** read none of these keys.
+- **Children C and E** read none of these keys.
 - No site calls a new helper yet.
 
 ### Child follow-ups (in each site's run-through, not this release)
 
-- **Coco** moves its embed src from `maps_url` to `maps_embed_url` and calls `roci_maps_embed_url()`. Until then its admin shows the embed under "Open in Google Maps link"; the site itself is unaffected.
-- **Every child** switches to `roci_whatsapp_url()`, `roci_maps_link_url()` / `roci_maps_embed_url()` and `roci_footer_tagline()` / `roci_footer_blurb()` / `roci_footer_logo_url()`. That covers Coco's and Fish Potrero's Social WhatsApp reads, and Jota Works' own `jwd_whatsapp_url()`.
-- **Casa Jícaro** ships its own `footer.php`. CLAUDE.md says to override the footer part (`template-parts/footer/site-footer.php`), not the file.
+- **Child A** moves its embed src from `maps_url` to `maps_embed_url` and calls `roci_maps_embed_url()`. Until then its admin shows the embed under "Open in Google Maps link"; the site itself is unaffected.
+- **Every child** switches to `roci_whatsapp_url()`, `roci_maps_link_url()` / `roci_maps_embed_url()` and `roci_footer_tagline()` / `roci_footer_blurb()` / `roci_footer_logo_url()`. That covers the Social WhatsApp reads of Children A and B, and Child D's own WhatsApp URL function.
+- **Child E** ships its own `footer.php`. CLAUDE.md says to override the footer part (`template-parts/footer/site-footer.php`), not the file.
 
 ---
 
@@ -1414,7 +1463,7 @@ CONVENTIONS: "Lists that drop their markers use a zero-width marker, not `role="
 
 **Child action:** none
 
-PATCH. Only sites that declare `roci-loader` (today: Fish Potrero) change output.
+PATCH. Only sites that declare `roci-loader` (today: one child) change output.
 
 ### The loader
 
@@ -1490,11 +1539,11 @@ MINOR: new features and hooks; no breaking change to a documented contract. Ever
 
 ### Child follow-ups (per-site run-throughs)
 
-- **jota.works:** drop `jwd_post_class_no_hentry()` (the parent does it now).
-- **jota.works:** migrate the updated-date meta keys `jwd_post_show_updated` → `roci_post_show_updated` and `jwd_post_what_changed` → `roci_post_what_changed`, drop its own "Updated date" box, and have its `entry-meta.php` override call `roci_updated_date_line()`.
-- **jota.works:** move to the parent dark mode — declare `roci-dark-mode`, set Colour mode to toggle, put `roci_theme_toggle()` in the nav and the mobile panel, and delete `jwd_theme_init()`, `site.js` §1 and the duplicate toggle-label CSS.
-- **jota.works:** remove any pasted WebSite node (the parent prints `home/#website` now), and optionally set the Person `@id` in its `roci_article_author` callback.
-- **RJK:** drop `rjk_html_js_flag()` (it adds `js` at `wp_head` priority 0, the parent's slot; the parent's pre-paint script adds it now).
+- **One child:** drop its own `hentry` filter (the parent does it now).
+- **One child:** migrate its own updated-date meta keys to `roci_post_show_updated` and `roci_post_what_changed`, drop its own "Updated date" box, and have its `entry-meta.php` override call `roci_updated_date_line()`.
+- **One child:** move to the parent dark mode — declare `roci-dark-mode`, set Colour mode to toggle, put `roci_theme_toggle()` in the nav and the mobile panel, and delete its own toggle script and the duplicate toggle-label CSS.
+- **One child:** remove any pasted WebSite node (the parent prints `home/#website` now), and optionally set the Person `@id` in its `roci_article_author` callback.
+- **One child:** drop its own `html.js` flag function (it adds `js` at `wp_head` priority 0, the parent's slot; the parent's pre-paint script adds it now).
 - **Every site:** check Business → type (Tourism changed); check pasted schema for collisions (`#website`, FAQPage, Person); remove FAQ Items from pages that render no FAQ; check for a physical `robots.txt` / `llms.txt`; write an llms.txt override where the automatic list is not right; set LiteSpeed `cache-rest` OFF; opt into F2–F4 as wanted.
 
 ---
@@ -1728,7 +1777,7 @@ None.
 
 ### Why
 
-On staging (jota.works `/contact/`), after a background submit succeeded, the page scrolled so the success message sat right under the sticky header. The section's prompt and heading ("> send_a_message" / "Send me a message") ended up off screen, so the message read as out of context.
+On a staging site's contact page, after a background submit succeeded, the page scrolled so the success message sat right under the sticky header. The section's prompt and heading ("> send_a_message" / "Send me a message") ended up off screen, so the message read as out of context.
 
 ### What changed
 
@@ -1740,7 +1789,7 @@ On staging (jota.works `/contact/`), after a background submit succeeded, the pa
   If the section is so tall that the message would still be below the fold, the message is used instead.
 - **Scroll only when needed:** when the anchor's top is above the viewport or under the header, or the message (or the summary) runs off the bottom. Otherwise nothing moves.
 - **The header offset, on every scroll** (success and the error summary):
-  - `html`'s computed `scroll-padding-top` when the site sets one. That is the offset its anchor jumps and focus already use, and on jota.works it includes the admin bar.
+  - `html`'s computed `scroll-padding-top` when the site sets one. That is the offset its anchor jumps and focus already use, and on one child it includes the admin bar.
   - Otherwise it is **measured**: the header when it is `fixed` or `sticky`, plus a fixed `#wpadminbar`.
   - Then **+24px** of breathing room.
   - The header is found through `rociForms.headerSelector`: the new filter **`roci_forms_header_selector`**, default `#site-header, .site-header` (`functions.php` 1.19.1 → 1.19.2).
@@ -1752,10 +1801,10 @@ On staging (jota.works `/contact/`), after a background submit succeeded, the pa
 **The parent still sets no `html { scroll-padding-top }`, and adds no header-height property.**
 - Scroll padding on `html` and scroll margin on a target **add up**.
 - The parent already offsets `#main-content` with `scroll-margin-top: var(--site-header-h, 12rem)`.
-- Children offset their own sections and bands with `scroll-margin-top`. Casa Jícaro documents this choice; Coco ATV does it on its anchor nav and form band.
+- Children offset their own sections and bands with `scroll-margin-top`. One child documents this choice; another does it on its anchor nav and form band.
 - A parent rule would double those offsets.
 
-So the no-JS `#roci-form-{id}` fragment landing stays the site's own header offset. jota.works already sets `html { scroll-padding-top: var(--site-header-h) }` (+ admin bar), so it lands clear of its header, and forms.js reads that same value. `--site-header-h`, published by each child, stays the network's one header-height property.
+So the no-JS `#roci-form-{id}` fragment landing stays the site's own header offset. One child already sets `html { scroll-padding-top: var(--site-header-h) }` (+ admin bar), so it lands clear of its header, and forms.js reads that same value. `--site-header-h`, published by each child, stays the network's one header-height property.
 
 ### Breaking changes
 
@@ -1771,7 +1820,7 @@ None. No CSS change (dist/css unchanged), no markup change, and no child change 
 
 ### Why
 
-On staging (jota.works), a valid submit looked jumpy: the POST reload, then the 303 redirect, plus a child's cross-document page transition, gave two visible reloads. The no-JS path was fine and is kept exactly as it was.
+On a staging site, a valid submit looked jumpy: the POST reload, then the 303 redirect, plus a child's cross-document page transition, gave two visible reloads. The no-JS path was fine and is kept exactly as it was.
 
 ### What changed
 
@@ -1807,7 +1856,7 @@ None. The page POST, its fragment landing, the 303 and `?roci_sent=` are as in 8
 
 ### Why
 
-Owner decision: forms live in the parent, not a per-site plugin, so every El Rocinante site can use them. This replaces the plan for a separate `jotaworks-forms` plugin (never built).
+Owner decision: forms live in the parent, not a per-site plugin, so every El Rocinante site can use them. This replaces the plan for a separate forms plugin (never built).
 
 ### The forms module — `inc/forms/` (all new, 1.0.0)
 
@@ -1853,7 +1902,7 @@ Owner decision: forms live in the parent, not a per-site plugin, so every El Roc
 ### Footer credit — Theme Settings → Footer
 
 - **Settings:** the Footer tab (`tab-footer.php` 1.1.2 → 1.2.0) gains **Credit** (None / Built by Jota Works / Powered by Jota Works, default **None**) and **Followed link**. When Followed link is off, the credit carries `rel="nofollow"`.
-- **Helpers:** new `roci_footer_credit_options()` and `roci_footer_credit()` (`inc/helpers.php` 1.20.1 → 1.21.0) link to `https://jota.works`. `nofollow` is merged into the **one** `rel` with `noopener noreferrer`. On jota.works itself the link is internal, with no new tab and no nofollow.
+- **Helpers:** new `roci_footer_credit_options()` and `roci_footer_credit()` (`inc/helpers.php` 1.20.1 → 1.21.0) link to the theme author's site. `nofollow` is merged into the **one** `rel` with `noopener noreferrer`. On that site itself the link is internal, with no new tab and no nofollow.
 - **Output:** the parent's footer part (`template-parts/footer/site-footer.php` 1.0.1 → 1.1.0) prints the credit after the copyright line. A child that overrides that part calls `roci_footer_credit()` itself. Byte-identical while the setting is None.
 - **Sanitiser:** `roci_sanitize_footer()` (`settings-sanitize.php` 1.10.0 → 1.11.0) whitelists `credit` against the options list and stores `credit_follow` as `'1'` / `''`.
 
@@ -2077,7 +2126,7 @@ Two children carried their own copy of the same accordion: the markup, the scrip
 
 ### Children
 
-- **Fish Potrero and Coco:** unchanged by this release. Each keeps its own part, script and styles until its migration commit (delete the copy, keep or switch the call, set `--color-surface-tint`). **Deploy the parent first.** A child that switches before 7.6.0 is on its server renders no FAQ.
+- **Children with their own FAQ:** unchanged by this release. Each keeps its own part, script and styles until its migration commit (delete the copy, keep or switch the call, set `--color-surface-tint`). **Deploy the parent first.** A child that switches before 7.6.0 is on its server renders no FAQ.
 - **Other children:** not checked. Before deploying, grep each for `template-parts/faq`, `faq-accordion`, `jw_faq_schema` and `jw_faq_heading`.
 
 ---
@@ -2139,7 +2188,7 @@ After hours are saved on 7.5.0, rolling back to 7.4.1 **and then saving the Busi
 
 ### Children
 
-FP and Coco were checked: neither hooks `roci_schema_data` or `roci_social_platforms`, neither emits its own `openingHoursSpecification`, and both read WhatsApp only through `roci_setting( 'social', 'whatsapp' )`. Nothing to change. Brasilito and CRWW are not in this workspace and were not checked. Before deploying to them, grep each for `roci_schema_data`, `openingHoursSpecification`, `sameAs` and `roci_social_platforms`.
+Two children were checked: neither hooks `roci_schema_data` or `roci_social_platforms`, neither emits its own `openingHoursSpecification`, and both read WhatsApp only through `roci_setting( 'social', 'whatsapp' )`. Nothing to change. Sites outside this workspace were not checked. Before deploying to one, grep it for `roci_schema_data`, `openingHoursSpecification`, `sameAs` and `roci_social_platforms`.
 
 ---
 
@@ -2226,7 +2275,7 @@ The drag-handle markup built its class and data attribute from the raw post type
 
 ### For children
 
-A child whose `roci_blog_config()` names `anchor`, `helm-wheel` or `wave` must register those icons through `roci_blog_icons`, or the shortcode falls back to its default icon. Fish Potrero does this from child 5.50.2, with the former markup byte for byte. A child on this parent with no icon config sees `check` instead of `anchor` on `[roci_expect]`.
+A child whose `roci_blog_config()` names `anchor`, `helm-wheel` or `wave` must register those icons through `roci_blog_icons`, or the shortcode falls back to its default icon. One child does this, with the former markup byte for byte. A child on this parent with no icon config sees `check` instead of `anchor` on `[roci_expect]`.
 
 ### Files
 
@@ -2382,7 +2431,7 @@ PHP only. **No CSS change**, no JavaScript. Minor: new extension points, no cont
 
 ### Why
 
-A child that wanted to change one thing on a parent listing route (the loop item, the heading, the empty state) had to copy the whole template, `<main>` landmark included. The copy then froze every later parent fix to that route: the child-template diff recon found FP's `archive.php` still missing #32 and RJK's `index.php` still missing #27. Now a child overrides a part, or hooks a filter, and the template stays the parent's.
+A child that wanted to change one thing on a parent listing route (the loop item, the heading, the empty state) had to copy the whole template, `<main>` landmark included. The copy then froze every later parent fix to that route: the child-template diff recon found one child's `archive.php` still missing #32 and another's `index.php` still missing #27. Now a child overrides a part, or hooks a filter, and the template stays the parent's.
 
 ### New template parts (all v1.0.0)
 
@@ -2972,7 +3021,7 @@ CSS plus the inline critical copy. **No `!important`**, no JavaScript, and no ch
 
 ### Child impact
 
-**A child's dismissal JavaScript that runs after the failsafe has fired should not re-inert the page.** If the script sets `inert` on the page behind the overlay when it starts, it should first check `getComputedStyle( loader ).visibility === 'hidden'`. If the overlay is already gone, skip the inert step, or the visitor's already-usable page goes dead until the dismissal completes. Fish Potrero adopts this in a later child patch. No child markup or CSS change is required.
+**A child's dismissal JavaScript that runs after the failsafe has fired should not re-inert the page.** If the script sets `inert` on the page behind the overlay when it starts, it should first check `getComputedStyle( loader ).visibility === 'hidden'`. If the overlay is already gone, skip the inert step, or the visitor's already-usable page goes dead until the dismissal completes. A child that sets `inert` adopts this in a later patch. No child markup or CSS change is required.
 
 ---
 
@@ -3001,19 +3050,19 @@ The predicate matches WhatsApp links on the **host** `wa.me` (or a subdomain of 
 
 | Input | Before | After |
 |---|---|---|
-| `https://fishpotrero.com/kiwa.menu/` (same-host path containing "wa.me") | `target="_blank"` | `''` |
+| `https://example.com/kiwa.menu/` (same-host path containing "wa.me") | `target="_blank"` | `''` |
 | `/kiwa.menu/` (relative) | `target="_blank"` | `''` |
 | `mailto:x@wa.me`, `tel:wa.me` | `target="_blank"` | `''` |
 | `WA.ME/…` (scheme-less, uppercase — the old test was case-sensitive) | `''` | `target="_blank"` |
 
-**Unchanged:** `https://wa.me/…`, `//wa.me/…` and scheme-less `wa.me/…` (still external — the host is `wa.me`); `https://api.whatsapp.com/…` and every other cross-host `http(s)` URL; same-host, relative, `mailto:`, `tel:` and `#fragment` links. **No live URL is affected** — no child uses `wa.me` (Fish Potrero moved to `api.whatsapp.com` at child 5.46.1), and `jw_wysiwyg_body()`'s decisions are identical (it only ever considered `http(s)` hrefs, where a real `wa.me` link is cross-host either way).
+**Unchanged:** `https://wa.me/…`, `//wa.me/…` and scheme-less `wa.me/…` (still external — the host is `wa.me`); `https://api.whatsapp.com/…` and every other cross-host `http(s)` URL; same-host, relative, `mailto:`, `tel:` and `#fragment` links. **No live URL is affected** — no child uses `wa.me` (the last one moved to `api.whatsapp.com`), and `jw_wysiwyg_body()`'s decisions are identical (it only ever considered `http(s)` hrefs, where a real `wa.me` link is cross-host either way).
 
 ### Child impact
 
-- **Fish Potrero (live)** — every external link inside a wysiwyg field it echoes through `jw_wysiwyg_body()` (the venue copy on the Discover pages, solunar notes and similar) **gains the screen-reader-only note**. No visual change; a screen reader now hears "Facebook, link, (opens in a new tab)".
-- **Fish Potrero's template links are a later FP batch** — the external links it writes with `jw_link_atts()` (footer socials, the topbar WhatsApp and social links, hero and outro CTAs to booking platforms, ~70 call sites in all, most internal) each need `<?php echo jw_new_tab_note( $url ); ?>` before `</a>`. `jw_link_atts()` itself is unchanged for all of them.
-- **360 Splendor** — the same applies to its `jw_link_atts()` call sites, when in scope.
-- **Coco / the Boilerplate** — no call sites yet.
+- **A live child** — every external link inside a wysiwyg field it echoes through `jw_wysiwyg_body()` (page copy and similar) **gains the screen-reader-only note**. No visual change; a screen reader now hears "Facebook, link, (opens in a new tab)".
+- **That child's template links are a later child batch** — the external links it writes with `jw_link_atts()` (footer socials, top bar links, CTAs, ~70 call sites in all, most internal) each need `<?php echo jw_new_tab_note( $url ); ?>` before `</a>`. `jw_link_atts()` itself is unchanged for all of them.
+- **Another child** — the same applies to its `jw_link_atts()` call sites, when in scope.
+- **The other children and the Boilerplate** — no call sites yet.
 
 **A visible indicator is optional.** The note is screen-reader-only by design (3.2.5 is satisfied by announcing the change of context). A site may also show an icon — that is per-site design; keep the note alongside it, because an icon alone is not announced.
 
@@ -3036,9 +3085,9 @@ The parent's global `ul, ol { list-style: none }` strips markers from every list
 
 ### Child impact
 
-- **Fish Potrero** — renders `[roci_expect]` in posts, so its list is now announced as a list in VoiceOver; no visual change. FP overrides `footer.php`, so the footer change is inert there.
-- **360 Splendor** — overrides `footer.php`; does not register the blog shortcodes. No change.
-- **Coco / the Boilerplate** — inherit the parent footer; the role appears if a menu is ever assigned to "Footer Navigation".
+- **A child that renders `[roci_expect]` in posts** — its list is now announced as a list in VoiceOver; no visual change. It overrides `footer.php`, so the footer change is inert there.
+- **Another child** — overrides `footer.php`; does not register the blog shortcodes. No change.
+- **The other children and the Boilerplate** — inherit the parent footer; the role appears if a menu is ever assigned to "Footer Navigation".
 
 ## [6.39.0] — 2026-10-06
 
@@ -3098,9 +3147,9 @@ No child has a route the query-based resolution cannot name (no virtual pages, n
 
 ### Child adoption scope (later child batches)
 
-- **Fish Potrero — ~70 call sites**, all hand-written `home_url()` literals: ~30 in the desktop nav (including the charters/tours mega panels and the Discover dropdown), ~30 duplicated in the off-canvas mobile nav, ~9 in the footer navs, plus the topbar CTA. Consolidate the duplicated desktop/mobile lists into one shared array looped twice in that batch — it removes the "edit it in two places" cost at the same time. `'section'` fits the three disclosure-trigger links.
-- **360 Splendor — 3 loop sites** (one `$links` array looped for desktop and off-canvas; one footer loop).
-- **Coco / the Boilerplate — 1 loop site each** (`$TODO_nav_links`); adopting it in the Boilerplate makes every future clone current-aware.
+- **One child — ~70 call sites**, all hand-written `home_url()` literals: ~30 in the desktop nav (including its mega panels and a dropdown), ~30 duplicated in the off-canvas mobile nav, ~9 in the footer navs, plus the topbar CTA. Consolidate the duplicated desktop/mobile lists into one shared array looped twice in that batch — it removes the "edit it in two places" cost at the same time. `'section'` fits the three disclosure-trigger links.
+- **Another child — 3 loop sites** (one `$links` array looped for desktop and off-canvas; one footer loop).
+- **A third child and the Boilerplate — 1 loop site each** (`$TODO_nav_links`); adopting it in the Boilerplate makes every future clone current-aware.
 
 ### Docs follow-up (not in this release)
 
@@ -3140,14 +3189,14 @@ The iframe now always carries `title`. **Pass a description of the video** ("Sun
 
 ### Child impact
 
-**Fish Potrero is the only live consumer** — the only child that calls `roci_register_blog_shortcodes()`, and the only caller of `jw_picture()` / `jw_hero_picture()` besides 360 Splendor (`jw_picture()` only). **Expected visual change: none.**
+**One child is the only live consumer** — the only child that calls `roci_register_blog_shortcodes()`, and the only caller of `jw_picture()` / `jw_hero_picture()` besides one other child (`jw_picture()` only). **Expected visual change: none.**
 
-- **`[roci_stats]` checked against FP's styles.** Every FP rule targets classes (`.roci-stats`, `__cell`, `__label`, `__value`) plus `:nth-child` / `:last-child` on the cells — still `<div>`s, still the container's only children, same order. The UA's `dd` indent and `dl` margins are zeroed by the parent's global `*, *::before, *::after { margin: 0; padding: 0 }`; `dt` carries no UA bold; the value moves from an inline `<span>` to a block `<dd>`, but the label is already `display: block`, so it was already on its own line. Grid/flex on the `<dl>` behave as on the `<div>`. Worth a look on one live post.
+- **`[roci_stats]` checked against that child's styles.** Every rule there targets classes (`.roci-stats`, `__cell`, `__label`, `__value`) plus `:nth-child` / `:last-child` on the cells — still `<div>`s, still the container's only children, same order. The UA's `dd` indent and `dl` margins are zeroed by the parent's global `*, *::before, *::after { margin: 0; padding: 0 }`; `dt` carries no UA bold; the value moves from an inline `<span>` to a block `<dd>`, but the label is already `display: block`, so it was already on its own line. Grid/flex on the `<dl>` behave as on the `<div>`. Worth a look on one live post.
 - **Notes, related thumbs, expect/related headings** — attributes and `alt` only; headings stay `<h3>` by default.
-- **The hero** — FP's one `jw_hero_picture()` hero changes only if its mobile crop has no alt and its desktop crop has one (it now picks that up).
+- **The hero** — That child's one `jw_hero_picture()` hero changes only if its mobile crop has no alt and its desktop crop has one (it now picks that up).
 - **`WP_DEBUG` on (staging)** — view-source shows the missing-alt comments; nothing appears on screen.
 
-⚠ **Known FP issue, not fixed here.** FP's `.single-post__body h2` / `h3` rules (specificity 0,1,1) outrank the shortcode heading classes `.roci-expect__heading` / `.roci-related__heading` (0,1,0), so inside FP posts those headings already render with the post body's heading font, size, weight, colour and margin — only the uppercase and letter-spacing survive. Unchanged by this release at the default level; setting `level="2"` would switch them to the body's `h2` rule. An FP child-batch fix.
+⚠ **Known child issue, not fixed here.** That child's `.single-post__body h2` / `h3` rules (specificity 0,1,1) outrank the shortcode heading classes `.roci-expect__heading` / `.roci-related__heading` (0,1,0), so inside its posts those headings already render with the post body's heading font, size, weight, colour and margin — only the uppercase and letter-spacing survive. Unchanged by this release at the default level; setting `level="2"` would switch them to the body's `h2` rule. A child-batch fix.
 
 ### Docs follow-up (not in this release)
 
@@ -3198,8 +3247,8 @@ Both live **only on sites that declare `roci-loader`**. The overlay's `inert` ha
 
 ### Child impact
 
-- **Fish Potrero** and **360 Splendor** override `footer.php`, `archive.php` and `search.php` — #13 and #12 are **inert there** (both already label their footer `<nav>`s; FP's own `archive.php` still carries the duplicate "Read More" — a child batch). The **loader `alt` and the `<noscript>` escape are live on FP** (it declares `roci-loader`); the change is screen-reader-only and no-JS-only. The token is present but unconsumed.
-- **Coco** and **the Boilerplate** inherit `footer.php` — the `<nav>` appears if a menu is ever assigned to "Footer Navigation". Their own `archive.php` / `search.php` are copies of the old parent markup and still carry the duplicate "Read More" — fix in their code batch by copying the new pattern.
+- **Two children** override `footer.php`, `archive.php` and `search.php` — #13 and #12 are **inert there** (both already label their footer `<nav>`s; one's own `archive.php` still carries the duplicate "Read More" — a child batch). The **loader `alt` and the `<noscript>` escape are live on the child that declares `roci-loader`**; the change is screen-reader-only and no-JS-only. The token is present but unconsumed.
+- **A third child** and **the Boilerplate** inherit `footer.php` — the `<nav>` appears if a menu is ever assigned to "Footer Navigation". Their own `archive.php` / `search.php` are copies of the old parent markup and still carry the duplicate "Read More" — fix in their code batch by copying the new pattern.
 
 ### Purely additive
 
@@ -3208,7 +3257,7 @@ The compiled `dist/css/style.css` is the 6.36.0 output plus exactly one insertio
 ### Open items (not in this release)
 
 - **#11 — new-tab links unannounced (3.2.5, AAA).** Deferred. If built: a `jw_new_tab_note()` helper beside `jw_link_atts()`, `jw_wysiwyg_body()` appending the note centrally, and a child adoption batch.
-- **The `footer` menu location.** `el_rocinante_setup()` registers it and only the parent's `footer.php` consumes it; no child renders a menu there (FP and RJK override the footer; Coco and the Boilerplate forbid `wp_nav_menu()`). Removal is an owner call.
+- **The `footer` menu location.** `el_rocinante_setup()` registers it and only the parent's `footer.php` consumes it; no child renders a menu there (two children override the footer; a third and the Boilerplate forbid `wp_nav_menu()`). Removal is an owner call.
 - **Docs follow-up:** `CONVENTIONS.md` → *Design tokens* and the stylesheet contents list, and parent `CLAUDE.md` §8, state **52** custom properties — now **53**.
 
 ## [6.36.0] — 2026-10-06
@@ -3262,9 +3311,9 @@ The two files used to be byte-identical after their docblocks, so that terminati
 
 **No template route produces a double `<h1>`.** Every child hero `<h1>` lives in a child template that never reaches the parent's content templates. Every parent-template route had zero `<h1>` until now.
 
-- **Fish Potrero:** only **Pages left on the default template** gain a title. Posts and `fish-species` (FP's `single.php`), charters and tours (their own singles), the blog index (`home.php`) and every named page keep their own hero `<h1>`, unchanged.
-- **360 Splendor:** **unassigned Pages** gain a title, and so does any stray **post or attachment single** (RJK ships no `single.php`). Its four named pages and its own `index.php` are unchanged.
-- **Coco and the Boilerplate:** **every Page** gains a title (their `pages/` folder is empty, so all Pages use the parent's `page.php`). Their **posts index** (no `index.php` or `home.php`) gains the listing structure. Their own `single.php` already has a `header.entry-header > <h1>`, which is the same convention the parent now uses.
+- **A child with its own singles:** only **Pages left on the default template** gain a title. Posts and its custom post types (its own singles), the blog index (`home.php`) and every named page keep their own hero `<h1>`, unchanged.
+- **A child without `single.php`:** **unassigned Pages** gain a title, and so does any stray **post or attachment single**. Its four named pages and its own `index.php` are unchanged.
+- **A third child and the Boilerplate:** **every Page** gains a title (their `pages/` folder is empty, so all Pages use the parent's `page.php`). Their **posts index** (no `index.php` or `home.php`) gains the listing structure. Their own `single.php` already has a `header.entry-header > <h1>`, which is the same convention the parent now uses.
 - A visible title renders at the parent's base `h1` (`--font-display`, `--fs-h1`). `page.php` and `single.php` have no `.u-container`, so it sits flush with `main`, as their content always has. Spacing and containment are the child's.
 
 ⚠ **The one remaining double-`<h1>` source is editor content.** A Heading block set to H1, or the classic editor's Heading 1, inside the content of a post that renders through a parent template. Find them per site with:
@@ -3329,9 +3378,9 @@ Classed elements are **not matched at all**, so they need no override. The `:not
 
 ### Child impact
 
-- **Fish Potrero:** its blog posts are **unaffected**, because they render through FP's own `single.php` (`.single-post__body`), not the parent's. Only a Page left on the default template changes. ⚠ FP's post lists have no markers today: FP's own body rule restores padding but not `list-style`. That is fixed FP-side in a later child batch, preferably by adding `entry-content` to its body wrapper so this contract applies.
-- **360 Splendor:** only unassigned Pages, or a stray post or attachment single. Its own `index.php` is unchanged.
-- **Coco and the Boilerplate:** their existing `.entry-content` rule (disc/decimal, `padding-left: var(--space-20)`, `li + li` spacing) **now applies on Pages too**, because the parent's `page.php` carries the class. Previously only their own `single.php` did. The values agree with the parent's, and their (0,1,1) rule outranks the parent's (0,0,1), so their padding and spacing win where both apply. Their "no page template carries it yet" naming TODO is answered.
+- **A child with its own `single.php`:** its blog posts are **unaffected**, because they render through that `single.php` (`.single-post__body`), not the parent's. Only a Page left on the default template changes. ⚠ Its post lists have no markers today: its own body rule restores padding but not `list-style`. That is fixed child-side in a later child batch, preferably by adding `entry-content` to its body wrapper so this contract applies.
+- **Another child:** only unassigned Pages, or a stray post or attachment single. Its own `index.php` is unchanged.
+- **A third child and the Boilerplate:** their existing `.entry-content` rule (disc/decimal, `padding-left: var(--space-20)`, `li + li` spacing) **now applies on Pages too**, because the parent's `page.php` carries the class. Previously only their own `single.php` did. The values agree with the parent's, and their (0,1,1) rule outranks the parent's (0,0,1), so their padding and spacing win where both apply. Their "no page template carries it yet" naming TODO is answered.
 - **Header, footer and nav** sit outside `.entry-content` and are untouched.
 
 ### Purely additive
@@ -3379,14 +3428,14 @@ At `0.01ms` the transition or animation still runs, so `transitionend` / `animat
 
 ### Loader interaction: no conflict
 
-Under reduced motion the loader's own guard sets `#loader.roci-loader { transition: none }` and `.roci-loader__spinner { animation: none }`, in both the stylesheet and the inline `:where()` critical CSS. Because the reset is durations-only, the two agree: no transition, no animation. The loader still dismisses. The parent ships no front-end JS, and dismissal is the child's. Fish Potrero's dismissal is timer- and readiness-based (hero ready, then a load fallback, then a 5s ceiling), never waits on `transitionend`, and hides the overlay immediately under reduced motion.
+Under reduced motion the loader's own guard sets `#loader.roci-loader { transition: none }` and `.roci-loader__spinner { animation: none }`, in both the stylesheet and the inline `:where()` critical CSS. Because the reset is durations-only, the two agree: no transition, no animation. The loader still dismisses. The parent ships no front-end JS, and dismissal is the child's. The loader child's dismissal is timer- and readiness-based (hero ready, then a load fallback, then a 5s ceiling), never waits on `transitionend`, and hides the overlay immediately under reduced motion.
 
 ### Child impact
 
 - **Children must not redeclare this reset.** A child copy shadows the parent's and stops tracking it (the engine/skin contract).
-- **The existing child resets are now redundant** and will be removed in a later child-cleanup batch. Those children are Fish Potrero (with `!important`, in its animations partial) and the Boilerplate and Coco (plain, in their base partial).
-- ⚠ **The child copies are compiled by the same minifier, so they ship `0s`.** Fish Potrero's live compiled reset reads `animation-duration:0s!important … transition-duration:0s!important`. Until the cleanup, **FP's copy shadows the parent reset on source order**: it is equally `!important` with equal specificity, in a later-loaded sheet. So on FP the effective durations stay `0s` until FP's copy is removed. Nothing breaks meanwhile, because FP's end-event JS already has timer fallbacks. The Boilerplate and Coco copies are plain, so the parent's `!important` wins there.
-- **Fish Potrero's `.reveal` guard stays.** It is a component rule forcing its own scroll-reveal visible, not a copy of the reset.
+- **The existing child resets are now redundant** and will be removed in a later child-cleanup batch. They are one child's (with `!important`, in its animations partial), and the Boilerplate's and another child's (plain, in their base partial).
+- ⚠ **The child copies are compiled by the same minifier, so they ship `0s`.** That child's live compiled reset reads `animation-duration:0s!important … transition-duration:0s!important`. Until the cleanup, **its copy shadows the parent reset on source order**: it is equally `!important` with equal specificity, in a later-loaded sheet. So on that child the effective durations stay `0s` until its copy is removed. Nothing breaks meanwhile, because its end-event JS already has timer fallbacks. The other two copies are plain, so the parent's `!important` wins there.
+- **That child's `.reveal` guard stays.** It is a component rule forcing its own scroll-reveal visible, not a copy of the reset.
 
 ### Purely additive
 
@@ -3473,7 +3522,7 @@ It is now `position: fixed; top: 0; left: 0`, so the z-index applies and the lin
 #main-content { scroll-margin-top: var(--site-header-h, 12rem); }
 ```
 
-So the skip jump does not park the top of `<main>` under a fixed header. `--site-header-h` is used when a child publishes its measured header height (Fish Potrero does). The parent ships no header styles, so it has no height of its own; the **12rem** fallback is deliberately generous, because the error is one-sided: `<main>` follows the header directly, so an oversized margin only stops the scroll at the page top, while an undersized one leaves content under the header.
+So the skip jump does not park the top of `<main>` under a fixed header. `--site-header-h` is used when a child publishes its measured header height (one child does). The parent ships no header styles, so it has no height of its own; the **12rem** fallback is deliberately generous, because the error is one-sided: `<main>` follows the header directly, so an oversized margin only stops the scroll at the page top, while an undersized one leaves content under the header.
 
 ## [6.31.1] — 2026-09-27
 
@@ -3536,7 +3585,7 @@ The URL, `srcset`, `sizes` and WebP-candidate code moved **verbatim** out of `jw
 
 ### The problem
 
-Under LiteSpeed Guest Optimization, the external stylesheet can arrive after first paint. Since 6.27.0 the logo carries its real `width`/`height` (2508 × 2100 on Fish Potrero). It therefore painted at intrinsic size until `max-width: 18rem` arrived, then snapped. Lighthouse mobile attributed **CLS 0.067** to `.roci-loader__logo`.
+Under LiteSpeed Guest Optimization, the external stylesheet can arrive after first paint. Since 6.27.0 the logo carries its real `width`/`height` (2508 × 2100 on one child). It therefore painted at intrinsic size until `max-width: 18rem` arrived, then snapped. Lighthouse mobile attributed **CLS 0.067** to `.roci-loader__logo`.
 
 ### The change
 
@@ -3639,7 +3688,7 @@ The re-encode normalises the block's formatting. Keys, order and values are othe
 - The `get_the_title()` and `get_permalink()` fallbacks in `header.php` now take the resolved ID. On every route except the posts page they resolve to the same post as before (passing `false` falls back to the global exactly as no argument did).
 - **Singular pages and a static front page are unaffected:** the queried object and the global post are the same post there.
 - ⚠ The branch logic is written out in both files, with a note in each to keep them in step. A shared helper would remove the duplicate, but it would be a new function name, which needs sign-off.
-- **Paginated posts pages:** `/blog-archive/page/2/` and later pages now canonicalise to the posts page itself, not to an unrelated post. The page stays noindexed by the child's `fpp_blog_index_noindex()`.
+- **Paginated posts pages:** `/blog-archive/page/2/` and later pages now canonicalise to the posts page itself, not to an unrelated post. The page stays noindexed by the child's own noindex filter.
 
 ---
 
@@ -3817,7 +3866,7 @@ The XML sitemap's post-type allowlist is now **filterable** instead of hardcoded
 
 ### The bug
 
-`inc/sitemap.php` has always narrowed `wp_sitemaps_post_types` to a hardcoded `array( 'post', 'page' )`, `unset()`ing every other key. That is network-wide code with a per-client symptom: on Fish Potrero, `charter`, `tour` and `fish_species` were stripped from `/wp-sitemap.xml` despite all three being `public => true` and `show_in_rest => true`. The site's money pages were absent from the sitemap submitted to Google Search Console.
+`inc/sitemap.php` has always narrowed `wp_sitemaps_post_types` to a hardcoded `array( 'post', 'page' )`, `unset()`ing every other key. That is network-wide code with a per-client symptom: on one child, its three public custom post types were stripped from `/wp-sitemap.xml` despite all three being `public => true` and `show_in_rest => true`. The site's money pages were absent from the sitemap submitted to Google Search Console.
 
 ⚠ **The child could not fix this on its own.** The filter is registered as an **anonymous closure**, so there is no callable reference to `remove_filter()` and no way to re-add a post type after the fact — the only reachable fix was parent-side.
 
@@ -3846,7 +3895,7 @@ add_filter( 'roci_sitemap_post_types', function( $types ) {
 
 ⚠ **Do not hardcode a client's CPTs into the default array.** It ships to every site on the network; that is the bug this release fixes, not a pattern to repeat. The docblock says so in place.
 
-**Parent-side only.** Fish Potrero's three CPTs ship in its own `functions.php` and must deploy **after** this — the child hooks a filter the parent has to expose first.
+**Parent-side only.** That child's three CPTs ship in its own `functions.php` and must deploy **after** this — the child hooks a filter the parent has to expose first.
 
 ---
 
@@ -3933,15 +3982,15 @@ A term whose `parent` names a **missing** term is unreachable by the walk and wi
 
 ## [6.20.0] — 2026-09-11
 
-`searchform.php` is **promoted from Fish Potrero to the parent** (child v1.0.0 → parent **v1.1.0**), and the child copy is deleted in the same cutover.
+`searchform.php` is **promoted from a child to the parent** (child v1.0.0 → parent **v1.1.0**), and the child copy is deleted in the same cutover.
 
 ### Why it belongs here
 
-WordPress resolves `get_search_form()` through the template hierarchy, so one file in the parent serves every child *and* the parent itself. That last part is the real gap this closes: **the parent's own `search.php:30` was falling through to core's default markup**, which carries none of the theme's classes. Both of Fish Potrero's call sites (`404.php:39`, `search.php:78`) resolve to the parent's copy now with no child-side change — nothing references the file by path, only through `get_search_form()`.
+WordPress resolves `get_search_form()` through the template hierarchy, so one file in the parent serves every child *and* the parent itself. That last part is the real gap this closes: **the parent's own `search.php:30` was falling through to core's default markup**, which carries none of the theme's classes. Both of that child's call sites (`404.php:39`, `search.php:78`) resolve to the parent's copy now with no child-side change — nothing references the file by path, only through `get_search_form()`.
 
 ### ⚠ The markup moved; the styling did not
 
-`.form__input`, `.btn`, `.btn--secondary` are named for kits **children** build. The parent ships no form styling and no button component by design (§8), and a grep confirms `.form__*` exists only in Fish Potrero's `Build/scss/components/_forms.scss` — nowhere in the parent.
+`.form__input`, `.btn`, `.btn--secondary` are named for kits **children** build. The parent ships no form styling and no button component by design (§8), and a grep confirms `.form__*` exists only in that child's own Build — nowhere in the parent.
 
 So on a child with neither kit this renders as **semantically correct but unstyled** markup. That is still an improvement on core's form, which is unstyled *and* unclassed — but do not read those class names as a promise the parent keeps.
 
@@ -3951,8 +4000,8 @@ So on a child with neither kit this renders as **semantically correct but unstyl
 
 | Change | Rule |
 |---|---|
-| Text domain `fishpotrero` → `rocinante` | The file is parent-owned now. |
-| `$fpp_search_id` → `$roci_search_id` | §4 — theme-local template variables take `$roci_`. |
+| Text domain: the child's → `rocinante` | The file is parent-owned now. |
+| The child-prefixed search-id variable → `$roci_search_id` | §4 — theme-local template variables take `$roci_`. |
 | Placeholder "Search boats, tours, species…" → "Search this site…" | §12.4 — **zero content-specific identifiers in the parent**, no business verticals, with a pre-commit grep that expects no matches. "boats, tours, species" is exactly what that grep exists to catch. |
 
 ### New filter: `roci_search_placeholder`
@@ -3961,11 +4010,11 @@ The placeholder change would otherwise be a silent regression on a live site, so
 
 ```php
 add_filter( 'roci_search_placeholder', function () {
-    return __( 'Search boats, tours, species…', 'fishpotrero' );
+    return __( 'Search the site…', 'child-textdomain' );
 } );
 ```
 
-⚠ **Fish Potrero loses its tailored placeholder until it registers that filter.** The one-line `add_filter` is **not** shipped in this release — it is a child-side change, and FP currently renders the generic default.
+⚠ **That child loses its tailored placeholder until it registers that filter.** The one-line `add_filter` is **not** shipped in this release — it is a child-side change, and it currently renders the generic default.
 
 ---
 
@@ -4004,13 +4053,13 @@ Core's `wp_targeted_link_rel()` is not usable here: it only adds `rel` to anchor
 
 **An existing `rel` is MERGED, not replaced.** `rel="nofollow"` becomes `rel="nofollow noopener noreferrer"`. Emitting a second `rel` attribute instead would leave a duplicate that the browser resolves by taking the first — silently dropping whichever one mattered.
 
-**No `wpautop()`.** The field is a wysiwyg, so TinyMCE already stores `<p>` tags and `wpautop()` would find paragraphs in place and change nothing. ⚠ This is **not** a general rule about body copy: a **textarea** field is the opposite case, and the `wpautop( esc_html() )` pairing in Fish Potrero's `template-parts/tour/specs.php` and `tour/pricing.php` is load-bearing in both halves. Do not carry this omission across to one of those.
+**No `wpautop()`.** The field is a wysiwyg, so TinyMCE already stores `<p>` tags and `wpautop()` would find paragraphs in place and change nothing. ⚠ This is **not** a general rule about body copy: a **textarea** field is the opposite case, and the `wpautop( esc_html() )` pairing in one child's textarea templates is load-bearing in both halves. Do not carry this omission across to one of those.
 
 Regex over opening `<a>` tags rather than `DOMDocument` — it rewrites tags without reading structure, `DOMDocument` would need fragment-mangling guards, and it is the approach core itself takes in `wp_targeted_link_rel()`.
 
 ### Scope
 
-**Parent-side only, and nothing in the parent calls it yet.** No existing output changes. Fish Potrero's four `venues.php` templates are the first consumers, shipping separately in the child.
+**Parent-side only, and nothing in the parent calls it yet.** No existing output changes. One child's four templates are the first consumers, shipping separately in the child.
 
 ---
 
@@ -4135,7 +4184,7 @@ The palette is neutral and tokenised (`--color-surface`, `--color-action`, `--co
 
 ### ⚠ The parent ships no dismissal, and that is a real contract
 
-The parent has **zero front-end JavaScript by design** (§8), and this feature does not break that rule. So **a child that opts in without shipping dismissal JS gets an overlay that never goes away.** That is stated in `functions.php` at the gate and in the partial's docblock. Fish Potrero's dismissal lives in its own `dist/js/navigation.js`.
+The parent has **zero front-end JavaScript by design** (§8), and this feature does not break that rule. So **a child that opts in without shipping dismissal JS gets an overlay that never goes away.** That is stated in `functions.php` at the gate and in the partial's docblock. The first child to opt in keeps its dismissal in its own script.
 
 ### Also in this release
 
@@ -4180,9 +4229,9 @@ Canonical WP recipe: `position: absolute`, 1px box, `overflow: hidden`, **both**
 
 ### Follow-up, deliberately not in this release — ✅ since completed
 
-Fish Potrero carried a local copy of this rule, added during its 404/search build before the parent had one. It was redundant once this shipped. **Removing it was a separate child-side change**, sequenced after this deployed — parent first, so the class was never undefined mid-cutover. Until then the two definitions coexisted harmlessly: they were equivalent, and the child's sheet loads after the parent's.
+One child carried a local copy of this rule, added during its 404/search build before the parent had one. It was redundant once this shipped. **Removing it was a separate child-side change**, sequenced after this deployed — parent first, so the class was never undefined mid-cutover. Until then the two definitions coexisted harmlessly: they were equivalent, and the child's sheet loads after the parent's.
 
-⚠ **That removal has since happened, and this entry is kept only as the record of why it was deferred.** Verified 2026-09-11: a recursive grep of `Clients/Fish Potrero/Build/scss/` returns exactly one `screen-reader-text` hit — `sections/charter/_contact.scss:250`, a Gravity Forms combinator (`.ginput_container_date .screen-reader-text + label`), not a declaration — and FP's compiled `dist/css/style.css` contains **zero** `.screen-reader-text{` rules. **`base/_utilities.scss` is now the only definition network-wide.**
+⚠ **That removal has since happened, and this entry is kept only as the record of why it was deferred.** Verified 2026-09-11: a recursive grep of that child's Build SCSS returns exactly one `screen-reader-text` hit — in one section partial, a Gravity Forms combinator (`.ginput_container_date .screen-reader-text + label`), not a declaration — and its compiled `dist/css/style.css` contains **zero** `.screen-reader-text{` rules. **`base/_utilities.scss` is now the only definition network-wide.**
 
 ---
 
@@ -4331,7 +4380,7 @@ Both mechanisms are parent-owned. `header.php` is the sole emitter of these four
 
 ## [6.12.0] — 2026-08-18
 
-Comments are now disabled network-wide from the parent. This **graduates the standalone "Disable Comments Clean" plugin (v3.14, JotaWorks)** — which ran on Fish Potrero only — into the parent theme, so every child inherits the behaviour without a per-site plugin install.
+Comments are now disabled network-wide from the parent. This **graduates the standalone "Disable Comments Clean" plugin (v3.14, JotaWorks)** — which ran on one site only — into the parent theme, so every child inherits the behaviour without a per-site plugin install.
 
 ### The new file
 
@@ -4355,19 +4404,19 @@ Comments are now disabled network-wide from the parent. This **graduates the sta
 
 ### BEHAVIORAL/CONTRACT CHANGE — no opt-out filter, deliberately
 
-This ships to every child with **no filter seam**, which is an intentional departure from `inc/archive-suppression.php`, whose three suppressions each dispatch a `roci_suppress_*` filter. Every site in the family wants comments gone — **including Fish Potrero, the only one with a blog.** If per-site re-enable is ever wanted, add the filter at that point; it was not added speculatively.
+This ships to every child with **no filter seam**, which is an intentional departure from `inc/archive-suppression.php`, whose three suppressions each dispatch a `roci_suppress_*` filter. Every site in the family wants comments gone — **including the only one with a blog.** If per-site re-enable is ever wanted, add the filter at that point; it was not added speculatively.
 
 ### Blast radius
 
 **Front-end rendered output is unchanged on every site.** A pre-flight crawl of the parent and all three children (2026-08-18) found **zero** comment-handling code family-wide: no `comments_template()`, no `wp_list_comments()`, no `comment_form()`, and no `comments.php` in any theme. Nothing in the family rendered comments before this release, so nothing stops rendering them now.
 
-**No CPT opts back in.** All six `register_post_type()` calls in the family (Fish Potrero's `charter` / `tour` / `fish_species`, plus Coco ATV's two unhooked scaffolds) declare the identical `array( 'title', 'editor', 'thumbnail', 'excerpt' )` — `comments` appears in none of them.
+**No CPT opts back in.** All six `register_post_type()` calls in the family (one child's three CPTs, plus another child's two unhooked scaffolds) declare the identical `array( 'title', 'editor', 'thumbnail', 'excerpt' )` — `comments` appears in none of them.
 
 | Site | Effect |
 |---|---|
-| Fish Potrero | **None.** Already had the plugin. ⚠ Deactivate + delete it post-deploy — see below. |
-| Coco ATV Tours | Loses comment UI in `wp-admin`. Front end unchanged. |
-| 360 Splendor | Loses comment UI in `wp-admin`. Front end unchanged. |
+| The child with the plugin | **None.** Already had the plugin. ⚠ Deactivate + delete it post-deploy — see below. |
+| A child without it | Loses comment UI in `wp-admin`. Front end unchanged. |
+| Another child without it | Loses comment UI in `wp-admin`. Front end unchanged. |
 
 ### What did NOT change
 
@@ -4723,7 +4772,7 @@ That is what makes a child's `roci_business_types` filter actually work. Had the
 
 1. **Both coordinates or neither.** `2 === count( $roci_geo_parts )`. A `GeoCoordinates` node carrying one coordinate is not partial data — it points at a real place that is not this one.
 2. **The guard is `'' !==`, not truthiness.** Latitude `0` is the equator and longitude `0` is Greenwich: both valid, both falsy. Every previous field here was a non-empty string, so `if ( $v )` had always been safe; for these two it is not. This is why the sanitizer stores a numeric **string** rather than a float — `''` and `0` must stay distinguishable all the way to the guard.
-3. **The cast to float happens inside the guard.** Only a value that has already passed `'' !==` is cast, so `''` never becomes `0.0`. Casting first would silently place every un-geocoded site at Null Island. The cast exists so the JSON-LD carries unquoted numbers — `"latitude": 10.4406`, the conventional form; schema.org accepts Number or Text.
+3. **The cast to float happens inside the guard.** Only a value that has already passed `'' !==` is cast, so `''` never becomes `0.0`. Casting first would silently place every un-geocoded site at Null Island. The cast exists so the JSON-LD carries unquoted numbers — `"latitude": 12.3456`, the conventional form; schema.org accepts Number or Text.
 
 The sanitizer **discards** out-of-range and non-numeric input rather than clamping it: clamping a typo to `90` would assert a coordinate nobody entered. Bounds are `abs() <= 90` / `<= 180`.
 
@@ -4871,7 +4920,7 @@ Rename the per-page bundle stylesheet handle from `roci-page-{slug}` to `roci-{s
 
 The slug produced by `roci_page_asset_slug()` **already carries the `page-` prefix** — it is derived from the template filename with only the directory and extension stripped, so `pages/page-contact.php` yields `page-contact`. Prefixing that with `roci-page-` doubled the segment and emitted `roci-page-page-contact`. The handle is now `roci-` plus the slug, giving `roci-page-contact`.
 
-**Nothing referenced the old handle.** Confirmed by grepping the parent and both children for `roci-page` across `.php` and `.js`, and separately for every style-handle consumer (`wp_add_inline_style`, `wp_style_add_data`, `wp_style_is`, `wp_dequeue_style`, `wp_deregister_style`). The only occurrence of the enqueue handle was its own definition site. The other matches are unrelated strings that merely look similar: `roci-pages` is the admin submenu slug for the Pages grouping, `roci-page-drag-handle` is a Fauxlders CSS class, and `text/x-roci-page` is a drag-payload MIME type. The style-handle consumers that do exist name `roci-admin-folders` (parent, admin-only) and `fishpotrero-style` (Fish Potrero); 360 Splendor has none.
+**Nothing referenced the old handle.** Confirmed by grepping the parent and both children for `roci-page` across `.php` and `.js`, and separately for every style-handle consumer (`wp_add_inline_style`, `wp_style_add_data`, `wp_style_is`, `wp_dequeue_style`, `wp_deregister_style`). The only occurrence of the enqueue handle was its own definition site. The other matches are unrelated strings that merely look similar: `roci-pages` is the admin submenu slug for the Pages grouping, `roci-page-drag-handle` is a Fauxlders CSS class, and `text/x-roci-page` is a drag-payload MIME type. The style-handle consumers that do exist name `roci-admin-folders` (parent, admin-only) and one child's own style handle; the other child has none.
 
 A comment at the call site now states that the handle is `roci-` plus a slug that already includes `page-`, so the prefix is not re-added by someone reading it as missing.
 
@@ -4880,7 +4929,7 @@ A comment at the call site now states that the handle is `roci-` plus a slug tha
 ## [6.1.0] — 2026-08-07
 Add `page.php` and a convention-based per-page CSS loader: **the parent owns the mechanism, the child owns the bundle files.** Also fixes the D9 docblock defect in `metabox-readers.php`, which asserted a hyphen-stripping rule the code never performed.
 
-**`page.php` — terminates the unassigned-Page fallthrough.** Until now the parent shipped no `page.php`, so a Page left on Template = "Default" fell all the way through the hierarchy to `index.php`. That is the deploy footgun recorded in 360 Splendor's post-deploy checklist: a Home page set as the static front page but never assigned its template renders through the catch-all with body class `page-template-default`, `<main>` empty, and every stylesheet loading correctly the whole time. The new file does not fix a missing assignment — it gives the route a real, structured template instead of the catch-all. Its body mirrors `index.php` exactly (same `<main id="main-content" class="site-main">` wrapper, same loop), so the rendered output for an unassigned Page is unchanged; only which file produced it moves. A child that wants a designed default overrides it; a child shipping one template per real page never reaches it. New file at 1.0.0.
+**`page.php` — terminates the unassigned-Page fallthrough.** Until now the parent shipped no `page.php`, so a Page left on Template = "Default" fell all the way through the hierarchy to `index.php`. That is the deploy footgun recorded in a child's post-deploy checklist: a Home page set as the static front page but never assigned its template renders through the catch-all with body class `page-template-default`, `<main>` empty, and every stylesheet loading correctly the whole time. The new file does not fix a missing assignment — it gives the route a real, structured template instead of the catch-all. Its body mirrors `index.php` exactly (same `<main id="main-content" class="site-main">` wrapper, same loop), so the rendered output for an unassigned Page is unchanged; only which file produced it moves. A child that wants a designed default overrides it; a child shipping one template per real page never reaches it. New file at 1.0.0.
 
 **The per-page CSS loader — `inc/pages/page-assets.php`, new file at 1.0.0.** Two functions. `roci_page_asset_slug()` resolves the current route to a bundle basename: on a singular route it reads the assigned template via `get_page_template_slug( get_queried_object_id() )` and derives the slug from the filename, keeping the `page-` prefix so the derived name matches the bundles already compiled in every repo in the network with **no renaming required**. `roci_enqueue_page_bundle()` then enqueues `dist/css/{slug}.css` on `wp_enqueue_scripts` **priority 20**, guarded on `file_exists()` **and** `filesize() > 0`, with handle `roci-page-{slug}` and a dependency on the child's base sheet.
 
@@ -4898,7 +4947,7 @@ Five details in the resolver are decisions rather than defaults, and each is com
 
 **`filesize() > 0` is not defensive padding.** The per-page SCSS entry points are stubs on most sites, so their compiled output is zero bytes while the file itself exists. Guarding on existence alone would request and serve every stub as an empty 200 — a real round trip and a render-blocking stylesheet containing nothing.
 
-**Blast radius today: none.** No child file was touched and no reader signature changed. The loader adds exactly one guarded `wp_enqueue_style()` call, writes no state, runs no query, and dequeues nothing. On both live children every current route bails at one of the two guards, so nothing new is enqueued anywhere until the corresponding SCSS stubs are filled — a Build-repo change, not this one. 360 Splendor is the site this unlocks: its four page bundles are real, non-empty, correctly named, and have never reached a browser.
+**Blast radius today: none.** No child file was touched and no reader signature changed. The loader adds exactly one guarded `wp_enqueue_style()` call, writes no state, runs no query, and dequeues nothing. On both live children every current route bails at one of the two guards, so nothing new is enqueued anywhere until the corresponding SCSS stubs are filled — a Build-repo change, not this one. One child is the site this unlocks: its four page bundles are real, non-empty, correctly named, and have never reached a browser.
 
 **D9 — `inc/metabox/metabox-readers.php` 1.1.0 → 1.1.1, docblock only.** The `@param $page` description claimed that for multi-word templates "hyphens are dropped and lowercased," and cited CLAUDE.md §12.6 as its authority. Both halves were wrong: the code performs a bare concatenation and strips nothing, and §12.6 states the opposite — hyphens are **kept**. The claim was harmless only because nobody had implemented it; it was precisely the kind of statement a future normalisation helper would be written against, and following it would have produced option names that read nothing, silently, for every multi-word page. The sibling `roci_get_setting_raw()` docblock had always described the parameter correctly. Corrected to state that hyphens are preserved, with `pages/page-tide-weather.php` → `tide-weather` → `{prefix}_page_tide-weather` as the worked example. No executable line in the file changed.
 
@@ -4909,9 +4958,9 @@ Flip `respond()` to **mobile-first** and **rename its tiers to the network stand
 
 **MAJOR because `respond()` is part of the child-theme API surface and its meaning has inverted.** A block that previously *narrowed* a desktop base now *widens* a mobile base, which is close to the opposite. Read the next paragraph before planning any child work.
 
-**The break is inert downstream. No child is affected by this release.** No child `@use`s the parent's Sass — each child Build repo is a separate compilation unit with no `loadPaths`, no `includePaths` and no symlink, so Sass constructs cannot cross the repo boundary at all. (CSS classes can and do, via the enqueued stylesheet; Sass cannot.) Fish Potrero and Coco ATV Tours each carry their own physical copy of `_mixins.scss` and keep compiling exactly as before. 360 Splendor has no copy, never calls `respond()`, and already writes mobile-first raw media queries.
+**The break is inert downstream. No child is affected by this release.** No child `@use`s the parent's Sass — each child Build repo is a separate compilation unit with no `loadPaths`, no `includePaths` and no symlink, so Sass constructs cannot cross the repo boundary at all. (CSS classes can and do, via the enqueued stylesheet; Sass cannot.) Two children each carry their own physical copy of `_mixins.scss` and keep compiling exactly as before. A third has no copy, never calls `respond()`, and already writes mobile-first raw media queries.
 
-A network crawl before this change counted **238 `respond()` occurrences: 234 call sites in Fish Potrero, 4 in this theme, 0 in Coco, 0 in RJK.** Coco's 9 hits are all inside comments and a placeholder mixin whose breakpoint names and values had already diverged completely from this one. So a major bump here touches **zero child sites**, and each child migrates on its own schedule.
+A network crawl before this change counted **238 `respond()` occurrences: 234 call sites in one child, 4 in this theme, 0 in the other two.** One child's 9 hits are all inside comments and a placeholder mixin whose breakpoint names and values had already diverged completely from this one. So a major bump here touches **zero child sites**, and each child migrates on its own schedule.
 
 **The one rule that cannot be relaxed:** within any repo, the mixin and its call sites must flip in the same commit. A flipped mixin with unflipped callers inverts every breakpoint on that site at once — there is no safe intermediate state.
 
@@ -4929,7 +4978,7 @@ Doing it in the same release also converts a silent-wrong-behaviour failure into
 
 **The rename changes no CSS.** Values and directions are untouched — only the labels moved. Verified by diffing the pre-rename and post-rename compiles: byte-identical.
 
-⚠ **Name collision to know about.** Coco ATV Tours' placeholder mixin already uses `lg`/`md`/`sm`, and they mean the opposite — `max-width`, in px, at 1199.98 / 991.98 / 767.98. So `respond(md)` now compiles in both repos and means "768px and up" here versus "991.98px and down" there. That file documents itself as an unverified guess made when the parent was unreachable, and it has zero real call sites, so replacing it wholesale is cheap today and gets more dangerous the longer the collision stands.
+⚠ **Name collision to know about.** One child's placeholder mixin already uses `lg`/`md`/`sm`, and they mean the opposite — `max-width`, in px, at 1199.98 / 991.98 / 767.98. So `respond(md)` now compiles in both repos and means "768px and up" here versus "991.98px and down" there. That file documents itself as an unverified guess made when the parent was unreachable, and it has zero real call sites, so replacing it wholesale is cheap today and gets more dangerous the longer the collision stands.
 
 The four call sites in `base/_utilities.scss` all invert cleanly:
 
@@ -4944,7 +4993,7 @@ The four call sites in `base/_utilities.scss` all invert cleanly:
 
 The base values on the two `-md` utilities are stated **explicitly** rather than left to their initial values, because `text-align` inherits and the old code explicitly forced `left` below the breakpoint — dropping it would let an ancestor's `center` leak through where it previously could not.
 
-**Consequence for the child migrations.** With the names moved too, a child's migration is no longer a name-for-name mapping but a two-part rewrite per repo — invert the base/override relationship **and** rename the tier, in one commit. Fish Potrero is the bulk of it at 234 call sites: 130 `phone` → `sm`, 73 `tab-port` → `md`, 27 `tab-land` → `lg`, 4 `big-desktop` → `xl`. The compensation is that a half-done migration cannot ship silently — an un-renamed call is an unknown breakpoint and fails the build.
+**Consequence for the child migrations.** With the names moved too, a child's migration is no longer a name-for-name mapping but a two-part rewrite per repo — invert the base/override relationship **and** rename the tier, in one commit. One child is the bulk of it at 234 call sites: 130 `phone` → `sm`, 73 `tab-port` → `md`, 27 `tab-land` → `lg`, 4 `big-desktop` → `xl`. The compensation is that a half-done migration cannot ship silently — an un-renamed call is an unknown breakpoint and fails the build.
 
 Compiled `dist/css/style.css` goes from 2,892 to 2,911 bytes, the growth being `.u-row`'s now-explicit `flex-direction: column` base. The four `@media (max-width: 48em)` blocks it previously emitted are now `@media (min-width: 48em)`, and **no `max-width` query remains anywhere in the parent's stylesheet**. `html { font-size: 62.5% }` is untouched and still flat, so the v4.0.0 root flatten is unaffected and children inheriting the root see no change.
 
@@ -5022,7 +5071,7 @@ Fix Fauxlders folder names rendering their ampersands as `&amp;amp;` wherever a 
 Replace the Design tab's colour pickers with static locked swatches. Each of the seventeen colour fields now renders as a colour swatch, its hex in a monospace `<code>`, and a "Set in code" note where the palette supplies a value, or a dashed hatched swatch reading "Not set" where it does not — no input box, no picker, nothing editable anywhere on the tab. This finishes the direction v5.3.0 opened and v5.5.0 widened: brand is code-owned across the network, so the dashboard's job is to REPORT the brand rather than to own it. The per-field detection those two releases built is removed rather than refined — there is no longer a test asking whether this particular slot is code-supplied, because the answer is now the same for every slot, and a conditional that always resolves one way misrepresents where the decision actually lives. A dashboard-editable mode is a deliberate future per-client build, not a toggle hiding inside this loop. Display reads the palette, not the stored option: `roci_brand_palette()` seeds from `roci_design` and then applies the child filter, so the palette is the value every consumer actually resolves — the Fauxlders highlight, the Brand Colors scheme, both brand readers — and showing anything else would put a number on screen that nothing in the system uses. The two background keys sit outside the canonical fifteen and are absent from the palette entirely, so they fall back to the stored value rather than rendering permanently "not set". The `type="hidden"` input on every field is load-bearing and must not be removed. `roci_sanitize_design()` rebuilds `roci_design` from scratch on every save and writes an empty string for any key absent from the POST, and its return replaces the stored row wholesale. This tab also carries six editable non-colour fields — the two font families, base font size, header style, sticky header and button style — sharing one form and one Save button, so an admin who changes a font and saves triggers a full `roci_design` write while every colour field is static. Without a submitting input for each colour key that save would wipe all seventeen stored colours, silently, and the swatches would keep displaying the filter's colours afterwards so nothing on screen would look wrong. The input is `hidden` rather than the `readonly` text field v5.3.0 used, because a readonly input still renders the empty box this presentation exists to remove, and it carries the STORED value rather than the displayed one — persisting the palette value would freeze a copy into the option that then drifts as the child's filter moves on, which is precisely the two-sources problem the palette resolver exists to prevent. The swatch value is gated through `sanitize_hex_color()` before interpolation, which returns null for anything that is not a bare hex. That gate is display-only and deliberately strict: `esc_attr()` keeps a value inside the style attribute but passes ';' and ':' through, so an unvalidated palette value could inject further CSS declarations. A filter returning `rgb()`, a named colour or a `var()` therefore renders as "not set" on this tab while continuing to work everywhere else — a display limitation accepted deliberately, and never applied to the stored value. The swatch border is unconditional because `color-white` is `#ffffff` against a white admin background and would otherwise render as nothing at all. The `wpColorPicker()` initialisation is removed from `dist/js/theme-settings.js`, where it now matched zero elements since no `.roci-color-picker` input remains. The `wp-color-picker` dependency on the `roci-settings-js` enqueue is deliberately RETAINED: that enqueue is shared by all seven settings tabs, including the Identity tab's media and logo uploader, and dropping a dependency to save a few kilobytes on admin screens alone would risk a working cross-tab feature for no gain. MINOR: presentational for the Design tab only, with no change to stored data and no rendering change on any site.
 
 ## [5.5.0] — 2026-07-26
-Widen the Design-tab mirror policy to code-owns. A colour field is now a read-only mirror whenever `roci_brand_palette()` supplies a value, not only when the stored value is empty. The narrower test it replaces left a field editable when a stored value AND a code-supplied value both existed, which was a lie: `roci_brand_palette()` applies the child filter last, so the filter value is what every consumer actually reads — the Fauxlders highlight, the Brand Colors scheme, and both brand readers. The dashboard displayed an editable colour that nothing in the system used; an admin could edit it, save it, and see no effect anywhere, silently and with no explanation. Locking the field whenever the palette disagrees with what is stored makes the display honest: if the colour is supplied in code, the dashboard does not own it and no longer pretends to. The test is "differs from, or fills" rather than the simpler "palette is non-empty", and that distinction is load-bearing — `roci_brand_palette()` SEEDS from the same `roci_design` option before applying the filter, so on a site with no filter registered the palette always equals the stored value. Locking on non-empty alone would therefore have made every saved field read-only on an ordinary dashboard-managed site: write once, then never editable again without database surgery. Requiring disagreement keeps those sites fully editable while still catching every code-supplied value, because a filter that supplies a colour necessarily makes the palette differ from what is stored, or fills a slot that was empty. The one case left editable is a stored value the palette exactly equals, which is harmless — it is indistinguishable from an unfiltered site, and if a filter really did assert that same value the next save simply reasserts it. A known cosmetic remains in that case: `data-default-color` carries the same hex as `value`, so wp-color-picker's Default button resets to the colour already shown — a dead control, deliberately left rather than fixed by locking the field. Also corrects the `roci_brand_palette()` docblock, whose `@return` still described an eleven-key map after v5.4.0 made it fifteen. Fish Potrero's own fill of the canonical interface lands in the child repos, not here. MINOR: behavioural for the Design tab only, no rendering change on any site.
+Widen the Design-tab mirror policy to code-owns. A colour field is now a read-only mirror whenever `roci_brand_palette()` supplies a value, not only when the stored value is empty. The narrower test it replaces left a field editable when a stored value AND a code-supplied value both existed, which was a lie: `roci_brand_palette()` applies the child filter last, so the filter value is what every consumer actually reads — the Fauxlders highlight, the Brand Colors scheme, and both brand readers. The dashboard displayed an editable colour that nothing in the system used; an admin could edit it, save it, and see no effect anywhere, silently and with no explanation. Locking the field whenever the palette disagrees with what is stored makes the display honest: if the colour is supplied in code, the dashboard does not own it and no longer pretends to. The test is "differs from, or fills" rather than the simpler "palette is non-empty", and that distinction is load-bearing — `roci_brand_palette()` SEEDS from the same `roci_design` option before applying the filter, so on a site with no filter registered the palette always equals the stored value. Locking on non-empty alone would therefore have made every saved field read-only on an ordinary dashboard-managed site: write once, then never editable again without database surgery. Requiring disagreement keeps those sites fully editable while still catching every code-supplied value, because a filter that supplies a colour necessarily makes the palette differ from what is stored, or fills a slot that was empty. The one case left editable is a stored value the palette exactly equals, which is harmless — it is indistinguishable from an unfiltered site, and if a filter really did assert that same value the next save simply reasserts it. A known cosmetic remains in that case: `data-default-color` carries the same hex as `value`, so wp-color-picker's Default button resets to the colour already shown — a dead control, deliberately left rather than fixed by locking the field. Also corrects the `roci_brand_palette()` docblock, whose `@return` still described an eleven-key map after v5.4.0 made it fifteen. The reference child's own fill of the canonical interface lands in the child repos, not here. MINOR: behavioural for the Design tab only, no rendering change on any site.
 
 ## [5.4.0] — 2026-07-26
 Standardize a fixed canonical colour interface across the network. Fifteen `$color-*` Sass variables — primary and its four tonal steps, secondary and its two, tertiary and tertiary-accent, accent, eyebrow, white, black and grey — are now declared by every repo whether or not that repo consumes them: the parent ships defaults and a child fills the slots its brand needs from its own palette. The parent gains the ten it was missing, purely additively — the seven unfilled brand slots carry `#333` with an "update on child" note, `$color-grey` carries a real `#999`, and the two that shadow existing consumers carry their current resolved values, `$color-accent` `#000` and `$color-eyebrow` `#777`, so repointing `--color-accent` off `$color-secondary` and `--color-eyebrow` off `$color-grey-dark` in `base/_tokens.scss` is byte-neutral. Compiled `dist/css/style.css` is unchanged at 2,892 bytes, verified byte-for-byte rather than by length. `--color-text` keeps reading `$color-grey-dark` and must continue to: it and `--color-eyebrow` happened to share `#777`, so wiring both to one variable would have compiled identically today and detonated later on any child that filled `$color-eyebrow`, silently recolouring its body text. The Phase 6 retirement note is reframed rather than deleted — `$color-primary-light`, `$color-secondary-light` and `$color-secondary-dark` return not as parent internals but as interface slots, and being unreferenced in the parent is now the expected state for most of the fifteen rather than evidence of dead code; `$default-font-size` stays retired. On the PHP side the Design tab's `roci_design` keys are renamed to the hyphenated canonical spelling so the picker vocabulary and the SCSS interface are one set rather than two needing translation: fifteen canonical keys plus `background` and `background-alt` as parent-only extras the canonical vocabulary does not cover, seventeen pickers in total, with the tab's key list and `roci_sanitize_design()`'s field list kept in sync because the sanitiser rebuilds the option from scratch and blanks anything it does not list. A migration on the `option_roci_design` filter carries legacy underscore keys forward on read — non-destructive, so the stored row is never rewritten and no half-migrated state can exist — with the canonical key winning if both spellings coexist. The old `primary_accent` and `secondary_accent` keys are deliberately dropped rather than mapped: the canonical vocabulary expresses variation tonally and has no unqualified "accent of primary" concept, so there is nowhere truthful to put them, and mapping them onto `-light` would reassign a value chosen for one meaning to a slot that means another. All four brand readers — `roci_admin_brand_accent`, `roci_has_brand_accent`, `roci_brand_palette` and `roci_admin_brand_secondary` — move to the hyphenated keys. MINOR: additive and structural, with no rendering change on any site.
@@ -5037,10 +5086,10 @@ Add a light-touch "Brand Colors" admin colour scheme, registered via `wp_admin_c
 Bridge the child brand accent into the wp-admin Fauxlders UI. `dist/css/style.css` is enqueued on `wp_enqueue_scripts` only, so the promoted `--color-*` token layer it carries is absent from every admin screen: a child fills `--color-action` for its site and Fauxlders never sees it. `--folders-highlight` is declared in the admin sheet at `Build/scss/admin/_folder-tokens.scss:19` as the compile-time placeholder `#000` and is read by 33 rules, eleven of them inside `color-mix()`, where an unresolved `var()` is invalid at computed-value time rather than merely defaulted — so the naive repoint to `var(--color-action)` would have blanked every interactive state instead of falling back. CSS cannot cross the front-end/admin boundary, so this release crosses it in PHP. Adds `roci_admin_brand_accent()` to `inc/theme-settings/settings-register.php`, beside the `roci_setting()` it wraps: it reads Theme Settings → Design → Primary, falls back to `#000`, and returns through the `roci_admin_brand_accent` filter so a child overrides it with one `add_filter` line and no build. Adds `inc/folders/branding.php`, which appends a `:root{--folders-highlight}` block to the already-enqueued admin-folders stylesheet via `wp_add_inline_style` on `admin_enqueue_scripts` priority 20, guarded by `wp_style_is('roci-admin-folders','enqueued')` so it inherits the screen detection of both existing enqueue call sites (`filters.php:417`, `sidebar.php:435`) rather than adding a third copy that could drift. Identical specificity to the compiled `:root` and printed after it, so it wins on source order and needs no `!important`. The value is escaped with `esc_attr()` rather than `sanitize_hex_color()`, which returns null for anything that is not a bare hex and would blank the UI if the filter yields `rgb()`, a named colour or a `var()`. PHP-only: no SCSS touched, no rebuild, `dist/` and the Build repo unchanged. The six chrome tokens — `bg-primary`, `bg-offset`, `border`, `text`, `text-on-highlight`, `destructive` — are deliberately NOT bridged; they are fixed neutrals sitting beside roughly 50 hardcoded WP-admin hexes in the same partials, and pointing them at a child's site neutrals would leak site design into admin chrome. MINOR rather than MAJOR because `roci_design` is unpopulated on every existing install, so the fallback resolves to the same `#000` the sheet already compiles: rendering is byte-identical until a child opts in.
 
 ## [5.0.0] — 2026-07-25
-Parent promotion: the theme moves from an inert skeleton to the network's architectural foundation. The parent now carries and consumes the full token architecture that Fish Potrero originally authored, so a child inherits the structure and supplies only its brand. `abstracts/_variables.scss` gains the `type-clamp()` generator — `clamp(0.8V rem, (8V/15) rem + (25V/54) vw, 1.2V rem)`, every middle term carrying a rem component so user font-size preference governs inside the fluid band as well as at the ends. New `base/_tokens.scss` emits 51 tokens on `:root`: twelve semantic colour slots named by role, two universal rgb triplets, two font-family slots, both type tiers (six display rungs derived from the theme's own h-ladder, seven text steps), and twenty-two metrics covering layout, radii, space, transitions and z-index. `base/_base.scss`, `base/_typography.scss` and `base/_utilities.scss` now read `var()` throughout; every repoint resolves to the value its hardcode produced, with one intended change — `h1`–`h6` move from fixed rems to the display-tier clamps, restoring the fluidity lost when the root flattened at v4.0.0. `body` and `p` font-size stay pinned at the literal `1.6rem`: the text tier's `--fs-4` is a clamp carrying Fish Potrero's 1.7rem body copy, not a corrected parent value, and repointing them would change what every inheriting child renders. Colour is a fillable slot rather than a value — the parent ships neutral defaults chosen to preserve its own prior rendering, and a child fills a slot by redeclaring the semantic token, its sheet loading second through the `el-rocinante-style` dependency. Four unreferenced pre-conversion placeholders retired (`$color-primary-light`, `$color-secondary-light`, `$color-secondary-dark`, `$default-font-size`); the compiled output was byte-identical before and after their removal. Fish Potrero has stripped 32 token declarations and 18 duplicated rules to inherit these instead, rendering unchanged. 360 Splendor required no change and renders unchanged on update. Major bump: the Sass API changed and the base layer's mechanism moved from compile-time substitution to runtime custom properties.
+Parent promotion: the theme moves from an inert skeleton to the network's architectural foundation. The parent now carries and consumes the full token architecture that the reference child originally authored, so a child inherits the structure and supplies only its brand. `abstracts/_variables.scss` gains the `type-clamp()` generator — `clamp(0.8V rem, (8V/15) rem + (25V/54) vw, 1.2V rem)`, every middle term carrying a rem component so user font-size preference governs inside the fluid band as well as at the ends. New `base/_tokens.scss` emits 51 tokens on `:root`: twelve semantic colour slots named by role, two universal rgb triplets, two font-family slots, both type tiers (six display rungs derived from the theme's own h-ladder, seven text steps), and twenty-two metrics covering layout, radii, space, transitions and z-index. `base/_base.scss`, `base/_typography.scss` and `base/_utilities.scss` now read `var()` throughout; every repoint resolves to the value its hardcode produced, with one intended change — `h1`–`h6` move from fixed rems to the display-tier clamps, restoring the fluidity lost when the root flattened at v4.0.0. `body` and `p` font-size stay pinned at the literal `1.6rem`: the text tier's `--fs-4` is a clamp carrying the reference child's 1.7rem body copy, not a corrected parent value, and repointing them would change what every inheriting child renders. Colour is a fillable slot rather than a value — the parent ships neutral defaults chosen to preserve its own prior rendering, and a child fills a slot by redeclaring the semantic token, its sheet loading second through the `el-rocinante-style` dependency. Four unreferenced pre-conversion placeholders retired (`$color-primary-light`, `$color-secondary-light`, `$color-secondary-dark`, `$default-font-size`); the compiled output was byte-identical before and after their removal. The reference child has stripped 32 token declarations and 18 duplicated rules to inherit these instead, rendering unchanged. Another child required no change and renders unchanged on update. Major bump: the Sass API changed and the base layer's mechanism moved from compile-time substitution to runtime custom properties.
 
 ## [4.0.0] — 2026-07-24
-Flatten the root font-size ladder to a single non-responsive 62.5%. Removed the three `respond()` blocks from `Build/scss/base/_base.scss` — 56.25% at `tab-land`, 50% at `tab-port`, 75% at `big-desktop` — leaving `html { font-size: 62.5% }` unconditional, so 1rem = 10px at default browser settings at every viewport. Compiled `dist/css/style.css` falls from 1,393 to 1,258 bytes; the only `@media` rules left in it are the four `-md` utility resets from `_utilities.scss`. Added a house-convention docblock to `base/_base.scss`, which had none. MAJOR bump for exactly the reason v3.0.0 records: the parent's compiled stylesheet is a contract surface children inherit, and 360 Splendor takes its entire root ladder from it — this release removes the responsive half of that same inheritance. Unlike v3.0.0 it also produces a confirmed visible break on a live child. Below 48em every rem endpoint on 360 Splendor grows 25%, and its nav row overflows a 320px viewport by roughly 49px because the wordmark and the Book Now CTA are both nowrap and cannot reflow; the break is measured, accepted, and scheduled — that nav collapses to a hamburger in a follow-up, matching the pattern Fish Potrero already uses. Note the exposure is narrower than it looks: 360 Splendor's headings are unaffected in themselves, because all fifteen carry classes declaring their own clamped font-size and win over the parent's `h1`–`h6` on specificity, and it uses zero `u-` utilities, so what moves there is its own rem endpoints rather than any value this theme declares. Fish Potrero is unaffected by this release on its own — it carried a local copy of the same ladder that shadowed the parent's, and that copy is deleted in the child's own repo as the other half of this change, so it now inherits. Flattening is step one of moving type to `clamp()`: once every size is a clamp with pixel-derived endpoints, a stepping root does nothing the clamp is not already doing.
+Flatten the root font-size ladder to a single non-responsive 62.5%. Removed the three `respond()` blocks from `Build/scss/base/_base.scss` — 56.25% at `tab-land`, 50% at `tab-port`, 75% at `big-desktop` — leaving `html { font-size: 62.5% }` unconditional, so 1rem = 10px at default browser settings at every viewport. Compiled `dist/css/style.css` falls from 1,393 to 1,258 bytes; the only `@media` rules left in it are the four `-md` utility resets from `_utilities.scss`. Added a house-convention docblock to `base/_base.scss`, which had none. MAJOR bump for exactly the reason v3.0.0 records: the parent's compiled stylesheet is a contract surface children inherit, and one child takes its entire root ladder from it — this release removes the responsive half of that same inheritance. Unlike v3.0.0 it also produces a confirmed visible break on a live child. Below 48em every rem endpoint on that child grows 25%, and its nav row overflows a 320px viewport by roughly 49px because the wordmark and the Book Now CTA are both nowrap and cannot reflow; the break is measured, accepted, and scheduled — that nav collapses to a hamburger in a follow-up, matching the pattern the reference child already uses. Note the exposure is narrower than it looks: That child's headings are unaffected in themselves, because all fifteen carry classes declaring their own clamped font-size and win over the parent's `h1`–`h6` on specificity, and it uses zero `u-` utilities, so what moves there is its own rem endpoints rather than any value this theme declares. The reference child is unaffected by this release on its own — it carried a local copy of the same ladder that shadowed the parent's, and that copy is deleted in the child's own repo as the other half of this change, so it now inherits. Flattening is step one of moving type to `clamp()`: once every size is a clamp with pixel-derived endpoints, a stepping root does nothing the clamp is not already doing.
 
 ## [3.0.2] — 2026-07-23
 Remove the dead Bootstrap navwalker and prune nav menu registrations (both edit `functions.php`, so one commit). Deleted `inc/class-wp-bootstrap-navwalker.php` — the last vendored Bootstrap artifact, still emitting `data-bs-toggle` — along with its `require_once` and the `BOOTSTRAP NAVWALKER` banner in `functions.php`; it was never instantiated (no `wp_nav_menu` call in any theme passes a walker). Pruned `register_nav_menus` from five locations (`primary`, `secondary`, `footer`, `mobile`, `offcanvas`) to just `footer`, the only location consumed — parent `footer.php` renders it via `has_nav_menu('footer')`. The four dropped locations had no consumer anywhere in the network.
@@ -5049,7 +5098,7 @@ Remove the dead Bootstrap navwalker and prune nav menu registrations (both edit 
 Harden the three Fauxlders taxonomies (`roci_media_folder`, `roci_page_folder`, `roci_post_folder`) to admin-only by adding `public => false` to each `register_taxonomy` call in `inc/folders/taxonomies.php`. They previously relied on WordPress's `register_taxonomy` default of `public => true` which, combined with the explicit `query_var => true`, exposed a front-end taxonomy archive via the `?roci_page_folder=` query variable that the parent's archive suppression does not cover. `show_ui` and `show_in_rest` remain explicitly true, so the admin folder UI and REST exposure are unaffected.
 
 ## [3.0.0] — 2026-07-22
-Bootstrap removed from the parent theme, step 2 of 2 (step 1 was v2.22.0). Dropped the `@use` of `bootstrap/scss/bootstrap` from `Build/scss/main.scss`, deleted the `bootstrap-js` `wp_enqueue_script` block from `functions.php`, deleted `dist/js/bootstrap.bundle.min.js` (80,420 bytes), and removed the `bootstrap` dependency from `package.json` in all three Build repos (parent, Fish Potrero, RJK — it was the only entry under `dependencies` in each, so the object is gone entirely; `devDependencies` untouched, and neither child ever imported it). Compiled `dist/css/style.css` falls from 194,295 to 1,393 bytes, a 99.28% reduction — Bootstrap was effectively the whole stylesheet. MAJOR bump because the parent's compiled stylesheet is a contract surface children inherit (RJK, for one, takes its entire 62.5% rem ladder from it), and this release removes 99% of that surface — upgraders must check their markup. It is NOT a bump because anything broke: a pre-flight audit across all three live-network themes found zero Bootstrap classes in any class attribute or `menu_class` string, zero `data-bs-*` attributes outside the dead navwalker, zero Bootstrap JS API calls, and zero Bootstrap Sass variables, `--bs-*` properties, `media-breakpoint-*` mixins or `map-get` calls in any Build repo. Both live children were verified to lose nothing: Fish Potrero's bare `.btn` is its own (`components/_buttons.scss`), not Bootstrap's, and the 62.5% ladder is theme-authored in `base/_base.scss`, not Reboot. The sole exception in the workspace is Coco ATV Tours, which does still reference Bootstrap classes and expects the parent to compile them — it is unbuilt, uninstalled, has no compiled stylesheet and no commits, and will be rebuilt from scratch after the parent stabilises. The dependency was considered and consciously accepted, not missed. Bootstrap 5.2.3 remains vendored in `inc/class-wp-bootstrap-navwalker.php`, which still emits `data-bs-toggle` but is never instantiated (no `wp_nav_menu` call in any theme passes a walker); removing it is a separate decision.
+Bootstrap removed from the parent theme, step 2 of 2 (step 1 was v2.22.0). Dropped the `@use` of `bootstrap/scss/bootstrap` from `Build/scss/main.scss`, deleted the `bootstrap-js` `wp_enqueue_script` block from `functions.php`, deleted `dist/js/bootstrap.bundle.min.js` (80,420 bytes), and removed the `bootstrap` dependency from `package.json` in all three Build repos (the parent and two children — it was the only entry under `dependencies` in each, so the object is gone entirely; `devDependencies` untouched, and neither child ever imported it). Compiled `dist/css/style.css` falls from 194,295 to 1,393 bytes, a 99.28% reduction — Bootstrap was effectively the whole stylesheet. MAJOR bump because the parent's compiled stylesheet is a contract surface children inherit (one child takes its entire 62.5% rem ladder from it), and this release removes 99% of that surface — upgraders must check their markup. It is NOT a bump because anything broke: a pre-flight audit across all three live-network themes found zero Bootstrap classes in any class attribute or `menu_class` string, zero `data-bs-*` attributes outside the dead navwalker, zero Bootstrap JS API calls, and zero Bootstrap Sass variables, `--bs-*` properties, `media-breakpoint-*` mixins or `map-get` calls in any Build repo. Both live children were verified to lose nothing: One child's bare `.btn` is its own (`components/_buttons.scss`), not Bootstrap's, and the 62.5% ladder is theme-authored in `base/_base.scss`, not Reboot. The sole exception in the workspace is one unbuilt child, which does still reference Bootstrap classes and expects the parent to compile them — it is unbuilt, uninstalled, has no compiled stylesheet and no commits, and will be rebuilt from scratch after the parent stabilises. The dependency was considered and consciously accepted, not missed. Bootstrap 5.2.3 remains vendored in `inc/class-wp-bootstrap-navwalker.php`, which still emits `data-bs-toggle` but is never instantiated (no `wp_nav_menu` call in any theme passes a walker); removing it is a separate decision.
 
 ## [2.22.0] — 2026-07-22
 Bootstrap decoupling, step 1 of 2: added seven theme-owned layout utilities to `Build/scss/base/_utilities.scss` (`.u-container`, `.u-row`, `.u-col-half`, `.u-flex`, `.u-gap-medium`, `.u-justify-end-md`, `.u-text-right-md`) and swapped every Bootstrap layout class out of the parent's own templates — `404.php`, `archive.php`, `search.php`, and `footer.php`, including the footer nav's `menu_class` string. `.u-container` uses the existing `$grid-width` (114rem); `.u-gap-medium` is 1rem, matching what Bootstrap's `.gap-3` actually renders under the 62.5% root rather than its nominal 16px; the two md-and-above utilities are written desktop-first against the `respond()` mixin, which has no min-width tier at 48em. Also dropped `.btn`/`.btn-primary` from `404.php` — the parent ships no button styles of its own and should not depend on Bootstrap's. Bootstrap is deliberately untouched (still imported in `main.scss`, still enqueued, bundle still shipped) until the swap is verified on staging; removing it is step 2. Added house-convention docblocks to `404.php`, `footer.php`, and `search.php`, which had none.
