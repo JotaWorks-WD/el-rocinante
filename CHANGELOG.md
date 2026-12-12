@@ -4,6 +4,22 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.23.2] — 2026-12-12
+
+**FIX: a false "MB Settings Page is missing" warning. The theme is tested up to WordPress 7.2.**
+
+**In plain English (2026-12-12):** Fixes a false warning that a Meta Box add-on was missing.
+
+**Child action:** none
+
+PATCH. Admin only. The front end is unchanged.
+
+- **The MB Settings Page check** (`inc/requirements.php` 1.0.1) tested only the class `MB_Settings_Page`, which current releases don't define. So 8.23.1 reported MB Settings Page as missing on every site: an error notice, and a recommended Site Health item. It now tests the current namespaced class `MBSP\SettingsPage` first, with `MB_Settings_Page` kept as a fallback for older releases.
+- **The class names are confirmed on a live site** (Meta Box 5.15.7, 2026-12-12): `MBSP\SettingsPage`, `RWMB_Group_Field` (and `RWMB_Group`) and `MB_Conditional_Logic`. The Group and Conditional Logic checks were already right.
+- **`style.css`: `Tested up to: 7.2`**, the WordPress version the sites run (8.23.1 said 6.9).
+
+---
+
 ## [8.23.1] — 2026-12-12
 
 **FEAT: the theme states the PHP and WordPress versions it needs, and checks that the Meta Box plugins it relies on are active. CHORE: the Build's output folder is configurable.**

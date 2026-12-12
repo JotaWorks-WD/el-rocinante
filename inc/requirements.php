@@ -30,10 +30,16 @@
  * future release renames a class, extend the list, or correct the result with
  * the roci_requirements_missing filter.
  *
+ * CONFIRMED on a live site (Meta Box 5.15.7, 2026-12-12): MBSP\SettingsPage,
+ * RWMB_Group_Field (and RWMB_Group) and MB_Conditional_Logic all exist.
+ * MB_Settings_Page does NOT: 1.0.0 tested only that name, so every site
+ * reported MB Settings Page as missing. Since 1.0.1 the namespaced class is
+ * tested first and the old name is kept as a fallback for older releases.
+ *
  * Every existing guard stays: this file only reports.
  *
  * File:    inc/requirements.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-12
  *
  * @package ElRocinante
@@ -66,7 +72,7 @@ function roci_requirements_checks() {
             'label'     => __( 'MB Settings Page', 'rocinante' ),
             'core'      => false,
             'functions' => array(),
-            'classes'   => array( 'MB_Settings_Page' ),
+            'classes'   => array( 'MBSP\\SettingsPage', 'MB_Settings_Page' ),
         ),
         'group'             => array(
             'label'     => __( 'MB Group', 'rocinante' ),
