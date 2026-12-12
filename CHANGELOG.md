@@ -4,6 +4,40 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.23.1] — 2026-12-12
+
+**FEAT: the theme states the PHP and WordPress versions it needs, and checks that the Meta Box plugins it relies on are active. CHORE: the Build's output folder is configurable.**
+
+**In plain English (2026-12-12):** The theme now says which PHP and WordPress versions it needs, and warns in the dashboard if a required Meta Box add-on is missing.
+
+**Child action:** none
+
+PATCH. Admin only: the front end is unchanged, and the compiled CSS is byte-identical.
+
+### Requirement headers (`style.css`)
+
+- **`Requires at least: 5.7`.** The newest core function the theme calls without a guard is `wp_print_inline_script_tag()` (5.7), and the robots output uses the `wp_robots` filter (5.7). The rest is older: `wp_after_insert_post` (5.6), the core sitemap filters and `get_template_part()` with `$args` (5.5), `wp_date()` (5.3), `wp_body_open` and Site Health (5.2). The `'strategy' => 'defer'` script args need 6.3 to take effect. On 5.7–6.2 those scripts still load in the footer, just without `defer`.
+- **`Tested up to: 6.9`.**
+- **`Requires PHP: 8.0`.** The family floor. The code itself needs only 7.3 (`array_key_first()`): it uses no PHP 8 syntax or functions.
+
+### The Meta Box check (new `inc/requirements.php` 1.0.0, always loaded)
+
+Until now the theme tested only `function_exists( 'rwmb_meta' )`, so a missing extension failed silently. Without MB Group, the FAQ Items field had no editor. Without MB Settings Page, a child's Pages settings screens vanished. Without MB Conditional Logic, a conditional field always showed.
+
+- **`roci_requirements_missing()`** returns the missing pieces, key => label: Meta Box (`meta_box`, tested by `rwmb_meta()`, as every guard does), MB Settings Page (`settings_page`), MB Group (`group`, tested by its field class `RWMB_Group_Field`) and MB Conditional Logic (`conditional_logic`). It is read only after `plugins_loaded`, and cached for the request. The tests are in `roci_requirements_checks()`. The new filter **`roci_requirements_missing( $missing, $checks )`** corrects the result, e.g. for an extension bundled under another class name.
+- **An admin notice** on every admin screen, for users with `manage_options`, while anything is missing: "El Rocinante needs Meta Box (or Meta Box AIO) with: {list}. Page settings (Theme Settings → Pages), page SEO fields and FAQ fields won't work until they're active.", with a link to Plugins. It is an error notice and not dismissible, because it is a real fault.
+- **Site Health:** a new direct test, "El Rocinante requirements": good when nothing is missing, critical without Meta Box itself, recommended when only an extension is missing. The "El Rocinante" section of Site Health → Info gains a "Requires:" row for each piece (Active, with the Meta Box version, or Missing).
+- Every existing guard stays. The new file only reports.
+
+### Build: the output folder is configurable (`gulpfile.js` 1.5.0)
+
+- The theme folder comes from the first of these that is set: the **`ROCI_THEME_DIR`** environment variable, then **`"themeDir"` in `build.local.json`** (gitignored; copy `build.local.example.json`), then the default **`../El Rocinante`**. With neither set, the build writes exactly where it always has, and the output is byte-identical.
+- The folder must hold the theme's `style.css` with `Theme Name: El Rocinante`. If it doesn't, every task stops before compiling and names the folder and where it came from. The Build's `README.md` documents both options, with a macOS path.
+
+`functions.php` 1.36.0.
+
+---
+
 ## [8.23.0] — 2026-12-12
 
 **FEAT: the top bar completes (icons, a middle zone, email and hours, a Contact class), and the parent gets a general icon helper. DOCS: this CHANGELOG names no client or site.**

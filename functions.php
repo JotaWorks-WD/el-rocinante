@@ -29,6 +29,9 @@
  * 1.33.1 (8.21.1): roci_text_size_toggle( $class, $args ) passes $args
  * through (the short visible label, inc/text-size.php 1.1.0).
  *
+ * 1.36.0 (8.23.1): requires inc/requirements.php (always loaded): the Meta Box
+ * requirements check, its admin notice and Site Health test.
+ *
  * 1.35.0 (8.23.0): requires inc/icons.php (roci_icon(), always loaded); the
  * roci_topbar() docblock lists the 8.23.0 args, the middle zone and its slot.
  *
@@ -36,7 +39,7 @@
  * (roci-topbar) and the always-defined roci_topbar() (inc/topbar.php 1.0.0).
  *
  * File:    functions.php
- * Version: 1.35.0
+ * Version: 1.36.0
  * Updated: 2026-12-12
  *
  * @package ElRocinante
@@ -841,6 +844,18 @@ require_once get_template_directory() . '/inc/file-edit-lock.php';
 // Site Health → Info, and wp roci catch-up.
 
 require_once get_template_directory() . '/inc/catch-up.php';
+
+
+// ============================================================
+// REQUIREMENTS — always on, v8.23.1
+// ============================================================
+//
+// Lists the Meta Box pieces that are missing (core, MB Settings Page, MB
+// Group, MB Conditional Logic): an admin notice for manage_options, a Site
+// Health test and rows in Site Health → Info. Reports only; every existing
+// function_exists( 'rwmb_meta' ) guard stays.
+
+require_once get_template_directory() . '/inc/requirements.php';
 
 
 // ============================================================
