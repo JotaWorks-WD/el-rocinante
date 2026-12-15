@@ -4,6 +4,22 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.24.2] — 2026-12-15
+
+**FIX: without JavaScript, forms show the site's own error summary again instead of the browser's pop-up; web address fields accept an address typed without https://; no redundant aria-required.**
+
+**In plain English (2026-12-15):** Forms without JavaScript now show the same error list as everyone else instead of the browser's pop-up, and the Website field accepts addresses typed without https://.
+
+**Child action:** If the child overrides template-parts/form.php: put novalidate back on the <form>, drop aria-required where required is set, and render url fields as type=text inputmode=url.
+
+PATCH. Front end, forms only.
+
+- **`novalidate` is back on the `<form>`** (`template-parts/form.php` 1.2.2). 8.24.1 took it out of the markup so a visitor without JavaScript got the browser's own check. That was the wrong fallback: the server's error summary uses the same words as everyone else's, takes focus and works with screen readers. Without JavaScript the form now posts and the page comes back with that summary. `forms.js` (1.4.2) still sets `form.noValidate`, which is now redundant but harmless.
+- **No `aria-required` beside `required`.** Every required control keeps the HTML `required` attribute, which already tells assistive technology the field is required. The extra `aria-required="true"` was redundant and is gone (W3C validator warning). The parent's forms have no group (fieldset or radio group) that would need `aria-required`. `forms.js` still honours `aria-required` if a child's own markup uses it on a group.
+- **Web address fields are `type="text" inputmode="url" autocomplete="url" spellcheck="false"`** (no longer `type="url"`). `type="url"` made the browser refuse "example.com" without a scheme, although the server accepts it: it adds `https://` before checking, and requires a host with a dot. Phones still show the web address keyboard. The field keeps its `roci-form__field--url` class. `forms.js` recognises a web address field by `inputmode="url"` as well as by type, so a fixed address still clears its error. The server check is unchanged.
+
+---
+
 ## [8.24.1] — 2026-12-15
 
 **FIX: with JavaScript, form errors always show in the form's own error summary, never the browser's pop-up; question labels read cleanly in the error summary.**

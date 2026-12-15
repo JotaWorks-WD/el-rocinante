@@ -53,9 +53,13 @@
  *      aria-describedby, --invalid) once it looks valid by the server's rules
  *      (looksValid()). This script writes NO message of its own: every
  *      string comes from PHP (rociForms, from roci_form_strings()).
- *   9. (1.4.1, El Rocinante 8.24.1) sets form.noValidate = true at start: the
- *      part prints no novalidate (so a no-JS visitor still gets the browser's
- *      required check), and with this script every error is the site's own.
+ *   9. (1.4.1, El Rocinante 8.24.1) sets form.noValidate = true at start, so
+ *      every error is the site's own. Since 1.4.2 (8.24.2) the part prints
+ *      novalidate again (the no-JS visitor gets the server's summary, not a
+ *      browser pop-up), so this line is a harmless belt-and-braces.
+ *  10. (1.4.2, El Rocinante 8.24.2) a web-address field is type="text"
+ *      inputmode="url" (type="url" refused "example.com"); looksValid()
+ *      recognises it by inputmode as well as by type.
  *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
@@ -78,7 +82,7 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.4.1
+ * Version: 1.4.2
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -375,6 +379,8 @@
   // server checks everything again on the next send.
   function looksValid( control ) {
     var value    = String( control.value || '' ).trim();
+    // required is the attribute the part prints (8.24.2 dropped the redundant
+    // aria-required); aria-required is still honoured for a child's group.
     var required = control.required || 'true' === control.getAttribute( 'aria-required' );
 
     if ( '' === value ) {
@@ -386,7 +392,7 @@
     if ( 'email' === control.type ) {
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test( value );
     }
-    if ( 'url' === control.type ) {
+    if ( 'url' === control.type || 'url' === control.getAttribute( 'inputmode' ) ) {
       var host = value.replace( /^https?:\/\//i, '' ).split( /[\/?#]/ )[ 0 ];
       return /^[^\s.]+(\.[^\s.]+)+$/.test( host );
     }
@@ -616,8 +622,8 @@
       }
 
       // 1.4.1: the browser's own checks off, so every error is the site's
-      // summary and field messages, never a browser pop-up. The markup has no
-      // novalidate, so WITHOUT this script the browser still checks required.
+      // summary and field messages, never a browser pop-up. Since 8.24.2 the
+      // markup carries novalidate too, so this is belt-and-braces.
       root.noValidate = true;
 
       // 1.4.0: a fixed field drops its error state as the visitor fixes it.

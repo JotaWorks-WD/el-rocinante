@@ -14,8 +14,10 @@
  *     (span.roci-form__optional), and a form with any optional field opens
  *     with "All fields are required unless marked optional."
  *     (p.roci-form__intro#roci-form-{id}-intro). No "(required)", no
- *     asterisk. Every required control keeps required + aria-required="true"
- *     (see VALIDATION below).
+ *     asterisk. Every required control carries the HTML required attribute
+ *     and no aria-required (1.2.2, 8.24.2): required already says it, so the
+ *     pair was redundant. aria-required belongs only on something that cannot
+ *     take required, such as a group; this part renders none.
  *   - help text and the error both join the control's aria-describedby (only
  *     ids that exist, help first); an invalid control carries
  *     aria-invalid="true" (forms.js removes it once the field is valid)
@@ -34,12 +36,18 @@
  *     and its -help id (without them a field's error shows in the summary
  *     only), .roci-form__field around each control, .roci-form__actions
  *     around the submit.
- *   - VALIDATION (1.2.1, 8.24.1): the markup has NO novalidate, so without
- *     JavaScript the browser's own checks run before the POST (required, and
- *     the email / url input types). forms.js sets form.noValidate = true when
- *     it starts, so with JavaScript every error is the site's own: the
- *     summary and the field messages, never a browser pop-up. Either way the
- *     server validates again.
+ *   - VALIDATION (1.2.2, 8.24.2): the <form> carries novalidate, so the
+ *     browser never shows its own pop-up. Without JavaScript the form posts,
+ *     and the server's error summary (same words, focus on it) is the
+ *     fallback; with JavaScript forms.js draws the same summary in place (it
+ *     also sets form.noValidate, which is harmless). 8.24.1 had moved
+ *     novalidate out of the markup so the no-JS visitor got the browser's
+ *     check; that was reverted here, since the summary is the better one.
+ *   - WEB ADDRESS fields (url, 1.2.2, 8.24.2): rendered as type="text"
+ *     inputmode="url" autocomplete="url" spellcheck="false", not
+ *     type="url", which refuses "example.com" without a scheme. The server
+ *     accepts that (it adds https:// before validating). The field keeps its
+ *     roci-form__field--url class.
  *   - the honeypot is hidden from sight AND from assistive tech
  *     (aria-hidden, tabindex="-1"), so no person ever fills it in. Its id is
  *     roci-form-{id}-hp (1.1.1): until then it was roci-form-{id}-website,
@@ -72,8 +80,11 @@
  *
  * 1.2.1 (8.24.1) — novalidate removed from the markup (forms.js sets it).
  *
+ * 1.2.2 (8.24.2) — novalidate back on the <form>; aria-required dropped
+ * where required is set; url fields as type="text" inputmode="url".
+ *
  * File:    template-parts/form.php
- * Version: 1.2.1
+ * Version: 1.2.2
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -118,7 +129,7 @@ if ( $roci_has_errors ) {
 }
 $roci_has_optional = roci_form_has_optional( $roci_form );
 ?>
-<form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>">
+<form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>" novalidate>
 
     <?php if ( $roci_has_errors ) : ?>
         <div class="roci-form__errors" id="<?php echo esc_attr( $roci_id . '-errors' ); ?>" tabindex="-1" autofocus data-roci-focus>
@@ -154,11 +165,15 @@ $roci_has_optional = roci_form_has_optional( $roci_form );
         if ( $roci_invalid ) {
             $roci_field_class[] = 'roci-form__field--invalid';
         }
+        // A url field renders as text (8.24.2): type="url" refuses an address
+        // without a scheme, which the server accepts.
+        $roci_is_url       = 'url' === $roci_field['type'];
+        $roci_autocomplete = '' !== $roci_field['autocomplete'] ? $roci_field['autocomplete'] : ( $roci_is_url ? 'url' : '' );
         $roci_control_atts = ' id="' . esc_attr( $roci_fid ) . '" name="roci_fields[' . esc_attr( $roci_field['id'] ) . ']"'
-            . ( $roci_field['required'] ? ' required aria-required="true"' : '' )
+            . ( $roci_field['required'] ? ' required' : '' )
             . ( $roci_invalid ? ' aria-invalid="true"' : '' )
             . ( $roci_describe ? ' aria-describedby="' . esc_attr( implode( ' ', $roci_describe ) ) . '"' : '' )
-            . ( '' !== $roci_field['autocomplete'] ? ' autocomplete="' . esc_attr( $roci_field['autocomplete'] ) . '"' : '' );
+            . ( '' !== $roci_autocomplete ? ' autocomplete="' . esc_attr( $roci_autocomplete ) . '"' : '' );
         ?>
         <div class="<?php echo roci_class_attr( $roci_field_class ); ?>">
             <label class="roci-form__label" for="<?php echo esc_attr( $roci_fid ); ?>">
@@ -186,7 +201,7 @@ $roci_has_optional = roci_form_has_optional( $roci_form );
                     <?php endforeach; ?>
                 </select>
             <?php else : ?>
-                <input class="roci-form__input" type="<?php echo esc_attr( $roci_field['type'] ); ?>"<?php echo $roci_control_atts; ?> value="<?php echo esc_attr( $roci_value ); ?>" maxlength="<?php echo esc_attr( $roci_field['maxlength'] ); ?>"<?php echo 'email' === $roci_field['type'] ? ' spellcheck="false"' : ''; ?>>
+                <input class="roci-form__input" type="<?php echo esc_attr( $roci_is_url ? 'text' : $roci_field['type'] ); ?>"<?php echo $roci_is_url ? ' inputmode="url"' : ''; ?><?php echo $roci_control_atts; ?> value="<?php echo esc_attr( $roci_value ); ?>" maxlength="<?php echo esc_attr( $roci_field['maxlength'] ); ?>"<?php echo ( 'email' === $roci_field['type'] || $roci_is_url ) ? ' spellcheck="false"' : ''; ?>>
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
