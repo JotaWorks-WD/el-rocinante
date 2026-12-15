@@ -4,6 +4,21 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.24.1] — 2026-12-15
+
+**FIX: with JavaScript, form errors always show in the form's own error summary, never the browser's pop-up; question labels read cleanly in the error summary.**
+
+**In plain English (2026-12-15):** Form errors now always show in the page's own error box instead of the browser's pop-up, and question labels read cleanly in the error list.
+
+**Child action:** None.
+
+PATCH. Front end, forms only.
+
+- **`novalidate` moved from the markup to the script** (`template-parts/form.php` 1.2.1, `dist/js/forms.js` 1.4.1). The form no longer prints `novalidate`, so without JavaScript the browser runs its own checks before sending (the `required` fields, and the email and web address input types). `forms.js` sets `form.noValidate = true` when it starts, so with JavaScript every error is the site's own: the summary and the message above each field. The server checks everything again either way. `required` and `aria-required` are unchanged.
+- **No colon after a label that already ends in punctuation** (`inc/forms/forms-render.php` 1.4.1). When a field's label ends in `?`, `!`, `.` or `:`, its summary line is "{Label} {message}", for example "What is your site built on? Choose one."; any other label keeps "{Label}: {message}", for example "Your name: Fill this in." The line is still built in one place, `roci_form_summary_line()`, which the page, the background submit's reply and `forms.js` all use. The `summary_line` string still applies to ordinary labels; a new string, `summary_line_punct` (`%1$s %2$s`), on the same `roci_form_strings` filter, applies to labels that end in punctuation.
+
+---
+
 ## [8.24.0] — 2026-12-15
 
 **FEAT: contact forms mark the optional fields instead of the required ones, their error messages are shorter and the error summary names each field; all form copy can be changed with one filter.**

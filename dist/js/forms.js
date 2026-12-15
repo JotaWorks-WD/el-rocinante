@@ -53,6 +53,9 @@
  *      aria-describedby, --invalid) once it looks valid by the server's rules
  *      (looksValid()). This script writes NO message of its own: every
  *      string comes from PHP (rociForms, from roci_form_strings()).
+ *   9. (1.4.1, El Rocinante 8.24.1) sets form.noValidate = true at start: the
+ *      part prints no novalidate (so a no-JS visitor still gets the browser's
+ *      required check), and with this script every error is the site's own.
  *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
@@ -75,7 +78,7 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.4.0
+ * Version: 1.4.1
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -611,6 +614,11 @@
       if ( 'FORM' !== root.tagName ) {
         return;
       }
+
+      // 1.4.1: the browser's own checks off, so every error is the site's
+      // summary and field messages, never a browser pop-up. The markup has no
+      // novalidate, so WITHOUT this script the browser still checks required.
+      root.noValidate = true;
 
       // 1.4.0: a fixed field drops its error state as the visitor fixes it.
       bindFixes( root );

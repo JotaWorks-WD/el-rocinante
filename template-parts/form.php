@@ -15,7 +15,7 @@
  *     with "All fields are required unless marked optional."
  *     (p.roci-form__intro#roci-form-{id}-intro). No "(required)", no
  *     asterisk. Every required control keeps required + aria-required="true"
- *     (novalidate stops the browser's own bubbles).
+ *     (see VALIDATION below).
  *   - help text and the error both join the control's aria-describedby (only
  *     ids that exist, help first); an invalid control carries
  *     aria-invalid="true" (forms.js removes it once the field is valid)
@@ -34,8 +34,12 @@
  *     and its -help id (without them a field's error shows in the summary
  *     only), .roci-form__field around each control, .roci-form__actions
  *     around the submit.
- *   - novalidate: every message is the server's, in the site's words, not a
- *     browser bubble
+ *   - VALIDATION (1.2.1, 8.24.1): the markup has NO novalidate, so without
+ *     JavaScript the browser's own checks run before the POST (required, and
+ *     the email / url input types). forms.js sets form.noValidate = true when
+ *     it starts, so with JavaScript every error is the site's own: the
+ *     summary and the field messages, never a browser pop-up. Either way the
+ *     server validates again.
  *   - the honeypot is hidden from sight AND from assistive tech
  *     (aria-hidden, tabindex="-1"), so no person ever fills it in. Its id is
  *     roci-form-{id}-hp (1.1.1): until then it was roci-form-{id}-website,
@@ -61,13 +65,15 @@
  * $args['antibot'] as it is. ($args['site_key'] still carries Turnstile's key
  * while Turnstile is the provider, for an override written before 8.14.0.)
  *
- * File:    template-parts/form.php
  * 1.2.0 (8.24.0) — optional marking replaces required marking (__note and
  * __required are gone; __intro and __optional are new), the HTML required
  * attribute, summary lines that name their field, every string through
  * roci_form_strings().
  *
- * Version: 1.2.0
+ * 1.2.1 (8.24.1) — novalidate removed from the markup (forms.js sets it).
+ *
+ * File:    template-parts/form.php
+ * Version: 1.2.1
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -112,7 +118,7 @@ if ( $roci_has_errors ) {
 }
 $roci_has_optional = roci_form_has_optional( $roci_form );
 ?>
-<form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>" novalidate>
+<form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>">
 
     <?php if ( $roci_has_errors ) : ?>
         <div class="roci-form__errors" id="<?php echo esc_attr( $roci_id . '-errors' ); ?>" tabindex="-1" autofocus data-roci-focus>

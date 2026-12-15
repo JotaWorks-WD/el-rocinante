@@ -37,8 +37,11 @@
  * roci_form_summary_line() / _lines() ("{Label}: {message}"),
  * roci_form_has_optional() (the intro line's condition).
  *
+ * 1.4.1 (8.24.1) — roci_form_summary_line() adds no colon after a label that
+ * already ends in ? ! . or : (new string summary_line_punct).
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.4.0
+ * Version: 1.4.1
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -140,6 +143,8 @@ function roci_forms_current_url() {
  *   email / url      not a valid email address / web address
  *   rate_limited     the rate limit's form-level message
  *   summary_line     one error-summary line: %1$s the label, %2$s the message
+ *   summary_line_punct  the same, for a label that already ends in ? ! . or :
+ *                    (1.4.1) — no colon added: "What is it built on? Choose one."
  *   errors_title     the summary heading: a _n_noop() array (plural-aware), or
  *                    a plain string with %d
  *   error_prefix     the screen-reader prefix before each field's message
@@ -167,6 +172,8 @@ function roci_form_strings() {
         'rate_limited'    => __( 'Too many messages in a short time. Please try again in a few minutes.', 'rocinante' ),
         /* translators: 1: the field's label, 2: its error message. */
         'summary_line'    => __( '%1$s: %2$s', 'rocinante' ),
+        /* translators: 1: the field's label, which already ends in ? ! . or :, 2: its error message. */
+        'summary_line_punct' => __( '%1$s %2$s', 'rocinante' ),
         /* translators: %d: number of problems with the form. */
         'errors_title'    => _n_noop( 'There is %d problem with your message', 'There are %d problems with your message', 'rocinante' ),
         'error_prefix'    => __( 'Error:', 'rocinante' ),
@@ -223,10 +230,12 @@ function roci_form_select_error( $field ) {
 /**
  * roci_form_summary_line()
  *
- * One line of the error summary: "{Label}: {message}" (summary_line). The
- * label is the declared one, so it never carries the "(optional)" marker. The
- * part prints it and the REST reply sends it as `lines`, so forms.js draws
- * the same text. A message for an unknown field is returned as it is.
+ * One line of the error summary: "{Label}: {message}" (summary_line), or,
+ * when the label already ends in ? ! . or : (1.4.1), "{Label} {message}"
+ * (summary_line_punct) — no colon after a question. THE one place the line is
+ * built: the part prints it and the REST reply sends it as `lines`, which
+ * forms.js draws as it is. The label is the declared one, so it never carries
+ * the "(optional)" marker. A message for an unknown field is returned as it is.
  *
  * @param  array  $form     The normalised form.
  * @param  string $field_id
@@ -238,7 +247,10 @@ function roci_form_summary_line( $form, $field_id, $message ) {
         return (string) $message;
     }
 
-    return sprintf( roci_form_string( 'summary_line' ), $form['fields'][ $field_id ]['label'], (string) $message );
+    $label = rtrim( (string) $form['fields'][ $field_id ]['label'] );
+    $key   = preg_match( '/[?!.:]$/u', $label ) ? 'summary_line_punct' : 'summary_line';
+
+    return sprintf( roci_form_string( $key ), $label, (string) $message );
 }
 
 /**
