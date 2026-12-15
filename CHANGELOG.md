@@ -4,6 +4,39 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.23.3] — 2026-12-15
+
+**FIX: the honeypot repeated a form field's id; the Pages list's status tabs jumped back to All under Fauxlders. BUILD: the stylesheet builder moves to clean-css 5 and checks it keeps every @container rule.**
+
+**In plain English (2026-12-15):** Fixes a code error on every contact form and the Pages list tabs in the dashboard; the stylesheet builder no longer drops newer CSS rules.
+
+**Child action:** If the child overrides template-parts/form.php: give the honeypot input id roci-form-{form_id}-hp and point its label at it (name stays roci_website). Child Build repos: move to clean-css 5 and add the @container build check at the next catch-up.
+
+PATCH.
+
+### Forms: the honeypot has its own id (`template-parts/form.php` 1.1.1)
+
+- **The bug.** The honeypot input's id was `roci-form-{id}-website`. A form that declares a field called `website` (the natural id for the URL field) renders that field as `roci-form-{id}-website` too, so every such form had a duplicate id (a W3C error), and the honeypot's "Leave this field empty" label pointed at the real Website field, which then had two labels.
+- **The fix.** The honeypot input is `roci-form-{id}-hp` and its label points at it. Nothing else about it changes: the name stays `roci_website` (the page POST and the REST submit read it by name), it stays off-screen in its `aria-hidden` wrapper, `tabindex="-1"`, `autocomplete="off"`. The real Website field keeps `roci-form-{id}-website`, so the error summary's links and `forms.js` still find it.
+- **Every id in a form is now unique** (`inc/forms/forms-registry.php` 1.1.2). A field's control is `roci-form-{form}-{field id}`, so a field id of `hp`, `errors` or `success`, or one ending in `-help` or `-error`, would repeat an id the form part already prints. Those ids are reserved: such a field is dropped, with a `WP_DEBUG` notice, like any other invalid field.
+
+### Fauxlders: the list's status tabs and filters survive a folder (`inc/folders/sidebar.php` 1.15.0)
+
+On the Pages list (and Posts, and any post type with Fauxlders), the status tabs (All / Published / Drafts …) seemed to jump back to All:
+
+- **The sidebar's links dropped the list's arguments.** Its base URL was the bare list screen, so picking a folder from Drafts landed on that folder with every status, and core's tab went back to All. Every sidebar link now keeps the current list's own arguments: `post_status`, `orderby`, `order`, `s`, `author`, `m`, `cat`, `post_format`, `mode`, `all_posts`, `show_sticky` (on the Media Library: `mode`, `s`, `orderby`, `order`, `m`, `attachment-filter`, `post_mime_type`). `paged` is dropped, so a new folder starts at page 1. The create-folder refresh rebuilds its tree from the sidebar's "All" link, so it keeps them too.
+- **The sidebar's "All Pages" was highlighted on every status tab.** It is now active only on the unfiltered list: no folder, and no status tab, Mine or Sticky view.
+- **Core's status tabs dropped the folder.** With a folder (or Unassigned) applied, every tab now keeps it (`views_edit-{type}`, `roci_folder_status_views()`), so switching between Drafts and Published stays inside the folder. Core marks its "All" tab current only on a bare request, so with a folder and no status it showed no tab selected; "All" is now marked current there (`class="current"`, `aria-current="page"`). Without a folder the tabs are untouched.
+
+### Build: clean-css 5 and the @container check (Build `gulpfile.js` 1.6.0)
+
+- **clean-css 5.3.3 replaces gulp-clean-css.** gulp-clean-css's last release (4.3.0) pins clean-css 4.2.3, which silently drops `@container` rules and the rule after them. No gulp-clean-css release uses clean-css 5, so the Build calls clean-css 5 through a small stream step of its own (`lib/minify-css.js`), with the same options (`zeroUnits: false`, level 1) and the same dev source maps.
+- **The build fails if a rule is lost.** `build` ends with a check (`lib/container-check.js`): for each output file it counts the `@container` rules Sass compiles from the entry point and the rules in the minified file, and fails the build if the minified file has fewer. The parent's own SCSS has no `@container` rules today.
+- **The output:** `dist/css/style.css` 13,061 → 13,064 bytes. The only change is three leading zeros clean-css 4 stripped (`.0625em` → `0.0625em`, `.125em`, `.15em`) in the editor-prose link underline. `admin-folders.css` and `admin-brand-scheme.css` are byte-identical. The reduced-motion block keeps `0.01ms` (clean-css 5 still rounds it, so its ignore wrapper stays).
+- **One minifier trap is gone:** clean-css 5 keeps the descendant space inside `:where()` (`:where(.js .x)`), which clean-css 4 dropped. Writing one compound per `:where()` stays the house style.
+
+---
+
 ## [8.23.2] — 2026-12-12
 
 **FIX: a false "MB Settings Page is missing" warning. The theme is tested up to WordPress 7.2.**

@@ -15,9 +15,23 @@
  * Grid-view unassigned filtering is handled in filters.php via the
  * ajax_query_attachments_args filter.
  *
+ * 1.15.0 (8.23.3) — the list screen's own query args survive a folder click,
+ * and core's status tabs survive a folder:
+ *   - every sidebar link (folders, "All {type}", "Unassigned {type}", and the
+ *     tree the create-folder refresh rebuilds from the "All" link) keeps the
+ *     current list's args: roci_folder_list_args() (post_status, orderby,
+ *     order, s, author, m, cat, post_format, mode, all_posts, show_sticky;
+ *     on the Media Library mode, s, orderby, order, m, attachment-filter,
+ *     post_mime_type). paged is dropped: a new folder starts at page 1.
+ *   - "All {type}" is active only with no folder filter AND no narrowing core
+ *     view (a status tab, Mine, Sticky): it no longer lights up on Drafts.
+ *   - roci_folder_status_views() (views_edit-{type}) adds the active folder
+ *     (or roci_no_folder) to core's status tabs, and marks core's "All" tab
+ *     current with a folder applied (core marks it only on a bare request).
+ *
  * File:    inc/folders/sidebar.php
- * Version: 1.14.2
- * Updated: 2026-12-10
+ * Version: 1.15.0
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -118,6 +132,182 @@ function roci_pre_get_posts_no_folder( $query ) {
 	}
 }
 add_action( 'pre_get_posts', 'roci_pre_get_posts_no_folder' );
+
+
+// ============================================================
+// SIDEBAR — THE LIST'S OWN QUERY ARGS (1.15.0)
+// ============================================================
+
+/**
+ * roci_folder_list_args()
+ *
+ * (internal) The current list screen's own query args, to carry onto every
+ * sidebar link: the status tab, sort, search and core's filters. Never a
+ * folder key, roci_no_folder or paged (a new folder starts at page 1).
+ *
+ * @param  bool $is_upload True on the Media Library (upload.php).
+ * @return array<string,string> key => sanitised value, non-empty only.
+ */
+function roci_folder_list_args( $is_upload = false ) {
+
+	$keep = $is_upload
+		? array( 'mode', 's', 'orderby', 'order', 'm', 'attachment-filter', 'post_mime_type' )
+		: array( 'post_status', 'orderby', 'order', 's', 'author', 'm', 'cat', 'post_format', 'mode', 'all_posts', 'show_sticky' );
+
+	$args = array();
+	foreach ( $keep as $key ) {
+		if ( ! isset( $_GET[ $key ] ) || ! is_scalar( $_GET[ $key ] ) ) {
+			continue;
+		}
+		$value = sanitize_text_field( wp_unslash( (string) $_GET[ $key ] ) );
+		if ( '' !== $value ) {
+			$args[ $key ] = $value;
+		}
+	}
+	return $args;
+}
+
+/**
+ * roci_folder_list_base_url()
+ *
+ * (internal) A list screen's base URL plus roci_folder_list_args(), values
+ * URL-encoded (add_query_arg() does not encode). Escape it on output.
+ *
+ * @param  string $base      admin_url( 'edit.php…' ) or admin_url( 'upload.php' ).
+ * @param  bool   $is_upload True on the Media Library.
+ * @return string
+ */
+function roci_folder_list_base_url( $base, $is_upload = false ) {
+	$args = roci_folder_list_args( $is_upload );
+	return $args ? add_query_arg( array_map( 'rawurlencode', $args ), $base ) : $base;
+}
+
+/**
+ * roci_folder_list_is_narrowed()
+ *
+ * (internal) True when one of core's views other than "All" is showing: a
+ * status tab (post_status other than all), Mine (author) or Sticky. The
+ * sidebar's "All {type}" is then not the active entry. Never on the Media
+ * Library, which has no status tabs.
+ *
+ * @param  bool $is_upload
+ * @return bool
+ */
+function roci_folder_list_is_narrowed( $is_upload = false ) {
+	if ( $is_upload ) {
+		return false;
+	}
+	$args   = roci_folder_list_args( false );
+	$status = isset( $args['post_status'] ) ? $args['post_status'] : '';
+	return ( '' !== $status && 'all' !== $status ) || isset( $args['author'] ) || isset( $args['show_sticky'] );
+}
+
+
+// ============================================================
+// SIDEBAR — CORE'S STATUS TABS KEEP THE FOLDER (1.15.0)
+// ============================================================
+
+/**
+ * Hook roci_folder_status_views() on the list screen of a folder post type.
+ * Runs on load-edit.php, before the list table prints its views.
+ */
+function roci_folder_register_status_views() {
+	$post_type = isset( $_GET['post_type'] ) ? sanitize_key( wp_unslash( $_GET['post_type'] ) ) : 'post';
+	if ( roci_get_folder_taxonomy_for_post_type( $post_type ) ) {
+		add_filter( 'views_edit-' . $post_type, 'roci_folder_status_views' );
+	}
+}
+add_action( 'load-edit.php', 'roci_folder_register_status_views' );
+
+/**
+ * roci_folder_status_views()
+ *
+ * views_edit-{type}: with a folder (or Unassigned) applied, every core view
+ * link (All / Published / Drafts / …) keeps it, so switching tabs stays in
+ * the folder. Core marks its "All" tab current only on a bare request, so
+ * with a folder and no other current view it is marked here. Without a
+ * folder the views are returned untouched.
+ *
+ * @param  array $views view key => link HTML.
+ * @return array
+ */
+function roci_folder_status_views( $views ) {
+
+	$post_type = isset( $_GET['post_type'] ) ? sanitize_key( wp_unslash( $_GET['post_type'] ) ) : 'post';
+	$taxonomy  = roci_get_folder_taxonomy_for_post_type( $post_type );
+	if ( ! $taxonomy || ! is_array( $views ) ) {
+		return $views;
+	}
+
+	if ( ! empty( $_GET['roci_no_folder'] ) ) {
+		$folder = array( 'roci_no_folder' => '1' );
+	} elseif ( ! empty( $_GET[ $taxonomy ] ) && is_scalar( $_GET[ $taxonomy ] ) ) {
+		$folder = array( $taxonomy => sanitize_text_field( wp_unslash( (string) $_GET[ $taxonomy ] ) ) );
+	} else {
+		return $views;
+	}
+
+	$has_current = false;
+	foreach ( $views as $key => $html ) {
+		$html = (string) $html;
+		if ( preg_match( '/<a\b[^>]*\bclass=(["\'])[^"\']*\bcurrent\b/', $html ) ) {
+			$has_current = true;
+		}
+		$views[ $key ] = roci_folder_view_link_add_args( $html, $folder );
+	}
+
+	if ( ! $has_current && isset( $views['all'] ) && ! roci_folder_list_is_narrowed( false ) ) {
+		$views['all'] = roci_folder_view_link_mark_current( (string) $views['all'] );
+	}
+
+	return $views;
+}
+
+/**
+ * (internal) Add query args to the href of a view link's <a>.
+ *
+ * @param  string               $html
+ * @param  array<string,string> $args
+ * @return string
+ */
+function roci_folder_view_link_add_args( $html, $args ) {
+	return preg_replace_callback(
+		'/(<a\b[^>]*?\bhref=)(["\'])(.*?)\2/',
+		function ( $m ) use ( $args ) {
+			$url = add_query_arg( array_map( 'rawurlencode', $args ), html_entity_decode( $m[3], ENT_QUOTES ) );
+			return $m[1] . $m[2] . esc_url( $url ) . $m[2];
+		},
+		$html,
+		1
+	);
+}
+
+/**
+ * (internal) Mark a view link current the way core does: class="current"
+ * and aria-current="page" on its <a>.
+ *
+ * @param  string $html
+ * @return string
+ */
+function roci_folder_view_link_mark_current( $html ) {
+	return preg_replace_callback(
+		'/<a\b[^>]*>/',
+		function ( $m ) {
+			$tag = $m[0];
+			if ( preg_match( '/\bclass=(["\'])/', $tag ) ) {
+				$tag = preg_replace( '/\bclass=(["\'])/', 'class=$1current ', $tag, 1 );
+			} else {
+				$tag = '<a class="current"' . substr( $tag, 2 );
+			}
+			if ( false === strpos( $tag, 'aria-current' ) ) {
+				$tag = '<a aria-current="page"' . substr( $tag, 2 );
+			}
+			return $tag;
+		},
+		$html,
+		1
+	);
+}
 
 
 // ============================================================
@@ -270,7 +460,8 @@ function roci_render_folders_sidebar_html( $taxonomy, $folder_url_key, $base_url
 		}
 	}
 
-	$is_all_active  = ( ! $is_unassigned && 0 === $active_term_id );
+	$is_upload      = ( 'roci_media_folder' === $taxonomy );
+	$is_all_active  = ( ! $is_unassigned && 0 === $active_term_id && ! roci_folder_list_is_narrowed( $is_upload ) );
 	$unassigned_url = add_query_arg( 'roci_no_folder', '1', $base_url );
 
 	// Derive human-readable labels from the post type's label, or fall back
@@ -398,12 +589,9 @@ function roci_maybe_render_sidebar() {
 	}
 
 	if ( 'upload' === $screen->base ) {
-		// Preserve the view mode (grid vs list) so folder links don't accidentally
-		// flip the user back to grid view when they're browsing in list mode.
-		$base = admin_url( 'upload.php' );
-		if ( ! empty( $_GET['mode'] ) ) {
-			$base = add_query_arg( 'mode', sanitize_key( wp_unslash( $_GET['mode'] ) ), $base );
-		}
+		// Keep the list's own args, mode included, so folder links don't flip the
+		// user back to grid view or drop a search / sort (1.15.0).
+		$base = roci_folder_list_base_url( admin_url( 'upload.php' ), true );
 		roci_render_folders_sidebar_html( 'roci_media_folder', 'roci_media_folder', $base );
 	} else {
 		foreach ( roci_get_folder_registry() as $post_type => $taxonomy ) {
@@ -413,6 +601,8 @@ function roci_maybe_render_sidebar() {
 			$base_url = ( 'post' === $post_type )
 				? admin_url( 'edit.php' )
 				: admin_url( 'edit.php?post_type=' . $post_type );
+			// 1.15.0: keep the current status tab, sort, search and filters.
+			$base_url = roci_folder_list_base_url( $base_url, false );
 			roci_render_folders_sidebar_html( $taxonomy, $taxonomy, $base_url );
 			break;
 		}

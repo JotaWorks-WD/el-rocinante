@@ -29,7 +29,10 @@
  *   - novalidate: every message is the server's, in the site's words, not a
  *     browser bubble
  *   - the honeypot is hidden from sight AND from assistive tech
- *     (aria-hidden, tabindex="-1"), so no person ever fills it in
+ *     (aria-hidden, tabindex="-1"), so no person ever fills it in. Its id is
+ *     roci-form-{id}-hp (1.1.1): until then it was roci-form-{id}-website,
+ *     the same id as a declared field called "website" (a duplicate id, and
+ *     its label pointed at the real field). Its NAME stays roci_website.
  *
  * ASSETS: forms.js always; the active anti-bot provider's script (Turnstile,
  * or reCAPTCHA v3, 8.14.0) only when its keys are configured — both enqueued
@@ -51,8 +54,8 @@
  * while Turnstile is the provider, for an override written before 8.14.0.)
  *
  * File:    template-parts/form.php
- * Version: 1.1.0
- * Updated: 2026-12-10
+ * Version: 1.1.1
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -170,8 +173,8 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
     <?php endforeach; ?>
 
     <div class="roci-form__hp" aria-hidden="true">
-        <label for="<?php echo esc_attr( $roci_id . '-website' ); ?>"><?php esc_html_e( 'Leave this field empty', 'rocinante' ); ?></label>
-        <input type="text" id="<?php echo esc_attr( $roci_id . '-website' ); ?>" name="roci_website" value="" tabindex="-1" autocomplete="off">
+        <label for="<?php echo esc_attr( $roci_id . '-hp' ); ?>"><?php esc_html_e( 'Leave this field empty', 'rocinante' ); ?></label>
+        <input type="text" id="<?php echo esc_attr( $roci_id . '-hp' ); ?>" name="roci_website" value="" tabindex="-1" autocomplete="off">
     </div>
 
     <?php if ( '' !== $roci_antibot ) : ?>
