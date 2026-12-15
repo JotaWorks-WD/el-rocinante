@@ -34,6 +34,12 @@
  *     section, from the type's labels->name.
  *   roci_llms_include_post( true, $post_id, $type ) — false leaves one
  *     published, indexable item out (a child's own visibility rule).
+ *   roci_llms_section( $type, $post_id, $type ) — return 'optional' to move
+ *     one item into "## Optional", printed last (8.26.0). Any other value
+ *     keeps the item in its own section.
+ *   roci_llms_page_order( array() ) — page IDs or paths ("parent/child",
+ *     as get_page_by_path() takes them) listed first, in that order; every
+ *     other page follows in the default order (8.26.0).
  *   roci_llms_max_links( 40 ) — the total number of links across sections.
  *   roci_llms_txt( $text ) — the final text, last word.
  * None is memoized.
@@ -52,8 +58,12 @@
  * the filter returns, nor any type that is not viewable. New filter
  * roci_llms_include_post.
  *
+ * 1.2.0 (El Rocinante 8.26.0): roci_llms_section (the "## Optional" section,
+ * last, filled last under the cap) and roci_llms_page_order (pages listed
+ * first). With neither filter hooked the output is byte-identical to 1.1.0.
+ *
  * File:    inc/llms-txt.php
- * Version: 1.1.0
+ * Version: 1.2.0
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -203,7 +213,71 @@ function roci_llms_txt_ids( $type ) {
         }
     }
 
+    if ( 'page' === $type ) {
+        $ids = roci_llms_txt_apply_page_order( $ids );
+    }
+
     return $ids;
+}
+
+/**
+ * roci_llms_txt_apply_page_order()
+ *
+ * Internal (8.26.0). The pages roci_llms_page_order names, in that order,
+ * then every other page in the default order. An entry is a page ID or a
+ * page path ("parent/child", get_page_by_path()); one that names no listed
+ * page (unknown, unpublished, password-protected) is ignored, and a page
+ * named twice appears once. An empty list returns $ids unchanged.
+ *
+ * @param  int[] $ids Published, password-free page IDs in the default order.
+ * @return int[]
+ */
+function roci_llms_txt_apply_page_order( $ids ) {
+    $order = apply_filters( 'roci_llms_page_order', array() );
+
+    if ( ! is_array( $order ) || ! $order ) {
+        return $ids;
+    }
+
+    $first = array();
+
+    foreach ( $order as $entry ) {
+        $id = 0;
+
+        if ( is_int( $entry ) || ( is_string( $entry ) && ctype_digit( $entry ) ) ) {
+            $id = (int) $entry;
+        } elseif ( is_string( $entry ) && '' !== trim( $entry, '/ ' ) ) {
+            $page = get_page_by_path( trim( $entry, '/ ' ) );
+            $id   = $page ? (int) $page->ID : 0;
+        }
+
+        if ( $id && in_array( $id, $ids, true ) && ! in_array( $id, $first, true ) ) {
+            $first[] = $id;
+        }
+    }
+
+    return array_merge( $first, array_values( array_diff( $ids, $first ) ) );
+}
+
+/**
+ * roci_llms_txt_line()
+ *
+ * Internal (8.26.0). One item's line, or '' when it has no title or URL.
+ *
+ * @param  int $id
+ * @return string
+ */
+function roci_llms_txt_line( $id ) {
+    $title = roci_llms_txt_clean( get_the_title( $id ) );
+    $url   = (string) get_permalink( $id );
+
+    if ( '' === $title || '' === $url ) {
+        return '';
+    }
+
+    $meta = roci_llms_txt_clean( roci_get_field( 'roci_meta_description', $id ) );
+
+    return '- [' . $title . '](' . $url . ')' . ( '' !== $meta ? ': ' . $meta : '' );
 }
 
 /**
@@ -211,7 +285,11 @@ function roci_llms_txt_ids( $type ) {
  *
  * The automatic file. A post is listed only when roci_effective_robots() for
  * it contains no "noindex" — called outside the main query, so it is the
- * page's own field, then blog_public.
+ * page's own field, then blog_public — and roci_llms_include_post keeps it.
+ *
+ * Each item then goes to its own type's section, or to "## Optional" when
+ * roci_llms_section returns 'optional' (8.26.0). The cap fills the sections
+ * in order and Optional last; Optional prints last, only with items.
  *
  * @return string
  */
@@ -227,19 +305,13 @@ function roci_llms_txt_build() {
         $out[] = '> ' . $desc;
     }
 
-    $count = 0;
+    $count    = 0;
+    $optional = array(); // Lines routed to Optional, in type order then each type's order.
 
     foreach ( roci_llms_txt_post_types() as $type ) {
-        if ( $count >= $cap ) {
-            break;
-        }
-
         $lines = array();
 
         foreach ( roci_llms_txt_ids( $type ) as $id ) {
-            if ( $count >= $cap ) {
-                break;
-            }
             if ( false !== strpos( (string) roci_effective_robots( $id ), 'noindex' ) ) {
                 continue;
             }
@@ -247,16 +319,21 @@ function roci_llms_txt_build() {
                 continue;
             }
 
-            $title = roci_llms_txt_clean( get_the_title( $id ) );
-            $url   = (string) get_permalink( $id );
+            $line = roci_llms_txt_line( $id );
 
-            if ( '' === $title || '' === $url ) {
+            if ( '' === $line ) {
                 continue;
             }
 
-            $meta = roci_llms_txt_clean( roci_get_field( 'roci_meta_description', $id ) );
+            if ( 'optional' === apply_filters( 'roci_llms_section', $type, $id, $type ) ) {
+                $optional[] = $line;
+                continue;
+            }
+            if ( $count >= $cap ) {
+                continue;
+            }
 
-            $lines[] = '- [' . $title . '](' . $url . ')' . ( '' !== $meta ? ': ' . $meta : '' );
+            $lines[] = $line;
             $count++;
         }
 
@@ -269,6 +346,15 @@ function roci_llms_txt_build() {
             $out[] = '';
             $out   = array_merge( $out, $lines );
         }
+    }
+
+    $optional = array_slice( $optional, 0, max( 0, $cap - $count ) );
+
+    if ( $optional ) {
+        $out[] = '';
+        $out[] = '## Optional';
+        $out[] = '';
+        $out   = array_merge( $out, $optional );
     }
 
     return implode( "\n", $out ) . "\n";

@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.26.0] — 2026-12-15
+
+**FEAT: llms.txt can set the order of its pages and move less important links into an "## Optional" section at the end.**
+
+**In plain English (2026-12-15):** Sites can now set the order of pages in llms.txt and move less important links into an Optional section at the end.
+
+**Child action:** None. Optional: use roci_llms_section to move items into an '## Optional' section and roci_llms_page_order to set the page order.
+
+MINOR. Only `/llms.txt` changes, and only when a child hooks one of the two new filters. With neither hooked, the file is byte-identical to 8.25.0.
+
+- **New filter `roci_llms_section( $section, $post_id, $post_type )`** (`inc/llms-txt.php` 1.2.0). `$section` starts as the item's own post type. Return `'optional'` to move that item out of its section and into `## Optional`; any other value keeps it where it is. Nothing goes to Optional by default.
+  - **Optional prints last**, after Pages, Posts and the custom post type sections, and only when it has items. The llmstxt.org format names this section for links a reader can skip.
+  - **The same rules apply first:** published only, no password, no `noindex`, then `roci_llms_include_post`. An item left out there never reaches Optional.
+  - **Order inside Optional:** the sections' order (Pages, Posts, then each custom type), and inside each, that type's own order. Same line format.
+  - **The link cap fills Optional last.** `roci_llms_max_links` still counts every line; the regular sections fill first, then Optional takes what is left. A tight cap drops Optional links before any other.
+- **New filter `roci_llms_page_order( array() )`.** A list of page IDs or page paths (`"services/web-design"`, the full path of a child page, as `get_page_by_path()` takes it). The listed pages come first, in that order; every other page follows in the default order (the front page, then menu order, then title). An entry that names no published, password-free page is ignored, a page listed twice appears once, and the front page may be listed. An empty list changes nothing.
+
+---
+
 ## [8.25.0] — 2026-12-15
 
 **FEAT: llms.txt lists entries from public custom post types, each in its own section after Pages and Posts.**
