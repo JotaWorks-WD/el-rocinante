@@ -9,12 +9,20 @@
  * roci_website): the handler and dist/js/forms.js depend on them.
  *
  * ACCESSIBILITY (WCAG 2.2 AA):
- *   - every control has a <label for>; required is said IN TEXT —
- *     "(required)" in the label — plus aria-required; never an asterisk alone
- *   - help text and the error both join the control's aria-describedby;
- *     an invalid control carries aria-invalid="true"
- *   - errors: a summary at the top of the form (heading + a link to each
- *     field, and any form-level message), then each message above its field
+ *   - every control has a <label for>. OPTIONAL is said in text (1.2.0,
+ *     8.24.0): a field that is not required has "(optional)" INSIDE its label
+ *     (span.roci-form__optional), and a form with any optional field opens
+ *     with "All fields are required unless marked optional."
+ *     (p.roci-form__intro#roci-form-{id}-intro). No "(required)", no
+ *     asterisk. Every required control keeps required + aria-required="true"
+ *     (novalidate stops the browser's own bubbles).
+ *   - help text and the error both join the control's aria-describedby (only
+ *     ids that exist, help first); an invalid control carries
+ *     aria-invalid="true" (forms.js removes it once the field is valid)
+ *   - errors: a summary at the top of the form (heading + one line per field,
+ *     "{Label}: {message}", linking to its control, and any form-level
+ *     message), then each message above its field. The message is text, so
+ *     colour is never the only sign. All copy: roci_form_strings()
  *   - focus WITHOUT JavaScript: the form posts to "#roci-form-{id}", and the
  *     summary / the success message carry tabindex="-1" + autofocus, so the
  *     reply lands on them. Nothing here needs JS to work.
@@ -40,9 +48,9 @@
  * loads them (the parent's one-script-per-component rule, CLAUDE.md §8).
  *
  * BEM, styled by the child (the parent ships structure only,
- * components/_forms.scss): .roci-form (--has-errors, --sent) · __note ·
+ * components/_forms.scss): .roci-form (--has-errors, --sent) · __intro ·
  * __errors · __errors-title · __errors-list · __field (--{type}, --invalid)
- * · __label · __required · __help · __error · __input / __select /
+ * · __label · __optional · __help · __error · __input / __select /
  * __textarea · __hp · __turnstile · __actions · __submit · __success
  *
  * THE BOT CHECK (8.14.0): $args['antibot'] is the active provider's markup,
@@ -54,7 +62,12 @@
  * while Turnstile is the provider, for an override written before 8.14.0.)
  *
  * File:    template-parts/form.php
- * Version: 1.1.1
+ * 1.2.0 (8.24.0) — optional marking replaces required marking (__note and
+ * __required are gone; __intro and __optional are new), the HTML required
+ * attribute, summary lines that name their field, every string through
+ * roci_form_strings().
+ *
+ * Version: 1.2.0
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -97,7 +110,7 @@ $roci_form_class = $roci_classes['form'];
 if ( $roci_has_errors ) {
     $roci_form_class[] = 'roci-form--has-errors';
 }
-$roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], 'required' ) );
+$roci_has_optional = roci_form_has_optional( $roci_form );
 ?>
 <form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>" novalidate>
 
@@ -106,7 +119,7 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
             <h2 class="roci-form__errors-title"><?php echo esc_html( roci_form_errors_title( count( $roci_errors ) + count( $roci_form_notes ) ) ); ?></h2>
             <ul class="roci-form__errors-list">
                 <?php foreach ( $roci_errors as $roci_field_id => $roci_message ) : ?>
-                    <li><a href="#<?php echo esc_attr( $roci_id . '-' . $roci_field_id ); ?>"><?php echo esc_html( $roci_message ); ?></a></li>
+                    <li><a href="#<?php echo esc_attr( $roci_id . '-' . $roci_field_id ); ?>"><?php echo esc_html( roci_form_summary_line( $roci_form, $roci_field_id, $roci_message ) ); ?></a></li>
                 <?php endforeach; ?>
                 <?php foreach ( $roci_form_notes as $roci_message ) : ?>
                     <li><?php echo esc_html( $roci_message ); ?></li>
@@ -115,8 +128,8 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
         </div>
     <?php endif; ?>
 
-    <?php if ( $roci_any_required ) : ?>
-        <p class="roci-form__note"><?php esc_html_e( 'Fields marked (required) must be filled in.', 'rocinante' ); ?></p>
+    <?php if ( $roci_has_optional ) : ?>
+        <p class="roci-form__intro" id="<?php echo esc_attr( $roci_id . '-intro' ); ?>"><?php echo esc_html( roci_form_string( 'intro' ) ); ?></p>
     <?php endif; ?>
 
     <?php foreach ( $roci_form['fields'] as $roci_field ) : ?>
@@ -136,7 +149,7 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
             $roci_field_class[] = 'roci-form__field--invalid';
         }
         $roci_control_atts = ' id="' . esc_attr( $roci_fid ) . '" name="roci_fields[' . esc_attr( $roci_field['id'] ) . ']"'
-            . ( $roci_field['required'] ? ' aria-required="true"' : '' )
+            . ( $roci_field['required'] ? ' required aria-required="true"' : '' )
             . ( $roci_invalid ? ' aria-invalid="true"' : '' )
             . ( $roci_describe ? ' aria-describedby="' . esc_attr( implode( ' ', $roci_describe ) ) . '"' : '' )
             . ( '' !== $roci_field['autocomplete'] ? ' autocomplete="' . esc_attr( $roci_field['autocomplete'] ) . '"' : '' );
@@ -144,8 +157,8 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
         <div class="<?php echo roci_class_attr( $roci_field_class ); ?>">
             <label class="roci-form__label" for="<?php echo esc_attr( $roci_fid ); ?>">
                 <?php echo esc_html( $roci_field['label'] ); ?>
-                <?php if ( $roci_field['required'] ) : ?>
-                    <span class="roci-form__required"><?php esc_html_e( '(required)', 'rocinante' ); ?></span>
+                <?php if ( ! $roci_field['required'] ) : ?>
+                    <span class="roci-form__optional"><?php echo esc_html( roci_form_string( 'optional' ) ); ?></span>
                 <?php endif; ?>
             </label>
 
@@ -154,14 +167,14 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
             <?php endif; ?>
 
             <?php if ( $roci_invalid ) : ?>
-                <p class="roci-form__error" id="<?php echo esc_attr( $roci_fid . '-error' ); ?>"><span class="screen-reader-text"><?php esc_html_e( 'Error:', 'rocinante' ); ?> </span><?php echo esc_html( $roci_errors[ $roci_field['id'] ] ); ?></p>
+                <p class="roci-form__error" id="<?php echo esc_attr( $roci_fid . '-error' ); ?>"><span class="screen-reader-text"><?php echo esc_html( roci_form_string( 'error_prefix' ) ); ?> </span><?php echo esc_html( $roci_errors[ $roci_field['id'] ] ); ?></p>
             <?php endif; ?>
 
             <?php if ( 'textarea' === $roci_field['type'] ) : ?>
                 <textarea class="roci-form__textarea"<?php echo $roci_control_atts; ?> rows="6" maxlength="<?php echo esc_attr( $roci_field['maxlength'] ); ?>"><?php echo esc_textarea( $roci_value ); ?></textarea>
             <?php elseif ( 'select' === $roci_field['type'] ) : ?>
                 <select class="roci-form__select"<?php echo $roci_control_atts; ?>>
-                    <option value=""><?php esc_html_e( 'Choose…', 'rocinante' ); ?></option>
+                    <option value=""><?php echo esc_html( roci_form_string( 'select_prompt' ) ); ?></option>
                     <?php foreach ( $roci_field['options'] as $roci_opt_value => $roci_opt_label ) : ?>
                         <option value="<?php echo esc_attr( $roci_opt_value ); ?>" <?php selected( $roci_value, (string) $roci_opt_value ); ?>><?php echo esc_html( $roci_opt_label ); ?></option>
                     <?php endforeach; ?>
@@ -173,7 +186,7 @@ $roci_any_required = (bool) array_filter( wp_list_pluck( $roci_form['fields'], '
     <?php endforeach; ?>
 
     <div class="roci-form__hp" aria-hidden="true">
-        <label for="<?php echo esc_attr( $roci_id . '-hp' ); ?>"><?php esc_html_e( 'Leave this field empty', 'rocinante' ); ?></label>
+        <label for="<?php echo esc_attr( $roci_id . '-hp' ); ?>"><?php echo esc_html( roci_form_string( 'honeypot' ) ); ?></label>
         <input type="text" id="<?php echo esc_attr( $roci_id . '-hp' ); ?>" name="roci_website" value="" tabindex="-1" autocomplete="off">
     </div>
 

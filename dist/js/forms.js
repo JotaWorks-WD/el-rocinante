@@ -45,6 +45,14 @@
  *      every path (background and page POST). Measured here, never printed by
  *      the server, so a cached page stays correct. The server flags a
  *      submission sent faster than roci_forms_min_seconds (3 s).
+ *   8. (1.4.0, El Rocinante 8.24.0) each error-summary line is the reply's
+ *      `lines` entry, "{Label}: {message}", built by the server
+ *      (roci_form_summary_line()), so the background submit and the page POST
+ *      say exactly the same; and as the visitor fixes a field, the field
+ *      drops its error state (aria-invalid, its message, the error id in
+ *      aria-describedby, --invalid) once it looks valid by the server's rules
+ *      (looksValid()). This script writes NO message of its own: every
+ *      string comes from PHP (rociForms, from roci_form_strings()).
  *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
@@ -54,7 +62,8 @@
  * roci-form-{id}-{field} id still gets its message — in the summary only.
  *
  * Config: window.rociForms = { endpoint, sending, errorPrefix, headerSelector }
- * (wp_localize_script in the parent's functions.php; headerSelector through
+ * (wp_localize_script in the parent's functions.php; sending and errorPrefix
+ * from roci_form_strings() since 8.24.0; headerSelector through
  * the roci_forms_header_selector filter). Registered in the footer and
  * enqueued only by the form part. Hand-written, no dependencies. Scoped to
  * .roci-form.
@@ -66,8 +75,8 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.3.1
- * Updated: 2026-12-10
+ * Version: 1.4.0
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -283,8 +292,13 @@
     var notes  = reply.notes || [];
     var list   = el( 'ul', 'roci-form__errors-list' );
 
+    // 1.4.0: each summary line is the server's own ("{Label}: {message}",
+    // roci_form_summary_line()), so it matches the page POST word for word.
+    var lines = reply.lines || {};
+
     Object.keys( errors ).forEach( function ( fieldId ) {
       var message = String( errors[ fieldId ] );
+      var line    = lines[ fieldId ] ? String( lines[ fieldId ] ) : message;
       var control = document.getElementById( root.id + '-' + fieldId );
       var item    = el( 'li' );
 
@@ -295,10 +309,11 @@
         }
 
         // The part's order: label · help · error · control.
-        var error  = el( 'p', 'roci-form__error' );
-        var prefix = el( 'span', 'screen-reader-text', ( cfg.errorPrefix || 'Error:' ) + ' ' );
+        var error = el( 'p', 'roci-form__error' );
         error.id = control.id + '-error';
-        error.appendChild( prefix );
+        if ( cfg.errorPrefix ) {
+          error.appendChild( el( 'span', 'screen-reader-text', cfg.errorPrefix + ' ' ) );
+        }
         error.appendChild( document.createTextNode( message ) );
         control.parentNode.insertBefore( error, control );
 
@@ -310,11 +325,11 @@
         ids.push( error.id );
         control.setAttribute( 'aria-describedby', ids.join( ' ' ) );
 
-        var link = el( 'a', '', message );
+        var link = el( 'a', '', line );
         link.href = '#' + control.id;
         item.appendChild( link );
       } else {
-        item.textContent = message;
+        item.textContent = line;
       }
 
       list.appendChild( item );
@@ -345,6 +360,76 @@
 
     focusQuietly( summary );
     revealBelowHeader( summary, summary );
+  }
+
+  // ------------------------------------------------------- fixed in place --
+
+  // 1.4.0 (El Rocinante 8.24.0). Whether a control now LOOKS valid, by the
+  // server's own rules (roci_validate_form()): required and empty, over its
+  // maxlength, an email without name@domain.tld, a web address without a dot
+  // in its host, a select on its empty prompt. Only used to CLEAR an error the
+  // server reported; this script never writes a message of its own, and the
+  // server checks everything again on the next send.
+  function looksValid( control ) {
+    var value    = String( control.value || '' ).trim();
+    var required = control.required || 'true' === control.getAttribute( 'aria-required' );
+
+    if ( '' === value ) {
+      return ! required;
+    }
+    if ( control.maxLength > 0 && value.length > control.maxLength ) {
+      return false;
+    }
+    if ( 'email' === control.type ) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test( value );
+    }
+    if ( 'url' === control.type ) {
+      var host = value.replace( /^https?:\/\//i, '' ).split( /[\/?#]/ )[ 0 ];
+      return /^[^\s.]+(\.[^\s.]+)+$/.test( host );
+    }
+    return true;
+  }
+
+  // An invalid control that now looks valid loses its error state: the
+  // aria-invalid, its message above it, the error id in aria-describedby
+  // (the help id stays) and the field's --invalid class. The summary stays
+  // as it was until the next send.
+  function clearFieldError( control ) {
+    if ( 'true' !== control.getAttribute( 'aria-invalid' ) || ! looksValid( control ) ) {
+      return;
+    }
+
+    control.removeAttribute( 'aria-invalid' );
+
+    var error = document.getElementById( control.id + '-error' );
+    if ( error && error.parentNode ) {
+      error.parentNode.removeChild( error );
+    }
+
+    var ids = ( control.getAttribute( 'aria-describedby' ) || '' ).split( /\s+/ ).filter( function ( id ) {
+      return id && id !== control.id + '-error' && document.getElementById( id );
+    } );
+    if ( ids.length ) {
+      control.setAttribute( 'aria-describedby', ids.join( ' ' ) );
+    } else {
+      control.removeAttribute( 'aria-describedby' );
+    }
+
+    var field = control.closest ? control.closest( '.roci-form__field' ) : null;
+    if ( field ) {
+      field.classList.remove( 'roci-form__field--invalid' );
+    }
+  }
+
+  function bindFixes( root ) {
+    function onEdit( event ) {
+      var control = event.target;
+      if ( control && control.id && control.getAttribute && control.getAttribute( 'aria-invalid' ) ) {
+        clearFieldError( control );
+      }
+    }
+    root.addEventListener( 'input', onEdit );
+    root.addEventListener( 'change', onEdit );
   }
 
   // ---------------------------------------------------------------- success --
@@ -526,6 +611,9 @@
       if ( 'FORM' !== root.tagName ) {
         return;
       }
+
+      // 1.4.0: a fixed field drops its error state as the visitor fixes it.
+      bindFixes( root );
 
       // 4 + 5. Submit in the background; one submit per round trip.
       root.addEventListener( 'submit', function ( event ) {

@@ -114,9 +114,15 @@
  * the reasons ("[Flagged]"); the counters gain verdict_blocked and flagged;
  * the page POST reads roci_elapsed_ms.
  *
+ * 1.6.0 (8.24.0) — every message comes from roci_form_strings()
+ * (forms-render.php, filter roci_form_strings) and no longer repeats the
+ * label: a required field left empty says "Fill this in.", a select "Choose
+ * one." when its label is a question, else "Choose an option."
+ * (roci_form_select_error()); the error summary names the field.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.5.1
- * Updated: 2026-12-10
+ * Version: 1.6.0
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -227,7 +233,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     // 4. Rate limit — one per IP across every form (8.13.1).
     if ( roci_form_rate_limited( $form['id'] ) ) {
         roci_forms_count_blocked( 'rate_limited' );
-        $notes[] = __( 'Too many messages in a short time. Please try again in a few minutes.', 'rocinante' );
+        $notes[] = roci_form_string( 'rate_limited' );
     }
 
     // 5. The bot check (8.14.0: the active provider — Turnstile by default)
@@ -359,25 +365,24 @@ function roci_validate_form( $form, $raw ) {
 
         if ( '' === $value ) {
             if ( $field['required'] ) {
+                // 1.6.0 (8.24.0): the message no longer repeats the label;
+                // the error summary names the field ("{Label}: {message}").
                 $errors[ $id ] = 'select' === $field['type']
-                    /* translators: %s: the field's label. */
-                    ? sprintf( __( 'Choose an option for "%s".', 'rocinante' ), $field['label'] )
-                    /* translators: %s: the field's label. */
-                    : sprintf( __( 'Fill in "%s".', 'rocinante' ), $field['label'] );
+                    ? roci_form_select_error( $field )
+                    : roci_form_string( 'required' );
             }
             $values[ $id ] = '';
             continue;
         }
 
         if ( $length > $field['maxlength'] ) {
-            /* translators: %d: the maximum number of characters. */
-            $errors[ $id ] = sprintf( __( 'Keep this under %d characters.', 'rocinante' ), $field['maxlength'] );
+            $errors[ $id ] = sprintf( roci_form_string( 'too_long' ), $field['maxlength'] );
         }
 
         switch ( $field['type'] ) {
             case 'email':
                 if ( ! is_email( $value ) ) {
-                    $errors[ $id ] = __( 'Enter a valid email address, like name@example.com.', 'rocinante' );
+                    $errors[ $id ] = roci_form_string( 'email' );
                 } else {
                     $value = sanitize_email( $value );
                 }
@@ -387,7 +392,7 @@ function roci_validate_form( $form, $raw ) {
                 $url = preg_match( '#^https?://#i', $value ) ? $value : 'https://' . $value;
                 $host = (string) wp_parse_url( $url, PHP_URL_HOST );
                 if ( ! filter_var( $url, FILTER_VALIDATE_URL ) || false === strpos( $host, '.' ) ) {
-                    $errors[ $id ] = __( 'Enter a valid web address, like example.com.', 'rocinante' );
+                    $errors[ $id ] = roci_form_string( 'url' );
                 } else {
                     $value = esc_url_raw( $url, array( 'http', 'https' ) );
                 }
@@ -395,8 +400,7 @@ function roci_validate_form( $form, $raw ) {
 
             case 'select':
                 if ( ! array_key_exists( $value, $field['options'] ) ) {
-                    /* translators: %s: the field's label. */
-                    $errors[ $id ] = sprintf( __( 'Choose an option for "%s".', 'rocinante' ), $field['label'] );
+                    $errors[ $id ] = roci_form_select_error( $field );
                     $value         = '';
                 }
                 break;

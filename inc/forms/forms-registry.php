@@ -37,9 +37,14 @@
  * (select only: value => label, required for a select), autocomplete,
  * role (name | email | site — feeds the admin columns, the export / erase
  * match and Reply-To; one field per role), maxlength (default 200, textarea
- * 5000). Reserved ids (1.1.2): hp, errors, success, and any id ending in
- * -help or -error. They would repeat an id the form part already prints
- * (roci-form-{form}-hp is the honeypot), so such a field is dropped.
+ * 5000). Reserved ids (1.1.2): hp, errors, success, intro (1.2.0), and any id
+ * ending in -help or -error. They would repeat an id the form part already
+ * prints (roci-form-{form}-hp is the honeypot, roci-form-{form}-intro the
+ * intro line), so such a field is dropped.
+ *
+ * REQUIRED / OPTIONAL (8.24.0): the part marks the fields that are NOT
+ * required, "(optional)" in the label, and prints "All fields are required
+ * unless marked optional." when the form has one. Copy: roci_form_strings.
  *
  * The parent ships NO forms (content-agnostic, parent CLAUDE.md §12.4).
  * An invalid field is dropped, and in WP_DEBUG the form prints a
@@ -50,7 +55,7 @@
  * and at least one value.
  *
  * File:    inc/forms/forms-registry.php
- * Version: 1.1.2
+ * Version: 1.2.0
  * Updated: 2026-12-15
  *
  * @package ElRocinante
@@ -220,10 +225,10 @@ function roci_forms_normalise_field( $field, &$notices ) {
         return null;
     }
     // 1.1.2 (8.23.3): a field's control is roci-form-{form}-{id}, so an id
-    // that equals one of the form's own (hp, errors, success) or another
-    // field's -help / -error id would render a duplicate id.
-    if ( in_array( $id, array( 'hp', 'errors', 'success' ), true ) || preg_match( '/-(help|error)$/', $id ) ) {
-        $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (hp, errors, success, or ending in -help / -error) and the field was dropped.', $id );
+    // that equals one of the form's own (hp, errors, success; intro since
+    // 1.2.0) or another field's -help / -error id would render a duplicate id.
+    if ( in_array( $id, array( 'hp', 'errors', 'success', 'intro' ), true ) || preg_match( '/-(help|error)$/', $id ) ) {
+        $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (hp, errors, success, intro, or ending in -help / -error) and the field was dropped.', $id );
         return null;
     }
     if ( ! in_array( $type, roci_forms_field_types(), true ) ) {

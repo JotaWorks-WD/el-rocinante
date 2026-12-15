@@ -38,9 +38,12 @@
  * 1.34.0 (8.22.0): the opt-in utility top bar — el_rocinante_load_topbar()
  * (roci-topbar) and the always-defined roci_topbar() (inc/topbar.php 1.0.0).
  *
+ * 1.36.1 (8.24.0): forms.js's strings (rociForms.sending, .errorPrefix) come
+ * from roci_form_strings().
+ *
  * File:    functions.php
- * Version: 1.36.0
- * Updated: 2026-12-12
+ * Version: 1.36.1
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -235,8 +238,10 @@ function el_rocinante_enqueue_assets() {
         // offset when the site sets no html { scroll-padding-top }.
         wp_localize_script( 'el-rocinante-forms', 'rociForms', array(
             'endpoint'       => esc_url_raw( rest_url( 'roci/v1/form/' ) ),
-            'sending'        => __( 'Sending…', 'rocinante' ),
-            'errorPrefix'    => __( 'Error:', 'rocinante' ),
+            // 8.24.0: from roci_form_strings(), the one copy the part and the
+            // handler also read (filter roci_form_strings).
+            'sending'        => roci_form_string( 'sending' ),
+            'errorPrefix'    => roci_form_string( 'error_prefix' ),
             'headerSelector' => (string) apply_filters( 'roci_forms_header_selector', '#site-header, .site-header' ),
         ) );
         wp_register_script(

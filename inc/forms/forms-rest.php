@@ -42,9 +42,13 @@
  * the pipeline for the too_fast signal. A submission a site rule blocks
  * (roci_forms_verdict) gets the same 200 success as the honeypot.
  *
+ * 1.4.0 (8.24.0) — the error reply gains `lines`: field id => the summary
+ * line ("{Label}: {message}", roci_form_summary_lines()), so forms.js draws
+ * the summary with the page's own text.
+ *
  * File:    inc/forms/forms-rest.php
- * Version: 1.3.1
- * Updated: 2026-12-10
+ * Version: 1.4.0
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -110,6 +114,9 @@ function roci_forms_rest_submit( $request ) {
             'ok'      => false,
             'form'    => $form['id'],
             'errors'  => (object) $outcome['errors'],
+            // 1.4.0 (8.24.0): each field's summary line, "{Label}: {message}",
+            // built by the same function as the page's summary.
+            'lines'   => (object) roci_form_summary_lines( $form, $outcome['errors'] ),
             'notes'   => array_values( $outcome['notes'] ),
             'summary' => roci_form_errors_title( count( $outcome['errors'] ) + count( $outcome['notes'] ) ),
         ), 422 );

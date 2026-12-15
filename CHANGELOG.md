@@ -4,6 +4,42 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.24.0] — 2026-12-15
+
+**FEAT: contact forms mark the optional fields instead of the required ones, their error messages are shorter and the error summary names each field; all form copy can be changed with one filter.**
+
+**In plain English (2026-12-15):** Contact forms now say which fields are optional instead of which are required, and their error messages are shorter and name the field. This makes them easier to use with screen readers.
+
+**Child action:** If the child overrides template-parts/form.php, add the optional marker, the intro line, aria-describedby/aria-invalid and the field-named error summary, or remove the override. Check that no form field id is hp, errors, success or intro, or ends in -help or -error; such fields are now dropped.
+
+MINOR. Front end, forms only. A child that styled `.roci-form__note` or `.roci-form__required` moves those rules to `.roci-form__intro` and `.roci-form__optional`.
+
+### Optional, not required (`template-parts/form.php` 1.2.0)
+
+- **A field that is not required has "(optional)" inside its `<label>`** (`span.roci-form__optional`), so it is read with the field's name. "(required)" (`.roci-form__required`) is gone, and there is no asterisk.
+- **A form with at least one optional field opens with "All fields are required unless marked optional."** (`p.roci-form__intro`, id `roci-form-{id}-intro`), inside the `<form>`, before the first field. A form where every field is required doesn't print it. It replaces "Fields marked (required) must be filled in." (`.roci-form__note`).
+- **Every required control carries `required` as well as `aria-required="true"`.** The form keeps `novalidate`, so the browser shows no bubbles of its own: every message is still the site's.
+- **`intro` is a reserved field id** (`inc/forms/forms-registry.php` 1.2.0), with `hp`, `errors`, `success` and any id ending in `-help` or `-error`. A field declared with one is dropped, with a `WP_DEBUG` notice.
+
+### Errors
+
+- **Messages no longer repeat the label.** A required field left empty says "Fill this in." A select says "Choose one." when its label ends in "?", else "Choose an option.", also when a value that isn't one of its options is sent. The email, web address and length messages are unchanged.
+- **Each error-summary line names its field: "{Label}: {message}"**, with the declared label (never "(optional)"), and links to the control. The page POST prints it, and the background submit's reply carries the same lines (`lines`, `inc/forms/forms-rest.php` 1.4.0), built by one function, so both paths say exactly the same words.
+- **`aria-describedby` lists the help id, then the error id, and only ids that exist; a field with an error has `aria-invalid="true"`.** `forms.js` 1.4.0 now removes it as the visitor fixes the field: once the field looks valid by the server's rules, it loses `aria-invalid`, its message, the error id in `aria-describedby` and `--invalid`. The server checks everything again on the next send.
+- **Colour is never the only sign:** each error is a text message above its field and a line in the summary.
+
+### One filter for all form copy (`inc/forms/forms-render.php` 1.4.0)
+
+- **`roci_form_strings()` holds every string the parent's forms print**, through one filter, `roci_form_strings` (an array): `intro`, `optional`, `select_question`, `select_default`, `required`, `too_long`, `email`, `url`, `rate_limited`, `summary_line`, `errors_title` (plural-aware), `error_prefix`, `select_prompt`, `sending` and `honeypot`. Every default goes through `__()` with the `rocinante` text domain. A key the filter drops, or sets to something that isn't a string, gets its default back. The bot-check providers keep their own messages.
+- **`forms.js` gets its strings from PHP** (`rociForms`, `functions.php` 1.36.1) and has no copies of its own.
+- New helpers: `roci_form_string()`, `roci_form_select_error()`, `roci_form_summary_line()` / `roci_form_summary_lines()` and `roci_form_has_optional()`. `inc/forms/forms-handler.php` 1.6.0 reads its messages from them.
+
+### Styles (Build `components/_forms.scss` 1.1.0)
+
+- "(optional)" is never smaller than 13px (`max(1.3rem, 0.875em)`) and the intro line never smaller than 16px (`max(1.6rem, 1em)`), under `:where()` like the rest of the forms' structure, one compound per `:where()`. `dist/css/style.css` gains those two rules (13,064 → 13,214 bytes); nothing else in it changed.
+
+---
+
 ## [8.23.3] — 2026-12-15
 
 **FIX: the honeypot repeated a form field's id; the Pages list's status tabs jumped back to All under Fauxlders. BUILD: the stylesheet builder moves to clean-css 5 and checks it keeps every @container rule.**
