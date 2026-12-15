@@ -4,6 +4,27 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.25.0] — 2026-12-15
+
+**FEAT: llms.txt lists entries from public custom post types, each in its own section after Pages and Posts.**
+
+**In plain English (2026-12-15):** The site's llms.txt now lists entries from custom content types such as case studies, not just pages and posts.
+
+**Child action:** None. Public custom post types now appear in llms.txt automatically; use the roci_llms_post_types filter to change which ones.
+
+MINOR. Only `/llms.txt` changes, and only on a site that serves it (Theme Settings → SEO → "Serve /llms.txt").
+
+- **Public custom post types get their own sections** (`inc/llms-txt.php` 1.1.0). Until now the automatic file listed Pages and Posts only, so a custom post type's entries were missing and only its landing page showed. A type qualifies when it is public, publicly queryable and viewable (`is_post_type_viewable()`), and is not built in. Each one gets a `## {plural label}` section, from the type's own `labels->name`, after Pages and Posts, in the order the types were registered.
+- **The same rules as Pages and Posts.** Inside a section: published only, no password-protected entries, nothing whose robots value is `noindex`, the same `- [Title](URL): meta description` line, newest first. A type with nothing to list gets no section. All sections share the existing 40-link cap (`roci_llms_max_links`), filled in section order, so custom types come last.
+- **Never listed:** media (`attachment`), form submissions (`roci_submission`), and any type that isn't viewable. These stay out even if `roci_llms_post_types` returns them, and a type the filter returns twice gets one section.
+- **`roci_llms_post_types` now receives the full default list** (`page`, `post`, then each qualifying custom type), so a child can add a type or remove one. A child that already added a type keeps it; it now gets one section, not two.
+- **New filter `roci_llms_include_post( true, $post_id, $type )`.** Return false to leave out one published, indexable entry, for a child whose own rules hide some entries from visitors.
+- **Caching: nothing to purge.** The file is built on every request and sent with no-cache headers, so a newly published entry shows on the next request. Saving Theme Settings → SEO still purges the page cache, as before.
+- **A physical `llms.txt` still wins.** The web server answers it before WordPress loads, so a site with its own file sees no change. "Custom llms.txt" in the SEO tab still replaces the whole automatic file.
+- **The SEO tab's note** names public content types (`inc/theme-settings/tabs/tab-seo.php` 1.4.2).
+
+---
+
 ## [8.24.2] — 2026-12-15
 
 **FIX: without JavaScript, forms show the site's own error summary again instead of the browser's pop-up; web address fields accept an address typed without https://; no redundant aria-required.**

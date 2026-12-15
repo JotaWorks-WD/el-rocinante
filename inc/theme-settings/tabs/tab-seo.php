@@ -14,9 +14,12 @@
  * 1.4.0 (El Rocinante 8.9.0): the Maintenance mode section moved to its own
  * tab (tabs/tab-maintenance.php, option roci_maintenance).
  *
+ * 1.4.2 (El Rocinante 8.25.0): the llms.txt note names public content types
+ * too (the file now lists custom post types as well).
+ *
  * File:    inc/theme-settings/tabs/tab-seo.php
- * Version: 1.4.1
- * Updated: 2026-12-10
+ * Version: 1.4.2
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -69,7 +72,7 @@ $llms_override = isset( $seo['llms_override'] ) ? (string) $seo['llms_override']
             <?php if ( '1' === $llms_enabled ) : ?>
                 <p class="roci-note"><a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( home_url( '/llms.txt' ) ); ?></a></p>
             <?php endif; ?>
-            <p class="roci-note"><?php esc_html_e( 'Off by default. When on, /llms.txt is built automatically from published pages and posts.', 'rocinante' ); ?></p>
+            <p class="roci-note"><?php esc_html_e( 'Off by default. When on, /llms.txt is built automatically from published pages, posts and other public content types.', 'rocinante' ); ?></p>
             <p class="roci-note"><?php esc_html_e( 'A physical llms.txt file in the site root always wins. Never served while "Discourage search engines" is on (Settings → Reading).', 'rocinante' ); ?></p>
             <p><label for="roci_llms_override"><?php esc_html_e( 'Custom llms.txt (optional)', 'rocinante' ); ?></label></p>
             <textarea name="roci_seo[llms_override]" id="roci_llms_override" class="large-text code" rows="8"><?php echo esc_textarea( $llms_override ); ?></textarea>

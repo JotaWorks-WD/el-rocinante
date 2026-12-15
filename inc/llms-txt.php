@@ -29,19 +29,32 @@
  * which 404s /llms.txt exactly as before.
  *
  * Filters:
- *   roci_llms_post_types( array( 'page', 'post' ) ) — the sections, in order.
- *     Each type gets its own "## {plural label}" section.
+ *   roci_llms_post_types( array( 'page', 'post', …public custom types ) ) —
+ *     the sections, in order. Each type gets its own "## {plural label}"
+ *     section, from the type's labels->name.
+ *   roci_llms_include_post( true, $post_id, $type ) — false leaves one
+ *     published, indexable item out (a child's own visibility rule).
  *   roci_llms_max_links( 40 ) — the total number of links across sections.
  *   roci_llms_txt( $text ) — the final text, last word.
  * None is memoized.
+ *
+ * NOT CACHED. The file is built on every request and sent with no-cache
+ * headers, so a saved post shows on the next request; only the Theme
+ * Settings → SEO save purges the page cache (in case a cache kept a copy).
  *
  * 1.0.1 (El Rocinante 8.12.2): the SEO-save purge calls
  * roci_purge_page_cache( 'llms-txt' ), a full purge, instead of LiteSpeed's
  * per-URL litespeed_purge_url.
  *
+ * 1.1.0 (El Rocinante 8.25.0): public custom post types get their own
+ * sections after Pages and Posts (roci_llms_txt_public_types()), in
+ * registration order. attachment and roci_submission never appear, whatever
+ * the filter returns, nor any type that is not viewable. New filter
+ * roci_llms_include_post.
+ *
  * File:    inc/llms-txt.php
- * Version: 1.0.2
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-15
  *
  * @package ElRocinante
  */
@@ -71,15 +84,67 @@ function roci_llms_txt_enabled() {
 // ============================================================
 
 /**
+ * roci_llms_txt_excluded_types()
+ *
+ * Internal. Types never listed: media files and the forms module's private
+ * submissions.
+ *
+ * @return string[]
+ */
+function roci_llms_txt_excluded_types() {
+    return array( 'attachment', 'roci_submission' );
+}
+
+/**
+ * roci_llms_txt_public_types()
+ *
+ * Internal. The custom post types that qualify on their own, in registration
+ * order: public, publicly_queryable, viewable (is_post_type_viewable()), not
+ * built in, and not excluded. Built-in types other than page and post are
+ * never added here.
+ *
+ * @return string[]
+ */
+function roci_llms_txt_public_types() {
+    $types = array();
+
+    foreach ( get_post_types( array( 'public' => true, '_builtin' => false ), 'objects' ) as $name => $object ) {
+        if ( in_array( $name, roci_llms_txt_excluded_types(), true ) ) {
+            continue;
+        }
+        if ( empty( $object->publicly_queryable ) || ! is_post_type_viewable( $object ) ) {
+            continue;
+        }
+
+        $types[] = (string) $name;
+    }
+
+    return $types;
+}
+
+/**
  * roci_llms_txt_post_types()
+ *
+ * Pages, Posts, then every qualifying public custom type, through
+ * roci_llms_post_types. Whatever the filter returns, a type is kept only
+ * when it exists, is viewable and is not excluded; duplicates are dropped.
  *
  * @return string[] Registered post types to list, in section order.
  */
 function roci_llms_txt_post_types() {
-    $types = apply_filters( 'roci_llms_post_types', array( 'page', 'post' ) );
-    $types = is_array( $types ) ? array_values( array_filter( $types, 'is_string' ) ) : array();
+    $types = apply_filters( 'roci_llms_post_types', array_merge( array( 'page', 'post' ), roci_llms_txt_public_types() ) );
+    $types = is_array( $types ) ? array_values( array_unique( array_filter( $types, 'is_string' ) ) ) : array();
+    $out   = array();
 
-    return array_values( array_filter( $types, 'post_type_exists' ) );
+    foreach ( $types as $type ) {
+        if ( ! post_type_exists( $type ) || in_array( $type, roci_llms_txt_excluded_types(), true ) || ! is_post_type_viewable( $type ) ) {
+            continue;
+        }
+
+        $out[] = $type;
+    }
+
+    return $out;
 }
 
 /**
@@ -176,6 +241,9 @@ function roci_llms_txt_build() {
                 break;
             }
             if ( false !== strpos( (string) roci_effective_robots( $id ), 'noindex' ) ) {
+                continue;
+            }
+            if ( ! apply_filters( 'roci_llms_include_post', true, $id, $type ) ) {
                 continue;
             }
 
