@@ -17,9 +17,12 @@
  * / roci_footer_blurb()); the Footer Logo's fallback is real now
  * (roci_footer_logo_url()). Text only.
  *
+ * v1.2.3 (El Rocinante 8.28.0): the Credit note says the link carries UTM
+ * tags (roci_footer_credit_utm changes them). Text only.
+ *
  * File:    inc/theme-settings/tabs/tab-footer.php
- * Version: 1.2.2
- * Updated: 2026-12-10
+ * Version: 1.2.3
+ * Updated: 2026-12-19
  *
  * @package ElRocinante
  */
@@ -73,7 +76,7 @@ $footer_logo = isset( $footer['logo_url'] ) ? $footer['logo_url'] : '';
                     <option value="<?php echo esc_attr( $roci_value ); ?>" <?php selected( $roci_credit, $roci_value ); ?>><?php echo esc_html( $roci_label ); ?></option>
                 <?php endforeach; ?>
             </select>
-            <p class="roci-note"><?php esc_html_e( 'A credit line linking to https://jota.works, printed after the copyright line. A theme that overrides the footer part shows it only where it calls roci_footer_credit().', 'rocinante' ); ?></p>
+            <p class="roci-note"><?php esc_html_e( 'A credit line linking to https://jota.works, printed after the copyright line. The link carries UTM tags (source: this site\'s domain; medium: referral; campaign: footer-credit). A theme that overrides the footer part shows it only where it calls roci_footer_credit().', 'rocinante' ); ?></p>
         </td>
     </tr>
     <tr>

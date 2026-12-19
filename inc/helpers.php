@@ -7,7 +7,7 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.27.0
+ * Version: 1.28.0
  * Updated: 2026-12-19
  *
  * @package ElRocinante
@@ -27,7 +27,8 @@
  *   jw_link_atts()                 — Returns target + rel attribute string for external links
  *   jw_new_tab_note()              — SR-only "(opens in a new tab)" for links that open a new tab
  *   roci_footer_credit_options()   — The footer credit choices (none / built / powered), one list for the tab + sanitiser
- *   roci_footer_credit()           — The footer credit line (Theme Settings → Footer), '' for None; one rel incl. nofollow; the child's own words via $args / roci_footer_credit_text (v1.27.0)
+ *   roci_footer_credit()           — The footer credit line (Theme Settings → Footer), '' for None; one rel incl. nofollow; the child's own words via $args / roci_footer_credit_text (v1.27.0); UTM-tagged link, roci_footer_credit_utm (v1.28.0)
+ *   roci_footer_credit_tagged_url() — (internal) The credit link with its UTM parameters (v1.28.0)
  *   roci_footer_tagline()          — Footer → Tagline, or a default (v1.24.0)
  *   roci_footer_blurb()            — Footer → Blurb, or a default (v1.24.0)
  *   roci_footer_logo_url()         — Footer → Footer Logo, else the site logo, else '' (v1.24.0)
@@ -1322,7 +1323,7 @@ function roci_footer_credit_options() {
  * The footer credit line from Theme Settings → Footer → Credit, as HTML, or
  * '' when it is None (the default — an untouched site shows nothing).
  *
- *   <span class="footer-credit">Built by <a href="https://jota.works" rel="nofollow noopener noreferrer" target="_blank">Jota Works<span class="screen-reader-text"> (opens in a new tab)</span></a></span>
+ *   <span class="footer-credit">Built by <a href="https://jota.works?utm_source=example.com&#038;utm_medium=referral&#038;utm_campaign=footer-credit" rel="nofollow noopener noreferrer" target="_blank">Jota Works<span class="screen-reader-text"> (opens in a new tab)</span></a></span>
  *
  * The parent's footer part prints it after the copyright line. A child that
  * overrides template-parts/footer/site-footer.php echoes this where its
@@ -1348,8 +1349,14 @@ function roci_footer_credit_options() {
  * Then roci_footer_credit_text( array( 'lead' => …, 'name' => … ), $credit )
  * has the last word ($credit is the stored 'built' / 'powered'). Both values
  * are plain text, escaped here. The link's URL, target and rel stay the
- * parent's, and there is no settings field for the words. With no argument
- * and no filter the output is byte-identical to 8.26.0.
+ * parent's, and there is no settings field for the words.
+ *
+ * UTM TAGS (v1.28.0, El Rocinante 8.28.0). The link carries
+ * utm_source={this site's host, no www}, utm_medium=referral and
+ * utm_campaign=footer-credit, so visits from each site show up in analytics.
+ * roci_footer_credit_utm( $params, $credit ) changes them; an empty array
+ * switches them off and prints the bare URL. See
+ * roci_footer_credit_tagged_url(). Text, target and rel are unchanged.
  *
  * @param  array $args Optional. 'lead', 'name' (plain text).
  * @return string      HTML — echo as-is; '' for None.
@@ -1388,6 +1395,7 @@ function roci_footer_credit( $args = array() ) {
 
     $url      = 'https://jota.works';
     $external = roci_is_external_link( $url );
+    $url      = roci_footer_credit_tagged_url( $url, $external, $credit );
     $rel      = array();
 
     if ( $external && '1' !== (string) roci_setting( 'footer', 'credit_follow', '' ) ) {
@@ -1407,6 +1415,71 @@ function roci_footer_credit( $args = array() ) {
         esc_html( $words['name'] ),
         jw_new_tab_note( $url )
     );
+}
+
+/**
+ * roci_footer_credit_tagged_url( $url, $external, $credit )
+ *
+ * INTERNAL — the footer credit's link with its UTM parameters (v1.28.0,
+ * El Rocinante 8.28.0). roci_footer_credit() calls it; a child never does.
+ *
+ * Defaults, only when the link is EXTERNAL (on the credited site itself the
+ * link is internal, and a UTM tag on an internal link starts a new analytics
+ * session):
+ *
+ *   utm_source   this site's host from home_url(), lowercased, without "www."
+ *                (left out if home_url() has no host)
+ *   utm_medium   referral
+ *   utm_campaign footer-credit
+ *
+ * Then roci_footer_credit_utm( $params, $credit ) has the last word: change,
+ * add or drop keys; return array() for the bare URL (also the default on the
+ * credited site itself, where a child may still return tags). Keys keep
+ * letters, digits, "_" and "-" only; a non-scalar or empty value drops its
+ * key; a non-array return falls back to the defaults. Values are
+ * rawurlencode()d and added with add_query_arg(), which keeps any query the
+ * URL already has and replaces a key already on it. The result is RAW: the
+ * caller escapes it (esc_url()) at output.
+ *
+ * @param  string $url      The base link.
+ * @param  bool   $external Whether the link leaves this site.
+ * @param  string $credit   The stored credit ('built' / 'powered').
+ * @return string           The tagged URL, unescaped.
+ */
+function roci_footer_credit_tagged_url( $url, $external, $credit ) {
+
+    $defaults = array();
+
+    if ( $external ) {
+        $host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+        $host = preg_replace( '/^www\./', '', $host );
+
+        if ( '' !== $host ) {
+            $defaults['utm_source'] = $host;
+        }
+        $defaults['utm_medium']   = 'referral';
+        $defaults['utm_campaign'] = 'footer-credit';
+    }
+
+    $params = apply_filters( 'roci_footer_credit_utm', $defaults, $credit );
+
+    if ( ! is_array( $params ) ) {
+        $params = $defaults;
+    }
+
+    $query = array();
+
+    foreach ( $params as $key => $value ) {
+        $key = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $key );
+
+        if ( '' === $key || ! is_scalar( $value ) || '' === trim( (string) $value ) ) {
+            continue;
+        }
+
+        $query[ $key ] = rawurlencode( trim( (string) $value ) );
+    }
+
+    return $query ? add_query_arg( $query, $url ) : $url;
 }
 
 

@@ -4,6 +4,35 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.28.0] — 2026-12-19
+
+**FEAT: UTM tags on the footer credit link.**
+
+**In plain English (2026-12-19):** The 'Website by' link in each site's footer now carries tracking tags, so visits from client sites show up in analytics.
+
+**Child action:** None. A child with a hand-typed credit link can switch to roci_footer_credit() to get the tagged link.
+
+MINOR. One new filter and one internal helper; the line's text, target and `rel` are unchanged. The link's URL changes on every site with the credit on.
+
+### Footer credit: tagged link
+
+- **`roci_footer_credit()`** (`inc/helpers.php` 1.28.0) now links with three query parameters:
+  - `utm_source`: the site's host from `home_url()`, lowercased, without a leading `www.`;
+  - `utm_medium`: `referral`;
+  - `utm_campaign`: `footer-credit`.
+- **New filter `roci_footer_credit_utm( $params, $credit )`** has the last word: change, add or drop keys, or return an empty array for the bare URL (the 8.27.0 output). Keys keep letters, digits, `_` and `-`; a non-scalar or empty value drops its key; anything but an array falls back to the defaults.
+- **How the URL is built** (the internal `roci_footer_credit_tagged_url()`): values are `rawurlencode()`d and added with `add_query_arg()`, which keeps a query already on the URL and replaces a repeated key; `esc_url()` at output.
+- **Not on the credited site itself.** There the credit is an internal link (no new tab, no `rel`), and a UTM tag on an internal link starts a new analytics session, so the default there is no tags. The filter can still add them.
+- **Unchanged:** Theme Settings → Footer → Credit decides whether the line prints (None prints nothing) and whether the link is followed; the words (8.27.0 argument and filter), the target, the `rel` and the new-tab note.
+- **`inc/theme-settings/tabs/tab-footer.php` 1.2.3:** the Credit note says the link carries UTM tags. Text only.
+
+### Checks
+
+- `php -l` clean on both files.
+- Harness (12 checks: the three default parameters and the host, `www.` stripped, the filter changing and adding parameters, an empty array giving the bare URL, a hostile value staying encoded, the exact markup with `&#038;`, None, the 8.27.0 wording, an existing query kept, no tags on a same-host link): 12 pass; against 8.27.0, 9 fail.
+
+---
+
 ## [8.27.0] — 2026-12-19
 
 **FEAT/FIX: no `role="list"` in the top bar, the footer credit takes a child's own wording, and the SEO Health panel warns when pasted schema repeats a node the theme already prints.**
