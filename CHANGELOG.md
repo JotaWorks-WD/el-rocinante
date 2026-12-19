@@ -4,6 +4,30 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.28.1] — 2026-12-19
+
+**FIX: a Child action that starts with "None." no longer counts as an action.**
+
+**In plain English (2026-12-19):** The catch-up check no longer counts releases that need no site changes as needing action.
+
+**Child action:** None.
+
+PATCH. One new helper; no markup, setting or child-facing output changes. Some sites' "N with a child action" count goes down.
+
+### One test for "no action"
+
+- **New `roci_catch_up_is_none( $action )`** (`inc/catch-up.php` 1.1.0): with backticks removed and the text trimmed, an action that starts with `none` (any case) followed by the end of the text, `.` or `:` is no action: `None.`, `None`, `none:`, `None. Optional: …`. Anything else is an action: `Nonetheless, …`, `none (opt-in)`, or an entry with no Child action line.
+- **Used everywhere the decision is made.** `roci_catch_up_parse()` calls it, so `wp roci catch-up` (its summary line and table, and `--all`), the Site Health test and Info section and the Dashboard status count agree. `inc/version-status.php` 1.0.1 calls it for the Dashboard's "View changes" entries, which are dimmed when there's no action. The two places used to carry their own copies of the old test.
+- **Before:** only a bare `none` or `none.` was no action, so a `None. <note>` line counted as pending. In this CHANGELOG that was 8.25.0, 8.26.0 and 8.28.0; they now count as no action.
+- **The text is kept as written.** A `None. …` note still shows in the table, Site Health and the Dashboard.
+
+### Checks
+
+- `php -l` clean on both files.
+- Harness (17 checks: `None.`, `None`, `none:` and `None. More text` are no action, `Nonetheless, do X` and `Update the selector` are actions, each through both the catch-up parser and the Dashboard entries; the note's text kept in both; the status counts and the summary line, "6 releases behind, 2 with a child action"; the shared helper exists): 17 pass; against 8.28.0, 7 fail.
+
+---
+
 ## [8.28.0] — 2026-12-19
 
 **FEAT: UTM tags on the footer credit link.**

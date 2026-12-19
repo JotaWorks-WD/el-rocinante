@@ -22,7 +22,8 @@
  *     On failure: the summary and a link to the repo CHANGELOG. Never on a
  *     Dashboard load. Without JavaScript the disclosure holds that link.
  *   - child behind the installed parent: the local CHANGELOG entries after
- *     El Rocinante Tested, each Child action highlighted, "none" dimmed.
+ *     El Rocinante Tested, each Child action highlighted, no-action ones
+ *     ("None", "None. …": roci_catch_up_is_none(), 1.0.1) dimmed.
  *
  * THE WRAP. On wp_dashboard_setup, priority 999 (after core and plugins):
  * dashboard_site_health is looked up in $wp_meta_boxes['dashboard'] in every
@@ -41,8 +42,8 @@
  * HTML passes through.
  *
  * File:    inc/version-status.php
- * Version: 1.0.0
- * Updated: 2026-12-12
+ * Version: 1.0.1
+ * Updated: 2026-12-19
  *
  * @package ElRocinante
  */
@@ -137,7 +138,7 @@ function roci_version_status_entries( $markdown ) {
             'version' => $parts[ $i ],
             'date'    => preg_match( '/(\d{4}-\d{2}-\d{2})/', $parts[ $i + 1 ], $d ) ? $d[1] : '',
             'action'  => $action,
-            'none'    => 'none' === strtolower( rtrim( str_replace( '`', '', $action ), '. ' ) ),
+            'none'    => roci_catch_up_is_none( $action ),
             'body'    => trim( preg_replace( '/\n---\s*$/', '', $body ) ),
         );
     }

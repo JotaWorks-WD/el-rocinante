@@ -24,12 +24,20 @@
  * cached in a transient keyed on the parent version and the file's mtime, so
  * a deploy or an edit re-parses it.
  *
+ * NO ACTION (1.1.0): roci_catch_up_is_none() is the one test, used here and
+ * by the Dashboard block (inc/version-status.php). An action that starts with
+ * "none" (any case) followed by the end of the line, "." or ":" is no action:
+ * "None.", "none", "None:", "None. A note…". Anything else is an action,
+ * "Nonetheless, …" included. The text is kept as written either way, so a
+ * "None. …" note still shows. (Before 1.1.0 only a bare "none" / "none." was
+ * no action, so "None. <note>" was counted as pending.)
+ *
  * UP TO DATE: a parent-only site (no child theme), or a child whose header is
  * the parent's version or later.
  *
  * File:    inc/catch-up.php
- * Version: 1.0.0
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-19
  *
  * @package ElRocinante
  */
@@ -112,11 +120,28 @@ function roci_catch_up_parent_version() {
 // ============================================================
 
 /**
+ * Whether a Child action line means "nothing to do".
+ *
+ * True when the text, backticks removed and trimmed, starts with "none" (any
+ * case) followed by the end of the text, "." or ":". "None. Optional: …" is
+ * no action; "Nonetheless, …", "none (…)" and '' (no line) are actions. The
+ * one test behind wp roci catch-up, Site Health and the Dashboard block.
+ *
+ * @param  string $action The Child action text.
+ * @return bool
+ */
+function roci_catch_up_is_none( $action ) {
+    $action = trim( str_replace( '`', '', (string) $action ) );
+
+    return 1 === preg_match( '/^none(?:[.:]|$)/i', $action );
+}
+
+/**
  * Parses CHANGELOG.md text into releases, newest first, down to the floor.
  *
  * Each release: version, date ('' when the heading has none), action (the
  * Child action text with Markdown backticks removed; '' when the entry has no
- * line) and none (true only for "none").
+ * line) and none (roci_catch_up_is_none()).
  *
  * @param  string $markdown
  * @return array[]
@@ -145,7 +170,7 @@ function roci_catch_up_parse( $markdown ) {
             'version' => $version,
             'date'    => $date,
             'action'  => $action,
-            'none'    => 'none' === strtolower( rtrim( $action, '. ' ) ),
+            'none'    => roci_catch_up_is_none( $action ),
         );
     }
 
@@ -195,7 +220,7 @@ function roci_catch_up_releases() {
  *     @type bool        $up_to_date     Parent-only, or tested at the parent's version or later.
  *     @type int         $behind         Releases listed.
  *     @type array[]     $releases       Releases after the tested version (all since the floor when not recorded), newest first.
- *     @type int         $pending        Releases listed whose Child action is not "none".
+ *     @type int         $pending        Releases listed whose Child action is not no-action (roci_catch_up_is_none()).
  * }
  */
 function roci_catch_up_status() {
