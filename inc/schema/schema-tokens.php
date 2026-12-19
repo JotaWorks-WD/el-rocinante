@@ -22,9 +22,18 @@
  * means the same paste is correct on staging and on the live domain
  * without a search-replace.
  *
+ * DUPLICATE NODES (v1.2.0, El Rocinante 8.27.0). A paste can repeat a node
+ * the parent already prints for the same post — a FAQPage beside
+ * jw_faq_schema(), a WebSite, the business node — and the page then publishes
+ * two. roci_schema_parent_nodes() lists what the parent prints for a post;
+ * roci_schema_duplicate_warnings() compares a paste with it. The SEO Health
+ * panel shows the same warnings live (its JS mirrors the node walk in
+ * roci_schema_json_node_types(); change the two together). A warning never
+ * blocks a save, and the paste still prints.
+ *
  * File:    inc/schema/schema-tokens.php
- * Version: 1.1.1
- * Updated: 2026-12-10
+ * Version: 1.2.0
+ * Updated: 2026-12-19
  *
  * @package ElRocinante
  */
@@ -166,4 +175,156 @@ function roci_schema_json_for_output( $json ) {
     }
 
     return $output;
+}
+
+
+/**
+ * The @type values of a pasted schema's NODES (v1.2.0).
+ *
+ * A node is the top-level object, each object of a top-level array, and each
+ * object in a node's @graph. Nested values (a publisher, an address, an
+ * acceptedAnswer) are not nodes and are not counted: a reference such as
+ * "publisher": { "@type": "Organization" } is not a second organisation.
+ *
+ * The SEO Health panel's JS walks the same way (schemaNodeTypes()); change
+ * the two together.
+ *
+ * @param  string $json Raw field value, possibly containing tokens.
+ * @return string[]|null The types, unique, in order; null when the expanded
+ *                       string is not valid JSON; array() for an empty field.
+ */
+function roci_schema_json_node_types( $json ) {
+
+    if ( ! is_string( $json ) || '' === trim( $json ) ) {
+        return array();
+    }
+
+    $data = json_decode( roci_expand_schema_tokens( $json ), true );
+
+    if ( JSON_ERROR_NONE !== json_last_error() ) {
+        return null;
+    }
+
+    // array_is_list() is PHP 8.1; the theme supports 8.0.
+    $is_list = function ( $value ) {
+        return is_array( $value ) && array_keys( $value ) === array_keys( array_values( $value ) );
+    };
+
+    $types = array();
+    $nodes = $is_list( $data ) ? $data : array( $data );
+
+    while ( $nodes ) {
+        $node = array_shift( $nodes );
+
+        if ( ! is_array( $node ) || $is_list( $node ) ) {
+            continue;
+        }
+
+        if ( isset( $node['@type'] ) ) {
+            foreach ( (array) $node['@type'] as $type ) {
+                if ( is_string( $type ) && '' !== $type ) {
+                    $types[] = $type;
+                }
+            }
+        }
+
+        if ( isset( $node['@graph'] ) && is_array( $node['@graph'] ) ) {
+            foreach ( $is_list( $node['@graph'] ) ? $node['@graph'] : array( $node['@graph'] ) as $child ) {
+                $nodes[] = $child;
+            }
+        }
+    }
+
+    return array_values( array_unique( $types ) );
+}
+
+
+/**
+ * The schema nodes the parent itself prints for a post (v1.2.0).
+ *
+ * @type => why the parent prints it, as one sentence for the warning:
+ *
+ *   FAQPage    the post has complete FAQ Items (roci_get_faq_items()):
+ *              jw_faq_schema() prints it where the FAQ renders.
+ *   WebSite    every page (header.php, filter roci_website_schema).
+ *   the business node's types, on the FRONT PAGE only, when Theme Settings →
+ *              Business → Name is set: the type the Business tab chose
+ *              (roci_business_types()) and its pair — Organization, or
+ *              LocalBusiness for a TouristAttraction. The node prints on
+ *              every page; a second page may describe another business on
+ *              purpose, so only the front page is checked.
+ *
+ * Nothing while an SEO plugin owns the structured data
+ * (roci_seo_plugin_active()): the parent prints none of these then.
+ * BlogPosting is not listed: the article node already steps aside for a
+ * pasted Article-family type (roci_schema_has_article_type()).
+ *
+ * Filter roci_schema_parent_nodes( $nodes, $post_id ) — a child that prints
+ * its own node adds it, so a paste of that node warns too.
+ *
+ * @param  int $post_id Post ID (0 on a new post: no FAQ, not the front page).
+ * @return array<string, string>
+ */
+function roci_schema_parent_nodes( $post_id ) {
+
+    $post_id = (int) $post_id;
+    $nodes   = array();
+
+    if ( function_exists( 'roci_seo_plugin_active' ) && roci_seo_plugin_active() ) {
+        return (array) apply_filters( 'roci_schema_parent_nodes', $nodes, $post_id );
+    }
+
+    if ( $post_id && function_exists( 'roci_get_faq_items' ) && roci_get_faq_items( $post_id ) ) {
+        $nodes['FAQPage'] = __( 'The theme already prints FAQPage for this page from its FAQ Items.', 'rocinante' );
+    }
+
+    $nodes['WebSite'] = __( 'The theme already prints the WebSite node on every page.', 'rocinante' );
+
+    if ( $post_id && $post_id === (int) get_option( 'page_on_front' ) && '' !== (string) roci_setting( 'business', 'name' ) ) {
+        $map  = function_exists( 'roci_business_types' ) ? roci_business_types() : array();
+        $slug = roci_setting( 'business', 'type', 'general' );
+        $type = isset( $map[ $slug ]['schema'] ) && is_string( $map[ $slug ]['schema'] ) ? $map[ $slug ]['schema'] : 'LocalBusiness';
+        $pair = 'TouristAttraction' === $type ? 'LocalBusiness' : 'Organization';
+        $note = __( 'The theme already prints the business node on every page, from Theme Settings → Business.', 'rocinante' );
+
+        $nodes[ $type ] = $note;
+        $nodes[ $pair ] = $note;
+    }
+
+    $nodes = apply_filters( 'roci_schema_parent_nodes', $nodes, $post_id );
+
+    return is_array( $nodes ) ? $nodes : array();
+}
+
+
+/**
+ * Warnings for a pasted schema that repeats a parent node, or does not parse
+ * (v1.2.0). Warn, never block: the caller shows them; nothing is stripped.
+ *
+ * Invalid JSON returns ONE warning of its own and no duplicate check (there
+ * is nothing to compare). Each repeated @type returns one warning naming the
+ * node and saying which to remove: the pasted one in this field.
+ *
+ * @param  string $json    Raw field value, possibly containing tokens.
+ * @param  int    $post_id The post the field belongs to.
+ * @return string[]        Plain-text messages; array() when there is nothing to say.
+ */
+function roci_schema_duplicate_warnings( $json, $post_id ) {
+
+    $types = roci_schema_json_node_types( $json );
+
+    if ( null === $types ) {
+        return array( __( 'The Schema JSON-LD is not valid JSON, so the theme does not print it. Fix the JSON, or empty the field.', 'rocinante' ) );
+    }
+
+    $warnings = array();
+
+    foreach ( roci_schema_parent_nodes( $post_id ) as $type => $reason ) {
+        if ( in_array( $type, $types, true ) ) {
+            /* translators: 1: why the theme prints the node, 2: the schema type, e.g. FAQPage. */
+            $warnings[] = sprintf( __( 'Duplicate %2$s: %1$s Remove the %2$s node from this Schema JSON-LD field.', 'rocinante' ), $reason, $type );
+        }
+    }
+
+    return $warnings;
 }

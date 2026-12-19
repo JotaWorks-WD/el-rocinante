@@ -16,9 +16,16 @@
  * signature is kept: metabox-seo-fields.php passes the same value to this
  * panel and to the preview, which does use it.
  *
+ * v1.3.0 (El Rocinante 8.27.0): the Schema section warns, one line per node,
+ * when the paste repeats a node the theme already prints for this post
+ * (FAQPage with FAQ Items, WebSite, the business node on the front page):
+ * roci_schema_parent_nodes() is passed in, and schemaNodeTypes() mirrors
+ * roci_schema_json_node_types(). Warn only: the save and the output are
+ * unchanged. The JSON error text is now escaped before it is shown.
+ *
  * File:    inc/metabox/metabox-seo-health.php
- * Version: 1.2.4
- * Updated: 2026-12-10
+ * Version: 1.3.0
+ * Updated: 2026-12-19
  *
  * @package ElRocinante
  */
@@ -43,11 +50,18 @@ function roci_seo_health_html( $default_og_image ) {
     // loaded, so the type comes from the edit screen's ?post= ID — the same
     // value the JS reads as postId. A type with show_in_rest false gets no
     // route, and the JS degrades exactly as it does on a failed fetch.
-    $roci_rest_route = '';
-    $roci_rest_nonce = '';
+    $roci_rest_route   = '';
+    $roci_rest_nonce   = '';
+    $roci_parent_nodes = array();
 
     if ( is_admin() ) {
         $roci_edit_id   = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only: selects the REST route for the post being edited.
+
+        // DUPLICATE SCHEMA (v1.3.0): the nodes the parent prints for this
+        // post, for the live "Schema duplicates a theme node" check below.
+        if ( function_exists( 'roci_schema_parent_nodes' ) ) {
+            $roci_parent_nodes = roci_schema_parent_nodes( $roci_edit_id );
+        }
         $roci_edit_type = $roci_edit_id ? get_post_type( $roci_edit_id ) : '';
         $roci_type_obj  = $roci_edit_type ? get_post_type_object( $roci_edit_type ) : null;
 
@@ -106,6 +120,32 @@ function roci_seo_health_html( $default_og_image ) {
             var postId       = new URLSearchParams( window.location.search ).get("post");
             var restRoute    = ' . wp_json_encode( esc_url_raw( $roci_rest_route ) ) . ';
             var restNonce    = ' . wp_json_encode( $roci_rest_nonce ) . ';
+            var parentNodes  = ' . wp_json_encode( (object) $roci_parent_nodes ) . ';
+
+            // Mirrors roci_schema_json_node_types() (inc/schema/schema-tokens.php):
+            // the top-level object, each object of a top-level array, and each
+            // object in a @graph. Nested values are not nodes. Change both together.
+            function schemaNodeTypes( data ) {
+                var types = [];
+                var nodes = Array.isArray( data ) ? data.slice() : [ data ];
+                while ( nodes.length ) {
+                    var node = nodes.shift();
+                    if ( !node || typeof node !== "object" || Array.isArray( node ) ) continue;
+                    [].concat( node["@type"] || [] ).forEach(function( t ) {
+                        if ( typeof t === "string" && t && types.indexOf( t ) === -1 ) types.push( t );
+                    });
+                    if ( node["@graph"] && typeof node["@graph"] === "object" ) {
+                        nodes = nodes.concat( Array.isArray( node["@graph"] ) ? node["@graph"] : [ node["@graph"] ] );
+                    }
+                }
+                return types;
+            }
+
+            function escHtml( s ) {
+                return String( s ).replace(/[&<>"]/g, function( c ) {
+                    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[ c ];
+                });
+            }
 
             // ------------------------------------------------
             // FETCH SLUG VIA REST API
@@ -286,9 +326,10 @@ function roci_seo_health_html( $default_og_image ) {
                     var schemaProbe = schema.split("{{home}}").join( rociHomeUrl );
                     var schemaValid = true;
                     var schemaError = "";
+                    var schemaData  = null;
 
                     try {
-                        JSON.parse( schemaProbe );
+                        schemaData = JSON.parse( schemaProbe );
                     } catch ( err ) {
                         schemaValid = false;
                         schemaError = err.message || "Invalid JSON";
@@ -297,8 +338,29 @@ function roci_seo_health_html( $default_og_image ) {
                     item( "Schema JSON-LD valid", schemaValid,
                         schemaValid
                             ? "Parses as valid JSON"
-                            : "Will NOT be emitted on the front end — " + schemaError
+                            : "Will NOT be emitted on the front end — " + escHtml( schemaError )
                     );
+
+                    /*
+                     * DUPLICATES (v1.3.0) — a pasted node the theme already
+                     * prints for this post (roci_schema_parent_nodes()). One
+                     * warning per repeated node; it never blocks a save. No
+                     * check on invalid JSON: the line above already says so.
+                     */
+                    if ( schemaValid ) {
+                        var dupes = schemaNodeTypes( schemaData ).filter(function( t ) {
+                            return Object.prototype.hasOwnProperty.call( parentNodes, t );
+                        });
+                        if ( dupes.length ) {
+                            dupes.forEach(function( t ) {
+                                item( "Duplicate " + escHtml( t ), false,
+                                    escHtml( parentNodes[ t ] ) + " Remove the " + escHtml( t ) + " node from this Schema JSON-LD field."
+                                );
+                            });
+                        } else {
+                            item( "No duplicate of a theme node", true, "Nothing here repeats what the theme prints" );
+                        }
+                    }
                 } else {
                     item( "Schema JSON-LD valid", null, "No schema to validate", "skip" );
                 }

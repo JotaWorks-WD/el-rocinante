@@ -4,6 +4,46 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.27.0] — 2026-12-19
+
+**FEAT/FIX: no `role="list"` in the top bar, the footer credit takes a child's own wording, and the SEO Health panel warns when pasted schema repeats a node the theme already prints.**
+
+**In plain English (2026-12-19):** Fixes a small accessibility markup issue in the top bar, lets each site keep its own footer credit wording, and warns in the editor when pasted schema duplicates what the theme already adds.
+
+**Child action:** If the child styled the top-bar social list through [role=list], change the selector. A child with a hand-typed footer credit can now pass its own wording to roci_footer_credit().
+
+MINOR. One new argument and three new filters; nothing a child calls today changes its output.
+
+### Top bar: no `role="list"`
+
+- **The socials `<ul>` drops `role="list"`** (`inc/topbar.php` 1.1.1). The 8.4.2 rule applies here too: the parent's zero-width list marker keeps Safari's list semantics, and the W3C validator flags the role as redundant. The list keeps its name, "Social media". A child rule that selected `.roci-topbar__social[role="list"]` stops matching: select `.roci-topbar__social`.
+- **Its markers are hidden with `"\200B"`, not `none`** (Build `components/_topbar.scss` 1.1.1). Nothing changes on screen: the global `ul` rule already won over the zero-specificity `:where()` rule. The compiled `style.css` changes in that one declaration.
+
+### Footer credit: a child's own wording
+
+- **`roci_footer_credit( $args )`** (`inc/helpers.php` 1.27.0) takes `'lead'` (the text before the link; `''` for none) and `'name'` (the linked text; empty keeps "Jota Works"):
+
+  ```php
+  echo roci_footer_credit( array( 'lead' => 'Website by', 'name' => 'Jota Works Web Development' ) );
+  ```
+
+- **New filter `roci_footer_credit_text( $words, $credit )`** has the last word on the same two keys (`$credit` is the stored `built` / `powered`).
+- **What stays the parent's:** Theme Settings → Footer → Credit still decides whether the line prints (None prints nothing, whatever the wording) and whether the link is followed. The link, its target and its `rel` are unchanged. There is no settings field for the words.
+- Both values are plain text, escaped on output. With no argument and no filter the output is byte-identical to 8.26.0.
+
+### Duplicate-schema warning
+
+- **The SEO Health panel warns when the page's Schema JSON-LD field repeats a node the theme already prints for that post** (`inc/metabox/metabox-seo-health.php` 1.3.0), one line per node, naming it and saying to remove it from the field:
+  - **FAQPage** when the post has complete FAQ Items (`jw_faq_schema()` prints one where the FAQ renders);
+  - **WebSite**, on every page;
+  - **the business node's types** (the Business tab's type and its `Organization` / `LocalBusiness` pair) on the front page, when Business → Name is set.
+- **Warn, never block.** The save is unchanged and the paste still prints. Invalid JSON keeps its own "not valid" line, and the duplicate check is skipped. Nothing is checked while an SEO plugin owns the structured data.
+- **New in `inc/schema/schema-tokens.php` 1.2.0:** `roci_schema_json_node_types( $json )` (the top-level node, each node of a top-level array, and each `@graph` node; nested values such as a `publisher` are not nodes), `roci_schema_parent_nodes( $post_id )` with the filter `roci_schema_parent_nodes( $nodes, $post_id )` (a child that prints its own node adds it), and `roci_schema_duplicate_warnings( $json, $post_id )`. The panel's JS mirrors the node walk.
+- BlogPosting is not checked: the article node already steps aside for a pasted Article-family type.
+- The panel now escapes the JSON parser's error text before showing it.
+
+---
+
 ## [8.26.0] — 2026-12-15
 
 **FEAT: llms.txt can set the order of its pages and move less important links into an "## Optional" section at the end.**

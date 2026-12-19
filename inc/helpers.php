@@ -7,8 +7,8 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.26.1
- * Updated: 2026-12-10
+ * Version: 1.27.0
+ * Updated: 2026-12-19
  *
  * @package ElRocinante
  *
@@ -27,7 +27,7 @@
  *   jw_link_atts()                 — Returns target + rel attribute string for external links
  *   jw_new_tab_note()              — SR-only "(opens in a new tab)" for links that open a new tab
  *   roci_footer_credit_options()   — The footer credit choices (none / built / powered), one list for the tab + sanitiser
- *   roci_footer_credit()           — The footer credit line (Theme Settings → Footer), '' for None; one rel incl. nofollow
+ *   roci_footer_credit()           — The footer credit line (Theme Settings → Footer), '' for None; one rel incl. nofollow; the child's own words via $args / roci_footer_credit_text (v1.27.0)
  *   roci_footer_tagline()          — Footer → Tagline, or a default (v1.24.0)
  *   roci_footer_blurb()            — Footer → Blurb, or a default (v1.24.0)
  *   roci_footer_logo_url()         — Footer → Footer Logo, else the site logo, else '' (v1.24.0)
@@ -1065,7 +1065,8 @@ function roci_get_faq_sections( $post_id = 0 ) {
  * prints nothing, so two renders of the FAQ part on one page cannot publish
  * two FAQPage blocks. A different post still gets its own. (A FAQPage pasted
  * into the page's roci_schema_json field is a separate block this cannot see —
- * keep that field free of FAQ markup.)
+ * keep that field free of FAQ markup. Since 8.27.0 the SEO Health panel warns
+ * when it isn't: roci_schema_duplicate_warnings(), inc/schema/schema-tokens.php.)
  *
  * @param  int|null $post_id  Post ID. Defaults as roci_get_faq_items().
  * @return void               Echoes directly — do not echo the return value.
@@ -1334,9 +1335,26 @@ function roci_footer_credit_options() {
  *   link is same-host: no new tab, no noopener, and no nofollow (an internal
  *   link).
  *
- * @return string HTML — echo as-is; '' for None.
+ * THE CHILD'S OWN WORDING (v1.27.0, El Rocinante 8.27.0). The Credit setting
+ * still decides WHETHER the line prints (None prints nothing) and whether the
+ * link is followed; a child may change only the WORDS, by argument or filter:
+ *
+ *   echo roci_footer_credit( array( 'lead' => 'Website by', 'name' => 'Jota Works Web Development' ) );
+ *   → Website by <a …>Jota Works Web Development</a>
+ *
+ *   'lead'  the text before the link ('' for none — the link then starts the line)
+ *   'name'  the linked text ('' or missing keeps the default "Jota Works")
+ *
+ * Then roci_footer_credit_text( array( 'lead' => …, 'name' => … ), $credit )
+ * has the last word ($credit is the stored 'built' / 'powered'). Both values
+ * are plain text, escaped here. The link's URL, target and rel stay the
+ * parent's, and there is no settings field for the words. With no argument
+ * and no filter the output is byte-identical to 8.26.0.
+ *
+ * @param  array $args Optional. 'lead', 'name' (plain text).
+ * @return string      HTML — echo as-is; '' for None.
  */
-function roci_footer_credit() {
+function roci_footer_credit( $args = array() ) {
 
     $credit = roci_setting( 'footer', 'credit', 'none' );
 
@@ -1349,6 +1367,23 @@ function roci_footer_credit() {
 
     if ( ! isset( $lead[ $credit ] ) ) {
         return '';
+    }
+
+    $args  = is_array( $args ) ? $args : array();
+    $words = array(
+        'lead' => array_key_exists( 'lead', $args ) && is_scalar( $args['lead'] ) ? trim( (string) $args['lead'] ) : $lead[ $credit ],
+        'name' => isset( $args['name'] ) && is_scalar( $args['name'] ) && '' !== trim( (string) $args['name'] ) ? trim( (string) $args['name'] ) : __( 'Jota Works', 'rocinante' ),
+    );
+
+    $filtered = apply_filters( 'roci_footer_credit_text', $words, $credit );
+
+    if ( is_array( $filtered ) ) {
+        if ( array_key_exists( 'lead', $filtered ) && is_scalar( $filtered['lead'] ) ) {
+            $words['lead'] = trim( (string) $filtered['lead'] );
+        }
+        if ( isset( $filtered['name'] ) && is_scalar( $filtered['name'] ) && '' !== trim( (string) $filtered['name'] ) ) {
+            $words['name'] = trim( (string) $filtered['name'] );
+        }
     }
 
     $url      = 'https://jota.works';
@@ -1364,12 +1399,12 @@ function roci_footer_credit() {
     }
 
     return sprintf(
-        '<span class="footer-credit">%1$s <a href="%2$s"%3$s%4$s>%5$s%6$s</a></span>',
-        esc_html( $lead[ $credit ] ),
+        '<span class="footer-credit">%1$s<a href="%2$s"%3$s%4$s>%5$s%6$s</a></span>',
+        '' !== $words['lead'] ? esc_html( $words['lead'] ) . ' ' : '',
         esc_url( $url ),
         $external ? ' target="_blank"' : '',
         $rel ? ' rel="' . esc_attr( implode( ' ', $rel ) ) . '"' : '',
-        esc_html__( 'Jota Works', 'rocinante' ),
+        esc_html( $words['name'] ),
         jw_new_tab_note( $url )
     );
 }

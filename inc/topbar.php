@@ -48,9 +48,14 @@
  * 1.1.0 (El Rocinante 8.23.0): icons, 'show_labels', 'whatsapp_label' =>
  * 'number', 'email', 'hours', 'contact_class', the middle zone and its action.
  *
+ * 1.1.1 (El Rocinante 8.27.0): the socials <ul> no longer carries
+ * role="list" (the 8.4.2 rule: the parent's zero-width list marker keeps the
+ * list semantics in Safari, and the validator flags the role as redundant).
+ * A child that styled it through [role="list"] selects .roci-topbar__social.
+ *
  * File:    inc/topbar.php
- * Version: 1.1.0
- * Updated: 2026-12-12
+ * Version: 1.1.1
+ * Updated: 2026-12-19
  *
  * @package ElRocinante
  */
@@ -343,7 +348,7 @@ function roci_topbar_markup( $args = array() ) {
             ) . '</li>';
         }
         if ( '' !== $items ) {
-            $start .= '<ul class="roci-topbar__social" role="list" aria-label="' . esc_attr__( 'Social media', 'rocinante' ) . '">' . $items . '</ul>';
+            $start .= '<ul class="roci-topbar__social" aria-label="' . esc_attr__( 'Social media', 'rocinante' ) . '">' . $items . '</ul>';
         }
     }
 
