@@ -4,6 +4,38 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.31.0] — 2026-12-21
+
+**FEAT: one address per post when a child moves its posts under a section address.**
+
+**In plain English (2026-12-21):** Posts moved under a section address no longer show up at their old address too; visitors and search engines are sent to the right one.
+
+**Child action:** None. A child that added its own redirect for posts moved under a base can remove it.
+
+MINOR. A new always-loaded file and a filter. It does nothing on a site that doesn't filter post links.
+
+### Why
+
+A child theme that filters `post_link` (or `post_type_link`) to move its posts under a base, such as `/guide/{slug}/`, and adds a rewrite rule for that address still leaves WordPress's own `/%postname%/` rule matching the bare `/{slug}/`. Core's `redirect_canonical()` fixes `?p=` and `?name=` requests, hosts and trailing slashes, but never compares a pretty request path with the permalink, so each post answered 200 at both addresses.
+
+### `inc/canonical-redirect.php` 1.0.0
+
+- **`roci_canonical_permalink_redirect()`** on `template_redirect` **priority 9**: after maintenance mode (0) and the Insights redirects (1), before core's `redirect_canonical()` and the 404 logger (both 10). A request for a post at any path but its permalink's gets **one 301** to `get_permalink()`. A bare slug without its trailing slash takes one hop, not core's slash fix and then this one.
+- **Only when a link filter is in use:** `post_link` for posts, `post_type_link` for custom post types, under pretty permalinks. Pages and attachments are never redirected.
+- **Kept from the request:** `/N/` and `/page/N/` (a paged post), `comment-page-N/`, and the query string minus `p`, `name` and `post_type` (which only selected the post). `/slug/2/` goes to `/guide/slug/2/`.
+- **Compared:** paths percent-decoded, case-insensitive, trailing slash ignored. A request already at the permalink without its slash is left to core.
+- **Skipped:** previews, feeds, embeds, the Customizer, REST, AJAX, the admin, anything but GET and HEAD, a post behind a password form, and drafts and private posts.
+- **`roci_canonical_permalink_target()`** returns the target URL, or `''` when the request is left alone.
+- **Filter `roci_canonical_permalink_redirect( true, $post, $target )`:** return `false` to switch it off, for every post or for one post or target.
+- **`functions.php` 1.37.0** requires the file.
+
+### For a child
+
+- A child that moved its posts under a base and added its own 301 for the old address can remove it after updating. Both can run together meanwhile: the parent's redirect runs first, and the child's only sees requests the parent left alone.
+- The redirect keeps paged and comment-page parts, so the child's rewrite rule should also accept `/base/slug/N/` and `/base/slug/comment-page-N/` if its posts use either.
+
+---
+
 ## [8.30.0] — 2026-12-21
 
 **FEAT/FIX: the type scale meets the type floor, a standard "Get directions" link, filled brand icons, a fairer redirect check, the page-bundle stylesheet handle, and a note for the theme's credit wording.**

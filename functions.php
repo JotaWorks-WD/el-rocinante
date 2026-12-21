@@ -41,9 +41,13 @@
  * 1.36.1 (8.24.0): forms.js's strings (rociForms.sending, .errorPrefix) come
  * from roci_form_strings().
  *
+ * 1.37.0 (8.31.0): requires inc/canonical-redirect.php (always loaded): one
+ * 301 to the permalink for a post requested at another path, only while a
+ * child filters post_link / post_type_link.
+ *
  * File:    functions.php
- * Version: 1.36.1
- * Updated: 2026-12-15
+ * Version: 1.37.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -889,6 +893,14 @@ require_once get_template_directory() . '/inc/llms-txt.php';
 // ============================================================
 
 require_once get_template_directory() . '/inc/maintenance-mode.php';
+
+
+// ============================================================
+// CANONICAL REDIRECT — one address per post when a child filters
+// post_link / post_type_link (v8.31.0)
+// ============================================================
+
+require_once get_template_directory() . '/inc/canonical-redirect.php';
 
 
 // ============================================================
