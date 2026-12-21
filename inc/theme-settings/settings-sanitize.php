@@ -51,10 +51,14 @@
  *                  other key unchanged.
  * 1.17.1 (8.12.4) — the "same commit or it is erased" warning above; no code
  *                  change.
+ * 1.18.0 (8.29.0) — roci_sanitize_business() keeps two new keys for
+ *                  roci_directions_url(): plus_code (text) and place_id
+ *                  (letters, digits, "-" and "_" only). Every other key
+ *                  unchanged.
  *
  * File:    inc/theme-settings/settings-sanitize.php
- * Version: 1.17.2
- * Updated: 2026-12-10
+ * Version: 1.18.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -339,6 +343,8 @@ function roci_sanitize_business( $input ) {
         'whatsapp' => isset( $input['whatsapp'] ) ? sanitize_text_field( $input['whatsapp'] ) : '',
         'maps_url' => isset( $input['maps_url'] ) ? esc_url_raw( $input['maps_url'] )         : '',
         'maps_embed_url' => roci_sanitize_maps_embed_url( isset( $input['maps_embed_url'] ) ? $input['maps_embed_url'] : '' ),
+        'plus_code'      => isset( $input['plus_code'] ) ? sanitize_text_field( $input['plus_code'] ) : '',
+        'place_id'       => isset( $input['place_id'] ) ? preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $input['place_id'] ) : '',
         'schema_image' => isset( $input['schema_image'] ) ? esc_url_raw( $input['schema_image'] )      : '',
         'price_range'  => isset( $input['price_range'] )  ? sanitize_text_field( $input['price_range'] ) : '',
         'area_served_region'  => $roci_area_region,

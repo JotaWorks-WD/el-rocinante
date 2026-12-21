@@ -19,9 +19,13 @@
  * area_served_country, area_served_extra), kept by roci_sanitize_business()
  * and published as the site-level node's areaServed.
  *
+ * 1.12.0 (El Rocinante 8.29.0): two new fields after the map fields, Plus Code
+ * (plus_code) and Google place ID (place_id), read by roci_directions_url()
+ * for the "Get directions" link. Never published as structured data.
+ *
  * File:    inc/theme-settings/tabs/tab-business.php
- * Version: 1.11.1
- * Updated: 2026-12-10
+ * Version: 1.12.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -193,6 +197,26 @@ $roci_biz_type          = isset( $business['type'] ) && '' !== $business['type']
             } )();
             </script>
             <p class="roci-note"><?php esc_html_e( 'Only an address starting with https://www.google.com/maps/embed is accepted. Anything else would show an error page inside the map, or load a frame from somewhere else, so it is rejected and the previous value kept.', 'rocinante' ); ?></p>
+        </td>
+    </tr>
+    <?php
+    /*
+     * DIRECTIONS (1.12.0, El Rocinante 8.29.0) — read by roci_directions_url()
+     * only. Neither is published as structured data.
+     */
+    ?>
+    <tr>
+        <th><label for="roci_biz_plus_code"><?php esc_html_e( 'Plus Code', 'rocinante' ); ?></label></th>
+        <td>
+            <input type="text" name="roci_business[plus_code]" id="roci_biz_plus_code" class="regular-text" value="<?php echo esc_attr( isset( $business['plus_code'] ) ? $business['plus_code'] : '' ); ?>">
+            <p class="roci-note"><?php esc_html_e( 'Optional, e.g. 849V+R4 (Google Maps → the place → the Plus Code line). Used for "Get directions" when there is no street or city; a short code is paired with the City / Locality above.', 'rocinante' ); ?></p>
+        </td>
+    </tr>
+    <tr>
+        <th><label for="roci_biz_place_id"><?php esc_html_e( 'Google place ID', 'rocinante' ); ?></label></th>
+        <td>
+            <input type="text" name="roci_business[place_id]" id="roci_biz_place_id" class="regular-text" value="<?php echo esc_attr( isset( $business['place_id'] ) ? $business['place_id'] : '' ); ?>">
+            <p class="roci-note"><?php esc_html_e( 'Optional, e.g. ChIJ… (from Google\'s Place ID Finder). When set, "Get directions" opens this exact listing.', 'rocinante' ); ?></p>
         </td>
     </tr>
     <?php $roci_biz_schema_img = isset( $business['schema_image'] ) ? $business['schema_image'] : ''; ?>

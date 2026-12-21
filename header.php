@@ -43,10 +43,12 @@
  * JSON-LD) is skipped while roci_seo_plugin_active() (inc/seo-plugins.php);
  * with no SEO plugin the output is byte-identical to 2.10.0.
  * v2.12.0 (El Rocinante 8.17.1): hreflang only with roci-i18n.
+ * v2.13.0 (El Rocinante 8.29.0): numberOfRooms, petsAllowed and
+ * amenityFeature print only on a lodging type (roci_business_type_is_lodging()).
  *
  * File:    header.php
- * Version: 2.12.0
- * Updated: 2026-12-10
+ * Version: 2.13.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -568,6 +570,19 @@ $roci_article_times = $roci_is_article ? roci_article_times( get_queried_object_
     $roci_type_fields = isset( $roci_business_type_map[ $roci_biz_type ]['fields'] ) && is_array( $roci_business_type_map[ $roci_biz_type ]['fields'] )
         ? $roci_business_type_map[ $roci_biz_type ]['fields']
         : array();
+
+    /*
+     * LODGING ONLY (v2.13.0, El Rocinante 8.29.0). numberOfRooms, petsAllowed
+     * and amenityFeature print only on a lodging type
+     * (roci_business_type_is_lodging()), even when another type declares the
+     * field: a child vertical that borrows the input, or leftover test data,
+     * never reaches a tour operator's or a restaurant's node. Removing the
+     * three from the declared list here is the whole gate; the emit blocks
+     * below are unchanged.
+     */
+    if ( ! roci_business_type_is_lodging( $roci_biz_type ) ) {
+        $roci_type_fields = array_values( array_diff( $roci_type_fields, array( 'numberOfRooms', 'petsAllowed', 'amenities' ) ) );
+    }
 
     /*
      * sameAs — iterated from roci_social_platforms(), not written out.

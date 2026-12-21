@@ -14,9 +14,14 @@
  * Filterable: children may add types via roci_business_types. Any consumer
  * that lists types MUST read this function so the filter reaches all three.
  *
+ * 1.1.0 (El Rocinante 8.29.0): roci_business_type_is_lodging() and the
+ * roci_lodging_schema_types filter. The lodging-only properties
+ * (numberOfRooms, petsAllowed, amenityFeature) print only for a lodging type,
+ * even when another type declares the field.
+ *
  * File:    inc/schema/business-types.php
- * Version: 1.0.3
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -60,4 +65,36 @@ function roci_business_types() {
         'tourism'    => array( 'label' => __( 'Tourism / Activity', 'rocinante' ), 'schema' => 'TouristAttraction', 'fields' => array() ),
         'restaurant' => array( 'label' => __( 'Restaurant', 'rocinante' ),         'schema' => 'Restaurant',        'fields' => array() ),
     ) );
+}
+
+/**
+ * Whether a business type is a lodging type (1.1.0, El Rocinante 8.29.0).
+ *
+ * A type is lodging when its schema @type is LodgingBusiness or one of its
+ * schema.org subtypes (filter roci_lodging_schema_types). Of the built-in
+ * types only 'lodging' is.
+ *
+ * THE GATE FOR THE LODGING-ONLY PROPERTIES: header.php prints numberOfRooms,
+ * petsAllowed and amenityFeature only when the type declares the field AND is
+ * a lodging type. Declaring the field (roci_business_types) still shows the
+ * input on the Business tab; on a non-lodging type the value is kept but never
+ * published, so test data or a child vertical that borrows the field can't
+ * leak onto a tour operator or a restaurant.
+ *
+ * @param  string|null $slug A type slug; null reads Business → type.
+ * @return bool
+ */
+function roci_business_type_is_lodging( $slug = null ) {
+    if ( null === $slug ) {
+        $slug = roci_setting( 'business', 'type', 'general' );
+    }
+
+    $types  = roci_business_types();
+    $schema = isset( $types[ $slug ]['schema'] ) ? (string) $types[ $slug ]['schema'] : '';
+
+    $lodging = (array) apply_filters( 'roci_lodging_schema_types', array(
+        'LodgingBusiness', 'BedAndBreakfast', 'Campground', 'Hostel', 'Hotel', 'Motel', 'Resort', 'VacationRental',
+    ) );
+
+    return '' !== $schema && in_array( $schema, $lodging, true );
 }

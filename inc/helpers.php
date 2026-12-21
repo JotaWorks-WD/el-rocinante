@@ -7,8 +7,8 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.28.0
- * Updated: 2026-12-19
+ * Version: 1.29.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  *
@@ -37,6 +37,7 @@
  *   roci_whatsapp_digits()         — (internal) The number in a stored WhatsApp value, 7–15 digits or ''
  *   roci_maps_link_url()           — Business → Open in Google Maps link (maps_url), http(s) or '' (v1.24.0)
  *   roci_maps_embed_url()          — Business → Map embed URL (maps_embed_url), a Google embed src or '' (v1.24.0)
+ *   roci_directions_url()          — a Google Maps directions link to the business, from Business settings, or '' (v1.29.0)
  *   roci_is_maps_embed_url()       — (internal) https://www.google.com/maps/embed… only
  *   roci_tel_href()                — 'tel:' + leading + (only if first) + digits; '' under 7 digits (v1.25.0)
  *   roci_phone_number()            — Business phone / phone_secondary display string (v1.25.0)
@@ -1692,6 +1693,74 @@ function roci_maps_link_url() {
     $scheme = '' !== $url ? strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) ) : '';
 
     return in_array( $scheme, array( 'http', 'https' ), true ) ? $url : '';
+}
+
+/**
+ * roci_directions_url()
+ *
+ * A Google Maps directions link to the business (v1.29.0, El Rocinante
+ * 8.29.0): https://www.google.com/maps/dir/?api=1&destination=… The
+ * destination is the FIRST of these that the settings can fill:
+ *
+ *   1. the business name + street and / or city   "Name Street City"
+ *   2. the Plus Code (+ the city when set, so a     "849V+R4 City"
+ *      short code resolves)
+ *   3. the coordinates                               "10.4406,-85.7920"
+ *
+ * WHY THE NAME LEADS: by coordinates alone Google routes to whichever listing
+ * sits nearest the pin, which can be a neighbouring business. The name plus
+ * an address resolves to the business's own listing.
+ *
+ * &destination_place_id= is added when Business → Google place ID is set; it
+ * pins the exact listing, and the destination text stays as the fallback
+ * Google requires beside it.
+ *
+ * '' when none of the three can be built. Read from Business settings (name,
+ * street, locality, plus_code, latitude, longitude, place_id); any key in
+ * $args replaces its setting, so a caller can build a link to another place.
+ * Filter: roci_directions_url( $url, $parts ). roci_maps_link_url() (the
+ * pasted "Open in Google Maps" link) is a separate, unchanged reader.
+ *
+ * Escape with esc_url() on output.
+ *
+ * @param  array $args Optional overrides: name, street, locality, plus_code,
+ *                     latitude, longitude, place_id.
+ * @return string
+ */
+function roci_directions_url( $args = array() ) {
+    $keys  = array( 'name', 'street', 'locality', 'plus_code', 'latitude', 'longitude', 'place_id' );
+    $args  = is_array( $args ) ? $args : array();
+    $parts = array();
+
+    foreach ( $keys as $key ) {
+        $value         = array_key_exists( $key, $args ) ? $args[ $key ] : roci_setting( 'business', $key );
+        $parts[ $key ] = is_scalar( $value ) ? trim( (string) $value ) : '';
+    }
+
+    $address = trim( implode( ' ', array_filter( array( $parts['street'], $parts['locality'] ), 'strlen' ) ) );
+    $dest    = '';
+
+    if ( '' !== $parts['name'] && '' !== $address ) {
+        $dest = $parts['name'] . ' ' . $address;
+    } elseif ( '' !== $parts['plus_code'] ) {
+        $dest = trim( $parts['plus_code'] . ' ' . $parts['locality'] );
+    } elseif ( is_numeric( $parts['latitude'] ) && is_numeric( $parts['longitude'] )
+        && abs( (float) $parts['latitude'] ) <= 90 && abs( (float) $parts['longitude'] ) <= 180 ) {
+        $dest = (float) $parts['latitude'] . ',' . (float) $parts['longitude'];
+    }
+
+    $url = '';
+
+    if ( '' !== $dest ) {
+        $url = 'https://www.google.com/maps/dir/?api=1&destination=' . urlencode( $dest );
+
+        $place_id = preg_replace( '/[^A-Za-z0-9_-]/', '', $parts['place_id'] );
+        if ( '' !== $place_id ) {
+            $url .= '&destination_place_id=' . $place_id;
+        }
+    }
+
+    return (string) apply_filters( 'roci_directions_url', $url, $parts );
 }
 
 

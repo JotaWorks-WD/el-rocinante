@@ -4,6 +4,53 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.29.0] — 2026-12-21
+
+**FEAT/FIX: fairer SEO Health title and slug checks, a built-in "Get directions" link, and lodging-only schema properties only on lodging businesses.**
+
+**In plain English (2026-12-21):** The editor's SEO checks now use the right title length and a fairer slug check, sites get a built-in 'Get directions' link, and room and amenity details only appear in search data for lodging businesses.
+
+**Child action:** None. A child with its own directions helper can switch to roci_directions_url().
+
+MINOR. One new helper, one new filter pair and two new Business fields; the SEO Health panel's verdicts change (editor only); a non-lodging site with leftover lodging data stops publishing it.
+
+### SEO Health: Meta Title length
+
+- **`inc/metabox/metabox-seo-health.php` 1.4.0.** The check aims for **50–60 characters** (Google shows about 580px of a title, roughly 60 characters). Above 60 fails ("too long, trim to 60"); below 30 is a note ("short, aim for 50–60"), not a fail; 30–49 passes. It was 70–80, which passed titles Google cuts and failed ones it shows whole.
+- **No pixel-width check existed** in the panel, so there was none to keep; the character count is the check.
+
+### SEO Health: Query in Slug
+
+- **Skipped on the static front page** (`show_on_front` = page and the edited post is `page_on_front`): its URL is the home URL, so its slug is never seen.
+- **Matches words, not the whole phrase.** Both sides are lowercased and accent-folded, and split on anything that isn't a letter or digit, so hyphens and spaces count the same and numbers are words. Common words are dropped from the query: a, an, the, and, or, of, in, on, at, to, for, with, by, from, de, del, la, las, el, los, y, en, con, para, al.
+- **Passes when at least half of the query's remaining words, rounded up, are in the slug.** "2 hour ATV tour in the hills" against `2-hour-atv-tour` passes, 4 of 5. The note says how many matched, which words, and which are missing.
+- Before, the whole query had to appear in the slug as one phrase, so almost every real query failed.
+
+### Directions: `roci_directions_url( $args = array() )`
+
+- **New helper** (`inc/helpers.php` 1.29.0): a Google Maps directions link, `https://www.google.com/maps/dir/?api=1&destination=…`. The destination is the first that the Business settings can fill:
+  1. the business name + street and / or city;
+  2. the Plus Code, plus the city when set (a short code needs it to resolve);
+  3. the coordinates.
+- **Why the name leads:** by coordinates alone Google routes to whichever listing is nearest the pin, which can be a neighbouring business; the name with an address resolves to the business's own listing.
+- **`&destination_place_id=`** is added when a place ID is stored; it pins the exact listing.
+- `''` when none of the three can be built. Any key in `$args` (name, street, locality, plus_code, latitude, longitude, place_id) replaces its setting. **Filter `roci_directions_url( $url, $parts )`.** Escape with `esc_url()` on output.
+- **`roci_maps_link_url()` is unchanged** (the pasted "Open in Google Maps" link).
+- **Two new Business fields** (`tabs/tab-business.php` 1.12.0, `settings-sanitize.php` 1.18.0, same commit): **Plus Code** (`plus_code`, text) and **Google place ID** (`place_id`, letters, digits, `-` and `_` only). Read only by `roci_directions_url()`; neither is published as structured data.
+
+### Schema: lodging-only properties
+
+- **New `roci_business_type_is_lodging( $slug = null )`** (`inc/schema/business-types.php` 1.1.0): true when the type's schema `@type` is `LodgingBusiness` or a subtype (BedAndBreakfast, Campground, Hostel, Hotel, Motel, Resort, VacationRental; filter `roci_lodging_schema_types`). Of the built-in types only Lodging / Rental is.
+- **`header.php` 2.13.0** prints `numberOfRooms`, `petsAllowed` and `amenityFeature` only on a lodging type. The type still has to declare the field, as before; what's new is that a non-lodging type declaring it (a child vertical, or a type switched after the fields were filled) never prints it. Stored values are kept.
+- **Built-in types:** no change in output; General, Tourism and Restaurant never declared these fields.
+
+### Checks
+
+- `php -l` clean on all six changed files.
+- Harness (17 checks from the brief: title 61 fails, 29 notes, 55 passes; the example slug passes and names its words, an unrelated slug fails, no slug check on the front page; directions by name + street, name + city, the Plus Code fallback with and without a city, the coordinates fallback, the place ID, empty when nothing is usable, `$args` overriding; a lodging type prints `numberOfRooms`, a general type with it set doesn't): 17 pass; against 8.28.1, 12 fail. Three extra checks (a 75-character title fails, accents fold, a child tourism type declaring `numberOfRooms` prints none): pass; against 8.28.1, all 3 fail.
+
+---
+
 ## [8.28.1] — 2026-12-19
 
 **FIX: a Child action that starts with "None." no longer counts as an action.**

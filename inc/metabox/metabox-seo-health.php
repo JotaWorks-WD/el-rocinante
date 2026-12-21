@@ -23,9 +23,18 @@
  * roci_schema_json_node_types(). Warn only: the save and the output are
  * unchanged. The JSON error text is now escaped before it is shown.
  *
+ * v1.4.0 (El Rocinante 8.29.0): "Meta Title length" aims for 50-60
+ * characters (fail above 60, a note below 30; was 70-80). "Query in Slug"
+ * is skipped on the static front page (its URL has no slug) and matches
+ * words, not the whole phrase: both sides lowercased and accent-folded,
+ * hyphens and spaces alike, common words dropped (rociSlugStopwords), and it
+ * passes when at least half the query's remaining words (rounded up) are in
+ * the slug; the note lists which matched. No pixel-width check existed, so
+ * none is kept.
+ *
  * File:    inc/metabox/metabox-seo-health.php
- * Version: 1.3.0
- * Updated: 2026-12-19
+ * Version: 1.4.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -53,6 +62,7 @@ function roci_seo_health_html( $default_og_image ) {
     $roci_rest_route   = '';
     $roci_rest_nonce   = '';
     $roci_parent_nodes = array();
+    $roci_is_front     = false;
 
     if ( is_admin() ) {
         $roci_edit_id   = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only: selects the REST route for the post being edited.
@@ -62,6 +72,12 @@ function roci_seo_health_html( $default_og_image ) {
         if ( function_exists( 'roci_schema_parent_nodes' ) ) {
             $roci_parent_nodes = roci_schema_parent_nodes( $roci_edit_id );
         }
+        // THE STATIC FRONT PAGE (v1.4.0): its URL is the home URL, so its slug
+        // is never seen and "Query in Slug" is skipped for it.
+        $roci_is_front = $roci_edit_id
+            && 'page' === get_option( 'show_on_front' )
+            && $roci_edit_id === (int) get_option( 'page_on_front' );
+
         $roci_edit_type = $roci_edit_id ? get_post_type( $roci_edit_id ) : '';
         $roci_type_obj  = $roci_edit_type ? get_post_type_object( $roci_edit_type ) : null;
 
@@ -121,6 +137,31 @@ function roci_seo_health_html( $default_og_image ) {
             var restRoute    = ' . wp_json_encode( esc_url_raw( $roci_rest_route ) ) . ';
             var restNonce    = ' . wp_json_encode( $roci_rest_nonce ) . ';
             var parentNodes  = ' . wp_json_encode( (object) $roci_parent_nodes ) . ';
+            var isFrontPage  = ' . ( $roci_is_front ? 'true' : 'false' ) . ';
+
+            // QUERY IN SLUG (v1.4.0). Words, not the whole phrase: lowercased,
+            // accents folded, split on anything that is not a letter or digit
+            // (so hyphens and spaces are the same), numbers kept as words.
+            var rociSlugStopwords = [ "a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "with", "by", "from",
+                "de", "del", "la", "las", "el", "los", "y", "en", "con", "para", "al" ];
+
+            function rociWords( s ) {
+                return String( s || "" ).toLowerCase().normalize( "NFD" ).replace( /[\u0300-\u036f]/g, "" )
+                    .split( /[^a-z0-9]+/ ).filter( Boolean );
+            }
+
+            // The query\'s words minus stopwords (deduped); passes when at least
+            // half of them, rounded up, are words of the slug.
+            function rociQueryInSlug( query, slug ) {
+                var slugWords = rociWords( slug );
+                var words     = [];
+                rociWords( query ).forEach(function( w ) {
+                    if ( rociSlugStopwords.indexOf( w ) === -1 && words.indexOf( w ) === -1 ) words.push( w );
+                });
+                var matched = words.filter(function( w ) { return slugWords.indexOf( w ) !== -1; });
+                var need    = Math.ceil( words.length / 2 );
+                return { words: words, matched: matched, need: need, pass: words.length > 0 && matched.length >= need };
+            }
 
             // Mirrors roci_schema_json_node_types() (inc/schema/schema-tokens.php):
             // the top-level object, each object of a top-level array, and each
@@ -224,7 +265,6 @@ function roci_seo_health_html( $default_og_image ) {
                 var queryLower = query.toLowerCase();
                 var titleLower = title.toLowerCase();
                 var descLower  = desc.toLowerCase();
-                var slugLower  = slug.toLowerCase().replace(/-/g, " ");
 
                 // ------------------------------------------------
                 // BUILD HEALTH ITEMS
@@ -257,11 +297,24 @@ function roci_seo_health_html( $default_og_image ) {
                         descLower.indexOf( queryLower ) !== -1,
                         desc ? "" : "Meta description not set"
                     );
-                    item(
-                        "Query in Slug",
-                        slugLower.indexOf( queryLower ) !== -1,
-                        "Slug: " + slug
-                    );
+                    if ( isFrontPage ) {
+                        item( "Query in Slug", null, "Front page: its URL has no slug", "skip" );
+                    } else if ( !slug ) {
+                        item( "Query in Slug", null, "Could not read slug", "skip" );
+                    } else {
+                        var qs      = rociQueryInSlug( query, slug );
+                        var missing = qs.words.filter(function( w ) { return qs.matched.indexOf( w ) === -1; });
+                        if ( !qs.words.length ) {
+                            item( "Query in Slug", null, "Only common words in the query: nothing to match", "skip" );
+                        } else {
+                            item( "Query in Slug", qs.pass,
+                                qs.matched.length + " of " + qs.words.length + " words in the slug (need " + qs.need + ")"
+                                + ( qs.matched.length ? ": " + escHtml( qs.matched.join( ", " ) ) : "" )
+                                + ( missing.length ? ". Not in it: " + escHtml( missing.join( ", " ) ) : "" )
+                                + ". Slug: " + escHtml( slug )
+                            );
+                        }
+                    }
                 }
 
                 // ---- META TAGS ----
@@ -269,13 +322,19 @@ function roci_seo_health_html( $default_og_image ) {
                 item( "Meta Title set", !!title,
                     title ? title.length + " characters" : "Using post title as fallback"
                 );
-                item( "Meta Title length",
-                    title ? ( title.length >= 70 && title.length <= 80 ) : null,
-                    title
-                        ? ( title.length < 70 ? "Too short — aim for 70-80" : title.length > 80 ? "Too long — trim to 80" : "Good length" )
-                        : "Set a meta title to check length",
-                    title ? "check" : "skip"
-                );
+                // v1.4.0: 50-60 characters (Google shows about 580px, roughly
+                // 60 characters). Above 60 fails; below 30 is a note, not a fail.
+                if ( !title ) {
+                    item( "Meta Title length", null, "Set a meta title to check length", "skip" );
+                } else if ( title.length > 60 ) {
+                    item( "Meta Title length", false, title.length + " characters: too long, trim to 60" );
+                } else if ( title.length < 30 ) {
+                    info( "Meta Title length", title.length + " characters: short, aim for 50-60" );
+                } else if ( title.length < 50 ) {
+                    item( "Meta Title length", true, title.length + " characters: fine (50-60 uses the space best)" );
+                } else {
+                    item( "Meta Title length", true, title.length + " characters: good length" );
+                }
                 item( "Meta Description set", !!desc,
                     desc ? desc.length + " characters" : "Using site default as fallback"
                 );
