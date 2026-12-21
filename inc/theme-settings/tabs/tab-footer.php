@@ -20,9 +20,14 @@
  * v1.2.3 (El Rocinante 8.28.0): the Credit note says the link carries UTM
  * tags (roci_footer_credit_utm changes them). Text only.
  *
+ * v1.3.0 (El Rocinante 8.30.0): when the theme declares its own credit wording
+ * (add_theme_support( 'roci-footer-credit', … ) or the roci_footer_credit_text
+ * filter), the Credit row says "Wording set by the theme: '{lead} {name}'"
+ * (roci_footer_credit_words()).
+ *
  * File:    inc/theme-settings/tabs/tab-footer.php
- * Version: 1.2.3
- * Updated: 2026-12-19
+ * Version: 1.3.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -77,6 +82,18 @@ $footer_logo = isset( $footer['logo_url'] ) ? $footer['logo_url'] : '';
                 <?php endforeach; ?>
             </select>
             <p class="roci-note"><?php esc_html_e( 'A credit line linking to https://jota.works, printed after the copyright line. The link carries UTM tags (source: this site\'s domain; medium: referral; campaign: footer-credit). A theme that overrides the footer part shows it only where it calls roci_footer_credit().', 'rocinante' ); ?></p>
+            <?php
+            $roci_words = roci_footer_credit_words( $roci_credit );
+            if ( 'theme' === $roci_words['source'] ) :
+                $roci_line = trim( $roci_words['lead'] . ' ' . $roci_words['name'] );
+                ?>
+                <p class="roci-note">
+                    <?php
+                    /* translators: %s: the credit wording, e.g. Website by Example Studio. */
+                    echo esc_html( sprintf( __( 'Wording set by the theme: \'%s\'. Built by / Powered by choose only whether the credit shows; None hides it.', 'rocinante' ), $roci_line ) );
+                    ?>
+                </p>
+            <?php endif; ?>
         </td>
     </tr>
     <tr>

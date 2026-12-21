@@ -7,11 +7,13 @@
  * created (and by whom). Newest first; no paging (the list is short by
  * nature). Delete as a row action (nonce roci_redirect_delete_{id}) and in
  * bulk (bulk-roci_redirects). A rule whose source has since become a
- * published page, or whose off-site host is no longer allowed, says so.
+ * published page, or whose off-site host is no longer allowed, says so; one
+ * whose source WordPress resolves to a post with its permalink elsewhere
+ * shows "WordPress resolves this to {permalink}." (v1.1.0).
  *
  * File:    inc/404-log/class-roci-redirects-table.php
- * Version: 1.0.1
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -77,8 +79,12 @@ class Roci_Redirects_Table extends WP_List_Table {
     protected function column_source( $item ) {
         $out = '<code>' . esc_html( $item['source'] ) . '</code>';
 
-        if ( roci_redirect_source_is_content( $item['source'] ) ) {
+        $res = roci_redirect_source_resolution( $item['source'] );
+
+        if ( null !== $res && $res['own'] ) {
             $out .= '<br><span class="roci-badge roci-badge--404">' . esc_html__( 'Now a published page: this redirect hides it', 'rocinante' ) . '</span>';
+        } elseif ( null !== $res ) {
+            $out .= '<br><span class="description">' . esc_html( roci_redirect_source_note( $item['source'] ) ) . '</span>';
         }
 
         return $out;

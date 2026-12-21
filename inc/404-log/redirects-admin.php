@@ -18,11 +18,13 @@
  * roci_redirect_add, nonce roci_redirect_add), delete (the screen's load hook:
  * roci_redirect_delete_{id} for one row, bulk-roci_redirects for bulk).
  * Results come back as a one-time notice per user (transient
- * roci_redirect_notice_{user}, 60 s).
+ * roci_redirect_notice_{user}, 60 s). A rule whose old address WordPress
+ * resolves to a post with its permalink elsewhere adds
+ * roci_redirect_source_note() to the success notice (v1.1.0).
  *
  * File:    inc/404-log/redirects-admin.php
- * Version: 1.0.1
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -220,7 +222,9 @@ function roci_redirect_add_action() {
 
     $rule = roci_redirects()[ $result ];
     /* translators: 1: old address, 2: new address. */
-    roci_redirect_notice_set( 'success', sprintf( __( 'Redirect added: %1$s → %2$s.', 'rocinante' ), $rule['source'], $rule['target'] ) );
+    $message = sprintf( __( 'Redirect added: %1$s → %2$s.', 'rocinante' ), $rule['source'], $rule['target'] );
+    $note    = roci_redirect_source_note( $rule['source'] );
+    roci_redirect_notice_set( 'success', '' !== $note ? $message . ' ' . $note : $message );
 
     wp_safe_redirect( $from_log ? remove_query_arg( 'redirect_hash', $back ) : $back );
     exit;

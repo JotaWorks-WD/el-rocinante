@@ -18,9 +18,14 @@
  * assets. The inverse buys nothing: a child-side loader would have no
  * capability this lacks, and would have to be written once per child.
  *
+ * THE DEPENDENCY (v1.1.0) is the handle the child's stylesheet is really
+ * registered under, found by its source (roci_page_asset_child_handle()),
+ * not get_stylesheet() . '-style'. With no match the bundle still loads, and
+ * WP_DEBUG reports the expected handle. Filter: roci_page_asset_dependency.
+ *
  * File:    inc/pages/page-assets.php
- * Version: 1.0.2
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -217,15 +222,30 @@ function roci_enqueue_page_bundle() {
      * page bundle that prints BEFORE the sheet it was written to override
      * loses every equal-specificity rule in it.
      *
-     * The current children name their base handle '{stylesheet}-style'
-     * (e.g. child-slug-style), so the default resolves. The
-     * filter exists so a child that names its handle differently corrects it
-     * in one line instead of silently losing its page styles.
+     * The default is the handle the child's sheet is ACTUALLY registered
+     * under (roci_page_asset_child_handle(), v1.1.0), not a name guessed from
+     * the folder: get_stylesheet() . '-style' breaks for a child that names
+     * its handle and for a folder whose name differs from the slug (a folder
+     * with a space gives "Folder Name-style"). The filter still has the last
+     * word.
      */
     $roci_dependency = apply_filters(
         'roci_page_asset_dependency',
-        get_stylesheet() . '-style'
+        roci_page_asset_child_handle()
     );
+
+    /*
+     * A dependency WordPress has never registered makes it drop the bundle
+     * without a word. So an unregistered (or empty) handle is reported under
+     * WP_DEBUG and the bundle loads without it, after the child's sheet by
+     * priority alone (this runs at 20).
+     */
+    $roci_deps = array();
+    if ( is_string( $roci_dependency ) && '' !== $roci_dependency && wp_style_is( $roci_dependency, 'registered' ) ) {
+        $roci_deps[] = $roci_dependency;
+    } else {
+        roci_page_asset_notice( is_string( $roci_dependency ) && '' !== $roci_dependency ? $roci_dependency : get_stylesheet() . '-style' );
+    }
 
     /*
      * HANDLE IS 'roci-' + THE SLUG, AND THE SLUG ALREADY CARRIES 'page-'.
@@ -236,8 +256,80 @@ function roci_enqueue_page_bundle() {
     wp_enqueue_style(
         'roci-' . $roci_slug,
         get_stylesheet_directory_uri() . $roci_relative,
-        array( $roci_dependency ),
+        $roci_deps,
         filemtime( $roci_abs )
     );
 }
 add_action( 'wp_enqueue_scripts', 'roci_enqueue_page_bundle', 20 );
+
+/**
+ * roci_page_asset_child_handle()
+ *
+ * The handle the active child's own stylesheet is registered under (v1.1.0).
+ * In order:
+ *   1. a registered style whose source is the child's dist/css/style.css
+ *      (an enqueued one first);
+ *   2. one whose source is the child's root style.css;
+ *   3. get_stylesheet() . '-style', the old default, when that is registered;
+ *   4. '' — none; roci_enqueue_page_bundle() then reports the expected
+ *      handle under WP_DEBUG.
+ * Sources compare by path (scheme, host and query ignored, percent-decoded),
+ * so a folder name with a space matches however it was encoded.
+ *
+ * @return string
+ */
+function roci_page_asset_child_handle() {
+    $styles = wp_styles();
+    $base   = untrailingslashit( get_stylesheet_directory_uri() );
+    $norm   = function ( $url ) {
+        return strtolower( rawurldecode( (string) wp_parse_url( (string) $url, PHP_URL_PATH ) ) );
+    };
+    $wanted = array( $norm( $base . '/dist/css/style.css' ), $norm( $base . '/style.css' ) );
+
+    foreach ( $wanted as $path ) {
+        $found = '';
+        foreach ( $styles->registered as $handle => $dep ) {
+            if ( ! is_string( $dep->src ) || '' === $dep->src || $norm( $dep->src ) !== $path ) {
+                continue;
+            }
+            if ( in_array( $handle, $styles->queue, true ) ) {
+                return (string) $handle;
+            }
+            if ( '' === $found ) {
+                $found = (string) $handle;
+            }
+        }
+        if ( '' !== $found ) {
+            return $found;
+        }
+    }
+
+    $legacy = get_stylesheet() . '-style';
+
+    return wp_style_is( $legacy, 'registered' ) ? $legacy : '';
+}
+
+/**
+ * roci_page_asset_notice()
+ *
+ * Internal. Under WP_DEBUG only, a notice that no stylesheet handle matched
+ * (v1.1.0), once per request.
+ *
+ * @param string $expected The handle that was looked for.
+ */
+function roci_page_asset_notice( $expected ) {
+    static $done = false;
+
+    if ( $done || ! defined( 'WP_DEBUG' ) || ! WP_DEBUG ) {
+        return;
+    }
+    $done = true;
+
+    trigger_error(
+        sprintf(
+            'El Rocinante: the page stylesheet for this route was loaded without a dependency, because no registered stylesheet matches the child theme\'s (expected the handle "%s", or one whose source is the child\'s dist/css/style.css). Register the child stylesheet before priority 20, or name its handle with the roci_page_asset_dependency filter.',
+            esc_html( $expected )
+        ),
+        E_USER_NOTICE
+    );
+}

@@ -9,6 +9,9 @@
  *
  *   wp roci redirect add <source> <target> [--type=<301|302>]
  *       Prints the new rule's id; a guard's message and exit 1 on refusal.
+ *       When WordPress resolves the old address to a post whose permalink is
+ *       elsewhere, a "Note: WordPress resolves this to {permalink}." line
+ *       follows (v1.1.0).
  *   wp roci redirect list [--format=<table|json|csv>]
  *       id, source, target, type, hits, last_hit, created.
  *   wp roci redirect delete <id|source>
@@ -19,8 +22,8 @@
  * "created by" matches a save from the admin.
  *
  * File:    inc/404-log/redirects-cli.php
- * Version: 1.0.0
- * Updated: 2026-12-12
+ * Version: 1.1.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -76,6 +79,11 @@ function roci_redirect_cli_add( $args, $assoc_args ) {
 
     $rules = roci_redirects();
     WP_CLI::success( sprintf( 'Redirect %s added: %s → %s (%d).', $id, $rules[ $id ]['source'], $rules[ $id ]['target'], $rules[ $id ]['type'] ) );
+
+    $note = roci_redirect_source_note( $rules[ $id ]['source'] );
+    if ( '' !== $note ) {
+        WP_CLI::log( 'Note: ' . $note );
+    }
 }
 
 /**

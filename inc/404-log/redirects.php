@@ -34,7 +34,10 @@
  * SAVE GUARDS (roci_redirect_add()): source ≠ target; one hop only (the
  * target may not be a source, the source may not be a target); the source may
  * not be "/", a WordPress URL (wp-admin, wp-login.php, wp-json) or a published
- * post / page; one rule per source; off-site targets refused unless allowed.
+ * post / page's own address; one rule per source; off-site targets refused
+ * unless allowed. An address WordPress only RESOLVES to a post whose permalink
+ * is elsewhere (a bare slug, a ?p= link) is allowed since v1.1.0, with the note
+ * "WordPress resolves this to {permalink}." (roci_redirect_source_note()).
  *
  * A SITE MU-PLUGIN OR PLUGIN that redirects the same URL on init,
  * parse_request or template_redirect priority 0 runs first and wins; one on
@@ -44,8 +47,8 @@
  * Every add and delete purges the page cache: roci_purge_page_cache( 'redirect' ).
  *
  * File:    inc/404-log/redirects.php
- * Version: 1.0.1
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-21
  *
  * @package ElRocinante
  */
@@ -270,18 +273,77 @@ function roci_redirect_normalize_target( $input ) {
 }
 
 /**
+ * roci_redirect_source_resolution()
+ *
+ * What WordPress makes of a source (v1.1.0): the published post or page that
+ * url_to_postid() resolves it to, and whether the source IS that post's own
+ * address (its permalink path, compared case-insensitively, percent-decoded,
+ * trailing slash ignored; the source's query is not compared). null when it
+ * resolves to nothing published.
+ *
+ * WHY "OWN": url_to_postid() also resolves addresses that are NOT the post's
+ * permalink — a bare /{slug}/ when the permalink lives under a parent path, a
+ * ?p= link. A rule there hides nothing: the post stays at its permalink, and
+ * the rule only decides where the other address goes.
+ *
+ * @param  string $source Stored form.
+ * @return array|null     array( 'id' => int, 'permalink' => string, 'own' => bool ).
+ */
+function roci_redirect_source_resolution( $source ) {
+    $id = url_to_postid( roci_redirect_origin() . $source );
+
+    if ( $id < 1 || 'publish' !== get_post_status( $id ) ) {
+        return null;
+    }
+
+    $permalink = (string) get_permalink( $id );
+    $own_path  = roci_redirect_key( roci_redirect_clean_path( (string) wp_parse_url( $permalink, PHP_URL_PATH ) ) );
+    $src_path  = roci_redirect_key( roci_redirect_clean_path( (string) wp_parse_url( $source, PHP_URL_PATH ) ) );
+
+    return array(
+        'id'        => (int) $id,
+        'permalink' => $permalink,
+        'own'       => '' === $permalink || $own_path === $src_path,
+    );
+}
+
+/**
  * roci_redirect_source_is_content()
  *
- * Whether a source is the address of a published post or page (a rule there
- * would hide it).
+ * Whether a source is the OWN address of a published post or page (a rule
+ * there would hide it). Since v1.1.0 an address WordPress merely resolves to a
+ * post with a different permalink is not (see
+ * roci_redirect_source_resolution()).
  *
  * @param  string $source Stored form.
  * @return bool
  */
 function roci_redirect_source_is_content( $source ) {
-    $id = url_to_postid( roci_redirect_origin() . $source );
+    $res = roci_redirect_source_resolution( $source );
 
-    return $id > 0 && 'publish' === get_post_status( $id );
+    return null !== $res && $res['own'];
+}
+
+/**
+ * roci_redirect_source_note()
+ *
+ * The note for a source WordPress resolves to a post with a different
+ * permalink (v1.1.0): "WordPress resolves this to {permalink}." — '' otherwise.
+ * Shown when such a rule is added (Insights → Redirects, wp roci redirect add)
+ * and beside it in the list.
+ *
+ * @param  string $source Stored form.
+ * @return string Plain text.
+ */
+function roci_redirect_source_note( $source ) {
+    $res = roci_redirect_source_resolution( $source );
+
+    if ( null === $res || $res['own'] ) {
+        return '';
+    }
+
+    /* translators: %s: the post's permalink. */
+    return sprintf( __( 'WordPress resolves this to %s.', 'rocinante' ), $res['permalink'] );
 }
 
 /**
@@ -337,8 +399,10 @@ function roci_redirect_add( $source, $target, $type = 301 ) {
         }
     }
 
-    if ( roci_redirect_source_is_content( $src['source'] ) ) {
-        return new WP_Error( 'roci_redirect_content', __( 'That address is a published page or post. Unpublish it or change its address before redirecting it.', 'rocinante' ) );
+    $res = roci_redirect_source_resolution( $src['source'] );
+    if ( null !== $res && $res['own'] ) {
+        /* translators: %s: the post or page title. */
+        return new WP_Error( 'roci_redirect_content', sprintf( __( 'That address is the published page or post "%s". A redirect would hide it. Unpublish it or change its address first.', 'rocinante' ), wp_strip_all_tags( get_the_title( $res['id'] ) ) ) );
     }
 
     $id           = substr( md5( $key ), 0, 12 );

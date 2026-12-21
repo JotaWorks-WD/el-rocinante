@@ -7,7 +7,7 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.29.0
+ * Version: 1.30.0
  * Updated: 2026-12-21
  *
  * @package ElRocinante
@@ -28,6 +28,7 @@
  *   jw_new_tab_note()              — SR-only "(opens in a new tab)" for links that open a new tab
  *   roci_footer_credit_options()   — The footer credit choices (none / built / powered), one list for the tab + sanitiser
  *   roci_footer_credit()           — The footer credit line (Theme Settings → Footer), '' for None; one rel incl. nofollow; the child's own words via $args / roci_footer_credit_text (v1.27.0); UTM-tagged link, roci_footer_credit_utm (v1.28.0)
+ *   roci_footer_credit_words()     — The credit's words: preset → add_theme_support( 'roci-footer-credit' ) → $args → filter, + 'source' (v1.30.0)
  *   roci_footer_credit_tagged_url() — (internal) The credit link with its UTM parameters (v1.28.0)
  *   roci_footer_tagline()          — Footer → Tagline, or a default (v1.24.0)
  *   roci_footer_blurb()            — Footer → Blurb, or a default (v1.24.0)
@@ -38,6 +39,7 @@
  *   roci_maps_link_url()           — Business → Open in Google Maps link (maps_url), http(s) or '' (v1.24.0)
  *   roci_maps_embed_url()          — Business → Map embed URL (maps_embed_url), a Google embed src or '' (v1.24.0)
  *   roci_directions_url()          — a Google Maps directions link to the business, from Business settings, or '' (v1.29.0)
+ *   roci_directions_link()         — the standard "Get directions" link (button | link), via template-parts/directions-link.php; '' with no URL (v1.30.0)
  *   roci_is_maps_embed_url()       — (internal) https://www.google.com/maps/embed… only
  *   roci_tel_href()                — 'tel:' + leading + (only if first) + digits; '' under 7 digits (v1.25.0)
  *   roci_phone_number()            — Business phone / phone_secondary display string (v1.25.0)
@@ -1352,6 +1354,13 @@ function roci_footer_credit_options() {
  * are plain text, escaped here. The link's URL, target and rel stay the
  * parent's, and there is no settings field for the words.
  *
+ * DECLARED WORDING (v1.30.0, El Rocinante 8.30.0). A child may declare its
+ * words once instead, add_theme_support( 'roci-footer-credit', array( 'lead'
+ * => …, 'name' => … ) ): they replace the preset, call-site args still win,
+ * and Theme Settings → Footer → Credit shows "Wording set by the theme:
+ * '{lead} {name}'" (it cannot see call-site args, only the declaration and
+ * the filter). See roci_footer_credit_words().
+ *
  * UTM TAGS (v1.28.0, El Rocinante 8.28.0). The link carries
  * utm_source={this site's host, no www}, utm_medium=referral and
  * utm_campaign=footer-credit, so visits from each site show up in analytics.
@@ -1377,22 +1386,7 @@ function roci_footer_credit( $args = array() ) {
         return '';
     }
 
-    $args  = is_array( $args ) ? $args : array();
-    $words = array(
-        'lead' => array_key_exists( 'lead', $args ) && is_scalar( $args['lead'] ) ? trim( (string) $args['lead'] ) : $lead[ $credit ],
-        'name' => isset( $args['name'] ) && is_scalar( $args['name'] ) && '' !== trim( (string) $args['name'] ) ? trim( (string) $args['name'] ) : __( 'Jota Works', 'rocinante' ),
-    );
-
-    $filtered = apply_filters( 'roci_footer_credit_text', $words, $credit );
-
-    if ( is_array( $filtered ) ) {
-        if ( array_key_exists( 'lead', $filtered ) && is_scalar( $filtered['lead'] ) ) {
-            $words['lead'] = trim( (string) $filtered['lead'] );
-        }
-        if ( isset( $filtered['name'] ) && is_scalar( $filtered['name'] ) && '' !== trim( (string) $filtered['name'] ) ) {
-            $words['name'] = trim( (string) $filtered['name'] );
-        }
-    }
+    $words = roci_footer_credit_words( $credit, $args );
 
     $url      = 'https://jota.works';
     $external = roci_is_external_link( $url );
@@ -1416,6 +1410,62 @@ function roci_footer_credit( $args = array() ) {
         esc_html( $words['name'] ),
         jw_new_tab_note( $url )
     );
+}
+
+/**
+ * roci_footer_credit_words( $credit, $args = array() )
+ *
+ * The footer credit's words, array( 'lead', 'name', 'source' ) (v1.30.0,
+ * El Rocinante 8.30.0). Each word, the later winning:
+ *   1. the preset ("Built by" / "Powered by", then "Jota Works");
+ *   2. the theme's declaration,
+ *      add_theme_support( 'roci-footer-credit', array( 'lead' => …, 'name' => … ) );
+ *   3. $args (roci_footer_credit()'s call-site arguments);
+ *   4. the roci_footer_credit_text filter.
+ * 'source' is 'preset' when the result equals the preset, else 'theme'. The
+ * Footer tab reads it with no $args (it cannot see a template's call), so a
+ * child that passes its own words should also declare them. $credit 'none'
+ * (or unknown) words as 'built'.
+ *
+ * @param  string $credit The stored Credit setting.
+ * @param  array  $args   Optional. 'lead', 'name' (plain text).
+ * @return array{lead: string, name: string, source: string}
+ */
+function roci_footer_credit_words( $credit, $args = array() ) {
+    $lead_by = array(
+        'built'   => __( 'Built by', 'rocinante' ),
+        'powered' => __( 'Powered by', 'rocinante' ),
+    );
+    $credit = isset( $lead_by[ $credit ] ) ? $credit : 'built';
+    $preset = array( 'lead' => $lead_by[ $credit ], 'name' => __( 'Jota Works', 'rocinante' ) );
+    $words  = $preset;
+
+    $support  = get_theme_support( 'roci-footer-credit' );
+    $declared = is_array( $support ) && isset( $support[0] ) && is_array( $support[0] ) ? $support[0] : array();
+
+    foreach ( array( $declared, is_array( $args ) ? $args : array() ) as $layer ) {
+        if ( array_key_exists( 'lead', $layer ) && is_scalar( $layer['lead'] ) ) {
+            $words['lead'] = trim( (string) $layer['lead'] );
+        }
+        if ( isset( $layer['name'] ) && is_scalar( $layer['name'] ) && '' !== trim( (string) $layer['name'] ) ) {
+            $words['name'] = trim( (string) $layer['name'] );
+        }
+    }
+
+    $filtered = apply_filters( 'roci_footer_credit_text', $words, $credit );
+
+    if ( is_array( $filtered ) ) {
+        if ( array_key_exists( 'lead', $filtered ) && is_scalar( $filtered['lead'] ) ) {
+            $words['lead'] = trim( (string) $filtered['lead'] );
+        }
+        if ( isset( $filtered['name'] ) && is_scalar( $filtered['name'] ) && '' !== trim( (string) $filtered['name'] ) ) {
+            $words['name'] = trim( (string) $filtered['name'] );
+        }
+    }
+
+    $words['source'] = ( $words['lead'] === $preset['lead'] && $words['name'] === $preset['name'] ) ? 'preset' : 'theme';
+
+    return $words;
 }
 
 /**
@@ -1761,6 +1811,64 @@ function roci_directions_url( $args = array() ) {
     }
 
     return (string) apply_filters( 'roci_directions_url', $url, $parts );
+}
+
+/**
+ * roci_directions_link( $args = array() )
+ *
+ * The standard "Get directions" link (v1.30.0, El Rocinante 8.30.0), built on
+ * roci_directions_url() and rendered by template-parts/directions-link.php,
+ * which a child may override. Returns the HTML (echo it); '' when
+ * roci_directions_url() is empty, so a site with no Business location prints
+ * nothing.
+ *
+ *   echo roci_directions_link();
+ *   echo roci_directions_link( array( 'style' => 'link', 'icon' => false ) );
+ *
+ *   'label'     link text (plain), default "Get directions"
+ *   'style'     'button' (default) | 'link'
+ *   'icon'      true (default) | false: the line "directions" icon before the text
+ *   'class'     extra class(es) on the <a>
+ *   'url_args'  passed to roci_directions_url() (another place's parts)
+ *
+ * Opens in a new tab with the parent's new-tab note (jw_link_atts(),
+ * jw_new_tab_note()). Classes: roci-directions, roci-directions--{style}.
+ * Filter: roci_directions_link_args( $args ), after the defaults.
+ *
+ * @param  array $args Optional.
+ * @return string
+ */
+function roci_directions_link( $args = array() ) {
+    $args = wp_parse_args( is_array( $args ) ? $args : array(), array(
+        'label'    => __( 'Get directions', 'rocinante' ),
+        'style'    => 'button',
+        'icon'     => true,
+        'class'    => '',
+        'url_args' => array(),
+    ) );
+
+    $filtered = apply_filters( 'roci_directions_link_args', $args );
+    $args     = is_array( $filtered ) ? array_merge( $args, $filtered ) : $args;
+
+    $url = roci_directions_url( is_array( $args['url_args'] ) ? $args['url_args'] : array() );
+    if ( '' === $url ) {
+        return '';
+    }
+
+    $label = is_scalar( $args['label'] ) ? trim( (string) $args['label'] ) : '';
+
+    $part_args = array(
+        'url'   => $url,
+        'label' => '' !== $label ? $label : __( 'Get directions', 'rocinante' ),
+        'style' => 'link' === $args['style'] ? 'link' : 'button',
+        'icon'  => (bool) $args['icon'],
+        'class' => is_string( $args['class'] ) ? $args['class'] : '',
+    );
+
+    ob_start();
+    get_template_part( 'template-parts/directions-link', null, $part_args );
+
+    return trim( (string) ob_get_clean() );
 }
 
 

@@ -4,6 +4,75 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.30.0] — 2026-12-21
+
+**FEAT/FIX: the type scale meets the type floor, a standard "Get directions" link, filled brand icons, a fairer redirect check, the page-bundle stylesheet handle, and a note for the theme's credit wording.**
+
+**In plain English (2026-12-21):** Fixes small text sizes in the theme's type scale, adds a standard 'Get directions' button and filled brand icons, and makes redirect checks less strict where WordPress allows it.
+
+**Child action:** Check the type floor after updating; tokens --fs-1…--fs-4 are larger.
+
+MINOR. New helpers, a template part, a filter pair and a theme-support flag; four type tokens render larger on narrow screens (and `--fs-1` on wide ones); the redirect save guard refuses less.
+
+### Type tokens: the type floor
+
+- **`Build/scss/abstracts/_variables.scss` 2.2.0.** `type-clamp( $v, $floor )` takes an optional floor in rem: the minimum becomes the larger of `0.8 × V` and the floor, and the maximum is raised to the floor if it was below it. The middle (fluid) term never changes. Without the argument the output is unchanged.
+- **`Build/scss/base/_tokens.scss` 1.6.0.** The four text-tier tokens below the floor now carry it:
+
+  | Token | Role | Before (min → max) | Now |
+  |---|---|---|---|
+  | `--fs-1` | label | 8 → 12px | 13px at every width |
+  | `--fs-2` | label | 9.6 → 14.4px | 13 → 14.4px |
+  | `--fs-3` | label | 12 → 18px | 13 → 18px |
+  | `--fs-4` | reading | 13.6 → 20.4px | 16 → 20.4px |
+
+  Above the width where each ramp passes its floor (about 720px for `--fs-3`, 880px for `--fs-4`, 1190px for `--fs-2`) those three render exactly as before; below it they hold at the floor. `--fs-1` is 1px larger on wide screens too. `--fs-5`, `--fs-6`, `--fs-7` and the display tier (`--fs-h1`…`--fs-h6`) are unchanged; none goes below 12px.
+- **Compiled `dist/css/style.css`:** the four declarations change, plus the directions rules below; nothing else.
+- **For a child:** a local `max( floor, var(--fs-n) )` wrapper keeps working and now has no effect where its floor is at or below the new minimum. Check your own type floor after updating: text set in `--fs-1`…`--fs-4` is larger on narrow screens.
+
+### Directions: `roci_directions_link( $args = array() )`
+
+- **New helper** (`inc/helpers.php` 1.30.0) and **template part** `template-parts/directions-link.php` 1.0.0 (a child may override the part). Built on `roci_directions_url()`; returns the HTML, or `''` when there is no directions URL, so a site with no Business location prints nothing.
+- **Args:** `label` (default "Get directions"), `style` (`button`, the default, or `link`), `icon` (default on: a line "directions" icon), `class`, and `url_args` (passed to `roci_directions_url()`). **Filter `roci_directions_link_args( $args )`.**
+- **Opens in a new tab** with the theme's screen-reader new-tab note (`jw_link_atts()`, `jw_new_tab_note()`).
+- **Markup:** `a.roci-directions.roci-directions--{style}` › `svg.roci-icon.roci-directions__icon` + `span.roci-directions__text`.
+- **Styles** (`Build/scss/components/_directions.scss` 1.0.0, `main.scss` 1.7.0): all under `:where()`, so any child rule wins. The button reads `--color-action`, `--color-action-hover`, `--color-text-invert` and `--radius-4`, at least 44px tall, with a forced-colors border; the link variant is an inline text link with its icon.
+
+### Icons: filled brand glyphs
+
+- **`inc/icons.php` 1.1.0.** `roci_icon( $name, $args )`: the second argument is still a class string, or now `array( 'class' => …, 'style' => 'line' | 'filled' )`. Line stays the default, and every line icon's markup is byte-identical to 8.29.0.
+- **Filled:** whatsapp, facebook, instagram, tiktok, youtube, twitter (alias x) and tripadvisor, filled in `currentColor` with no stroke, class `roci-icon--filled`. The paths are Simple Icons' (CC0 1.0); the marks remain their owners' trademarks. A name with no filled glyph (linkedin, and every non-brand icon) falls back to its line glyph.
+- **New filter `roci_icons_filled( $icons )`**, the filled counterpart of `roci_icons`, which can still replace or add line glyphs.
+- **New line icon** `directions` (used by the directions link).
+- `Build/scss/components/_icons.scss` 1.0.1: comment only.
+
+### Redirects: a fairer content check
+
+- **`inc/404-log/redirects.php` 1.1.0.** The save guard used to refuse any old address WordPress resolved to a published post or page. It now refuses only when the address **is that post's own permalink** (compared case-insensitively, percent-decoded, trailing slash ignored). The refusal names the post: *That address is the published page or post "{title}". A redirect would hide it. Unpublish it or change its address first.*
+- **An address WordPress only resolves to a post whose permalink is elsewhere** (a bare slug when posts live under a parent path, a `?p=` link) is allowed, with the note *WordPress resolves this to {permalink}.*:
+  - in the success notice on Insights → Redirects (`redirects-admin.php` 1.1.0);
+  - as a `Note:` line after `wp roci redirect add` (`redirects-cli.php` 1.1.0);
+  - beside the rule in the list (`class-roci-redirects-table.php` 1.1.0).
+- **New helpers:** `roci_redirect_source_resolution( $source )` (the resolved post, its permalink and whether the source is its own address) and `roci_redirect_source_note( $source )`. `roci_redirect_source_is_content()` keeps its name and now means "the post's own address".
+
+### Page bundles: the stylesheet handle
+
+- **`inc/pages/page-assets.php` 1.1.0.** `roci_page_asset_dependency` now defaults to the handle the child's stylesheet is **actually registered under**, found by its source (`dist/css/style.css`, else the root `style.css`; an enqueued one first), through the new `roci_page_asset_child_handle()`. Before, the default was `get_stylesheet() . '-style'`, which missed a child that names its handle and a theme folder whose name differs from that handle (a folder name with a space included).
+- **No match:** the old name is used if it is registered; otherwise, under `WP_DEBUG`, a notice names the expected handle, and the page bundle still loads, without a dependency, instead of being dropped by WordPress without a word. The same applies when the filter returns a handle that is not registered.
+
+### Footer credit: the theme's wording, shown in the settings
+
+- **Behaviour is unchanged:** a child's `lead` / `name` still replace the preset wording; None, and followed / nofollow, still come from the setting; with no arguments the output is byte-identical.
+- **New `roci_footer_credit_words( $credit, $args )`** (`inc/helpers.php` 1.30.0) resolves the words, the later winning: the preset → **`add_theme_support( 'roci-footer-credit', array( 'lead' => …, 'name' => … ) )`** (new, optional) → call-site `$args` → the `roci_footer_credit_text` filter.
+- **Theme Settings → Footer → Credit** (`tab-footer.php` 1.3.0) shows *Wording set by the theme: '{lead} {name}'* when the declaration or the filter changes the words. The settings screen cannot see a template's call-site arguments, so a child that passes its own words should also declare them to get the note.
+
+### Checks
+
+- `php -l` clean on all nine changed and new PHP files; the build passes, and the compiled CSS differs from 8.29.0 only in the four tokens and the directions rules.
+- Harness, 31 checks: tokens (none under 12px, labels ≥ 13px, reading ≥ 16px); the handle resolved for a folder name with a space, the notice and the dependency-free bundle when there is none, the `{stylesheet}-style` case unchanged; filled and line icons, string and array classes, the fallback and the filter; own permalink refused and naming the post, a different resolved permalink allowed with the note; the credit note with and without a declaration, the declared and call-site wording, None; directions button and link variants, the filter, and empty output with no URL. 31 pass; against 8.29.0, 20 fail. Every line icon and the footer credit (with and without arguments) render byte-identical to 8.29.0.
+
+---
+
 ## [8.29.0] — 2026-12-21
 
 **FEAT/FIX: fairer SEO Health title and slug checks, a built-in "Get directions" link, and lodging-only schema properties only on lodging businesses.**
