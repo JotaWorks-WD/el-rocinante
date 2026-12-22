@@ -42,7 +42,7 @@ A child theme that filters `post_link` (or `post_type_link`) to move its posts u
 
 **In plain English (2026-12-21):** Fixes small text sizes in the theme's type scale, adds a standard 'Get directions' button and filled brand icons, and makes redirect checks less strict where WordPress allows it.
 
-**Child action:** Check the type floor after updating; tokens --fs-1…--fs-4 are larger.
+**Child action:** Check the type floor after updating; tokens --fs-1…--fs-4 are larger. A child with its own Get directions markup can switch to roci_directions_link().
 
 MINOR. New helpers, a template part, a filter pair and a theme-support flag; four type tokens render larger on narrow screens (and `--fs-1` on wide ones); the redirect save guard refuses less.
 
