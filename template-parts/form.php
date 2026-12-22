@@ -63,7 +63,9 @@
  * components/_forms.scss): .roci-form (--has-errors, --sent) · __intro ·
  * __errors · __errors-title · __errors-list · __field (--{type}, --invalid)
  * · __label · __optional · __help · __error · __input / __select /
- * __textarea · __hp · __turnstile · __actions · __submit · __success
+ * __textarea · __hp · __turnstile · __actions · __submit · __success; since
+ * 1.3.0 __fields (the grid) · __field--half / --third · __options · __option ·
+ * __choice (a radio or checkbox) · __option-label
  *
  * THE BOT CHECK (8.14.0): $args['antibot'] is the active provider's markup,
  * printed after the honeypot — Turnstile's widget (data-action
@@ -83,9 +85,24 @@
  * 1.2.2 (8.24.2) — novalidate back on the <form>; aria-required dropped
  * where required is set; url fields as type="text" inputmode="url".
  *
+ * 1.3.0 (8.33.0) — six field types and columns; a form that uses neither
+ * renders exactly as before.
+ *   - radio, and checkbox with options: <fieldset data-roci-group> + <legend>
+ *     (the label, "(optional)" included). Help and error are tied to the
+ *     FIELDSET (id roci-form-{form}-{field}--group); the FIRST control carries
+ *     the field's own id, so the summary's link lands in the group; the next
+ *     ones end in --2, --3 …. A radio group is role="radiogroup" with
+ *     aria-required / aria-invalid; a checkbox group's boxes carry
+ *     aria-invalid (the group role takes neither), and "at least one" has no
+ *     attribute, only the legend without "(optional)" and the message.
+ *   - checkbox without options: one box with its label beside it.
+ *   - hidden: prints nothing; the server fills it.
+ *   - columns: only when a field has a width, the fields sit in
+ *     .roci-form__fields, a grid (one column on small screens).
+ *
  * File:    template-parts/form.php
- * Version: 1.2.2
- * Updated: 2026-12-15
+ * Version: 1.3.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -128,6 +145,7 @@ if ( $roci_has_errors ) {
     $roci_form_class[] = 'roci-form--has-errors';
 }
 $roci_has_optional = roci_form_has_optional( $roci_form );
+$roci_has_columns  = roci_form_has_columns( $roci_form );
 ?>
 <form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>" novalidate>
 
@@ -149,8 +167,16 @@ $roci_has_optional = roci_form_has_optional( $roci_form );
         <p class="roci-form__intro" id="<?php echo esc_attr( $roci_id . '-intro' ); ?>"><?php echo esc_html( roci_form_string( 'intro' ) ); ?></p>
     <?php endif; ?>
 
-    <?php foreach ( $roci_form['fields'] as $roci_field ) : ?>
+    <?php
+    // Echoed, so a form without columns gains no whitespace.
+    if ( $roci_has_columns ) {
+        echo "<div class=\"roci-form__fields\">\n";
+    }
+    foreach ( $roci_form['fields'] as $roci_field ) : ?>
         <?php
+        if ( 'hidden' === $roci_field['type'] ) {
+            continue;
+        }
         $roci_fid      = $roci_id . '-' . $roci_field['id'];
         $roci_invalid  = isset( $roci_errors[ $roci_field['id'] ] );
         $roci_value    = isset( $roci_values[ $roci_field['id'] ] ) ? (string) $roci_values[ $roci_field['id'] ] : '';
@@ -165,6 +191,62 @@ $roci_has_optional = roci_form_has_optional( $roci_form );
         if ( $roci_invalid ) {
             $roci_field_class[] = 'roci-form__field--invalid';
         }
+        if ( 'full' !== $roci_field['width'] ) {
+            $roci_field_class[] = 'roci-form__field--' . $roci_field['width'];
+        }
+
+        // ---- radio / checkbox (1.3.0) ----
+        if ( in_array( $roci_field['type'], array( 'radio', 'checkbox' ), true ) ) :
+            $roci_is_group   = (bool) $roci_field['options'];
+            $roci_is_radio   = 'radio' === $roci_field['type'];
+            $roci_choices    = $roci_is_group ? $roci_field['options'] : array( '1' => $roci_field['label'] );
+            $roci_checked    = $roci_is_radio ? array( $roci_value ) : explode( ',', $roci_value );
+            $roci_field_name = 'roci_fields[' . $roci_field['id'] . ']' . ( $roci_is_group && ! $roci_is_radio ? '[]' : '' );
+            $roci_described  = $roci_describe ? ' aria-describedby="' . esc_attr( implode( ' ', $roci_describe ) ) . '"' : '';
+            $roci_n          = 0;
+            ?>
+            <?php if ( $roci_is_group ) : ?>
+            <fieldset class="<?php echo roci_class_attr( $roci_field_class ); ?>" id="<?php echo esc_attr( $roci_fid . '--group' ); ?>" data-roci-group<?php echo $roci_is_radio ? ' role="radiogroup"' . ( $roci_field['required'] ? ' aria-required="true"' : '' ) . ( $roci_invalid ? ' aria-invalid="true"' : '' ) : ''; ?><?php echo $roci_described; ?>>
+                <legend class="roci-form__label">
+                    <?php echo esc_html( $roci_field['label'] ); ?>
+                    <?php if ( ! $roci_field['required'] ) : ?>
+                        <span class="roci-form__optional"><?php echo esc_html( roci_form_string( 'optional' ) ); ?></span>
+                    <?php endif; ?>
+                </legend>
+            <?php else : ?>
+            <div class="<?php echo roci_class_attr( $roci_field_class ); ?>">
+            <?php endif; ?>
+
+                <?php if ( '' !== $roci_field['help'] ) : ?>
+                    <p class="roci-form__help" id="<?php echo esc_attr( $roci_fid . '-help' ); ?>"><?php echo esc_html( $roci_field['help'] ); ?></p>
+                <?php endif; ?>
+
+                <?php if ( $roci_invalid ) : ?>
+                    <p class="roci-form__error" id="<?php echo esc_attr( $roci_fid . '-error' ); ?>"><span class="screen-reader-text"><?php echo esc_html( roci_form_string( 'error_prefix' ) ); ?> </span><?php echo esc_html( $roci_errors[ $roci_field['id'] ] ); ?></p>
+                <?php endif; ?>
+
+                <div class="roci-form__options">
+                    <?php foreach ( $roci_choices as $roci_opt_value => $roci_opt_label ) : ?>
+                        <?php
+                        $roci_n++;
+                        $roci_opt_id = 1 === $roci_n ? $roci_fid : $roci_fid . '--' . $roci_n;
+                        ?>
+                        <div class="roci-form__option">
+                            <input class="roci-form__choice" type="<?php echo esc_attr( $roci_field['type'] ); ?>" id="<?php echo esc_attr( $roci_opt_id ); ?>" name="<?php echo esc_attr( $roci_field_name ); ?>" value="<?php echo esc_attr( $roci_opt_value ); ?>"<?php echo in_array( (string) $roci_opt_value, $roci_checked, true ) ? ' checked' : ''; ?><?php echo $roci_field['required'] && ( $roci_is_radio || ! $roci_is_group ) ? ' required' : ''; ?><?php echo $roci_invalid && ! $roci_is_radio ? ' aria-invalid="true"' : ''; ?><?php echo $roci_is_group ? '' : $roci_described; ?>>
+                            <label class="roci-form__option-label" for="<?php echo esc_attr( $roci_opt_id ); ?>">
+                                <?php echo esc_html( $roci_opt_label ); ?>
+                                <?php if ( ! $roci_is_group && ! $roci_field['required'] ) : ?>
+                                    <span class="roci-form__optional"><?php echo esc_html( roci_form_string( 'optional' ) ); ?></span>
+                                <?php endif; ?>
+                            </label>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php echo $roci_is_group ? '</fieldset>' : '</div>'; ?>
+            <?php
+            continue;
+        endif;
+
         // A url field renders as text (8.24.2): type="url" refuses an address
         // without a scheme, which the server accepts.
         $roci_is_url       = 'url' === $roci_field['type'];
@@ -200,11 +282,30 @@ $roci_has_optional = roci_form_has_optional( $roci_form );
                         <option value="<?php echo esc_attr( $roci_opt_value ); ?>" <?php selected( $roci_value, (string) $roci_opt_value ); ?>><?php echo esc_html( $roci_opt_label ); ?></option>
                     <?php endforeach; ?>
                 </select>
+            <?php elseif ( in_array( $roci_field['type'], array( 'date', 'number' ), true ) ) : ?>
+                <?php
+                // A limit prints only when there is one; step "1" is the browser's own.
+                $roci_limits = array();
+                foreach ( array( 'min', 'max' ) as $roci_key ) {
+                    $roci_limits[ $roci_key ] = 'date' === $roci_field['type'] ? roci_form_date_limit( $roci_field, $roci_key ) : $roci_field[ $roci_key ];
+                }
+                $roci_limits['step'] = '1' !== $roci_field['step'] ? $roci_field['step'] : '';
+                ?>
+                <input class="roci-form__input" type="<?php echo esc_attr( $roci_field['type'] ); ?>"<?php echo $roci_control_atts; ?> value="<?php echo esc_attr( $roci_value ); ?>"<?php
+                foreach ( array_filter( $roci_limits, 'strlen' ) as $roci_key => $roci_limit ) {
+                    echo ' ' . $roci_key . '="' . esc_attr( $roci_limit ) . '"';
+                }
+                ?>>
             <?php else : ?>
                 <input class="roci-form__input" type="<?php echo esc_attr( $roci_is_url ? 'text' : $roci_field['type'] ); ?>"<?php echo $roci_is_url ? ' inputmode="url"' : ''; ?><?php echo $roci_control_atts; ?> value="<?php echo esc_attr( $roci_value ); ?>" maxlength="<?php echo esc_attr( $roci_field['maxlength'] ); ?>"<?php echo ( 'email' === $roci_field['type'] || $roci_is_url ) ? ' spellcheck="false"' : ''; ?>>
             <?php endif; ?>
         </div>
-    <?php endforeach; ?>
+    <?php
+    endforeach;
+    if ( $roci_has_columns ) {
+        echo "</div>\n";
+    }
+    ?>
 
     <div class="roci-form__hp" aria-hidden="true">
         <label for="<?php echo esc_attr( $roci_id . '-hp' ); ?>"><?php echo esc_html( roci_form_string( 'honeypot' ) ); ?></label>

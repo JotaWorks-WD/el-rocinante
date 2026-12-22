@@ -47,9 +47,13 @@
  * reports) and roci_forms_akismet_submit(): submit-spam / submit-ham from the
  * Submissions review actions (forms-review.php). The live check is unchanged.
  *
+ * 1.1.2 (8.33.0) — hidden fields (filled by the server) are not counted as links,
+ * matched against the disallowed keys or sent to Akismet as content; a first and
+ * last name are left out of that content, as the name role is.
+ *
  * File:    inc/forms/forms-verdict.php
- * Version: 1.1.1
- * Updated: 2026-12-10
+ * Version: 1.1.2
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -223,7 +227,8 @@ function roci_forms_elapsed_seconds( $raw ) {
  * roci_forms_count_links()
  *
  * The URLs (http://, https:// or www.) in a submission's text — every field
- * but url- and email-type ones, which hold one address by design.
+ * but url- and email-type ones, which hold one address by design, and hidden
+ * ones (8.33.0), which the server fills.
  *
  * @param  array $form
  * @param  array $values
@@ -233,7 +238,7 @@ function roci_forms_count_links( $form, $values ) {
     $count = 0;
 
     foreach ( $form['fields'] as $id => $field ) {
-        if ( in_array( $field['type'], array( 'url', 'email' ), true ) || empty( $values[ $id ] ) ) {
+        if ( in_array( $field['type'], array( 'url', 'email', 'hidden' ), true ) || empty( $values[ $id ] ) ) {
             continue;
         }
 
@@ -259,6 +264,13 @@ function roci_forms_count_links( $form, $values ) {
 function roci_forms_disallowed_match( $form, $values ) {
     if ( ! function_exists( 'wp_check_comment_disallowed_list' ) ) {
         return false;
+    }
+
+    // 8.33.0: a hidden field is the site's own text, not the visitor's.
+    foreach ( $form['fields'] as $id => $field ) {
+        if ( 'hidden' === $field['type'] ) {
+            unset( $values[ $id ] );
+        }
     }
 
     $text = implode( "\n", array_filter( array_map( 'strval', $values ), 'strlen' ) );
@@ -424,7 +436,7 @@ function roci_forms_akismet_check( $form, $values, $source ) {
 function roci_forms_akismet_params( $form, $values, $source ) {
     $text = array();
     foreach ( $form['fields'] as $id => $field ) {
-        if ( ! empty( $values[ $id ] ) && ! in_array( $field['role'], array( 'name', 'email', 'site' ), true ) ) {
+        if ( ! empty( $values[ $id ] ) && 'hidden' !== $field['type'] && ! in_array( $field['role'], array( 'name', 'email', 'site', 'first_name', 'last_name' ), true ) ) {
             $text[] = (string) $values[ $id ];
         }
     }

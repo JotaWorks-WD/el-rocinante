@@ -128,8 +128,14 @@
  * also picks the auto-reply variant's on-page message, so its success reads the
  * same as a real one's.
  *
+ * 1.8.0 (8.33.0) — roci_validate_form() checks tel, date, number, radio and
+ * checkbox and fills hidden fields itself from the source page
+ * (roci_form_source_value(); a posted value is never read); the name role joins
+ * first_name + last_name; the notification prints readable values
+ * (roci_form_display_value()).
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.7.0
+ * Version: 1.8.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -237,7 +243,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
         roci_forms_count_blocked( 'honeypot' );
         $outcome['status'] = 'spam';
         if ( ! empty( $form['autoreply_variants'] ) ) {
-            $sent               = roci_validate_form( $form, isset( $input['fields'] ) && is_array( $input['fields'] ) ? $input['fields'] : array() );
+            $sent               = roci_validate_form( $form, isset( $input['fields'] ) && is_array( $input['fields'] ) ? $input['fields'] : array(), $source );
             $outcome['variant'] = (int) roci_form_autoreply_pick( $form, $sent['values'] )['variant'];
         }
         return $outcome;
@@ -245,7 +251,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
 
     // 3. Fields.
     $raw    = isset( $input['fields'] ) && is_array( $input['fields'] ) ? $input['fields'] : array();
-    $result = roci_validate_form( $form, $raw );
+    $result = roci_validate_form( $form, $raw, $source );
     $errors = $result['errors'];
     $notes  = array();
 
@@ -368,17 +374,34 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
  * Every declared field, read from the posted roci_fields[], sanitised by
  * type and checked: required, maxlength, a valid email, a valid web address
  * (https:// added when the scheme is missing), a select value among its
- * options. Undeclared keys are ignored.
+ * options. Undeclared keys are ignored. 1.8.0: a phone number, a date, a
+ * number, a radio and a checkbox too (the rules: forms-registry.php); a hidden
+ * field is filled from $source and never read from $raw. Every value is a
+ * string.
  *
- * @param  array $form The normalised form.
- * @param  array $raw  roci_fields[] (unslashed).
+ * @param  array  $form   The normalised form.
+ * @param  array  $raw    roci_fields[] (unslashed).
+ * @param  string $source 1.8.0: the page the form was sent from.
  * @return array{values: array<string, string>, errors: array<string, string>}
  */
-function roci_validate_form( $form, $raw ) {
+function roci_validate_form( $form, $raw, $source = '' ) {
     $values = array();
     $errors = array();
 
     foreach ( $form['fields'] as $id => $field ) {
+        if ( 'hidden' === $field['type'] ) {
+            $values[ $id ] = roci_form_source_value( $field['source'], $source );
+            continue;
+        }
+        if ( 'checkbox' === $field['type'] ) {
+            $checked       = roci_validate_checkbox( $field, isset( $raw[ $id ] ) ? $raw[ $id ] : null );
+            $values[ $id ] = $checked['value'];
+            if ( '' !== $checked['error'] ) {
+                $errors[ $id ] = $checked['error'];
+            }
+            continue;
+        }
+
         $value = isset( $raw[ $id ] ) && is_scalar( $raw[ $id ] ) ? (string) $raw[ $id ] : '';
         $value = 'textarea' === $field['type'] ? sanitize_textarea_field( $value ) : sanitize_text_field( $value );
 
@@ -388,7 +411,7 @@ function roci_validate_form( $form, $raw ) {
             if ( $field['required'] ) {
                 // 1.6.0 (8.24.0): the message no longer repeats the label;
                 // the error summary names the field ("{Label}: {message}").
-                $errors[ $id ] = 'select' === $field['type']
+                $errors[ $id ] = in_array( $field['type'], array( 'select', 'radio' ), true )
                     ? roci_form_select_error( $field )
                     : roci_form_string( 'required' );
             }
@@ -419,6 +442,37 @@ function roci_validate_form( $form, $raw ) {
                 }
                 break;
 
+            case 'tel':
+                $value  = trim( preg_replace( '/[\s\x{00A0}]+/u', ' ', $value ) );
+                $digits = strlen( preg_replace( '/\D/', '', $value ) );
+                if ( ! preg_match( '/\A\+?[0-9 ().-]+\z/', $value ) || $digits < 7 || $digits > 15 ) {
+                    $errors[ $id ] = roci_form_string( 'tel' );
+                }
+                break;
+
+            case 'number':
+                $error = roci_form_number_error( $field, $value );
+                if ( '' !== $error ) {
+                    $errors[ $id ] = $error;
+                } else {
+                    $clean = (string) ( 0 + $value ); // "007" and "5.0" are 7 and 5.
+                    $value = false === stripos( $clean, 'e' ) ? $clean : $value;
+                }
+                break;
+
+            case 'date':
+                $min = roci_form_date_limit( $field, 'min' );
+                $max = roci_form_date_limit( $field, 'max' );
+                if ( ! roci_form_is_date( $value ) ) {
+                    $errors[ $id ] = roci_form_string( 'date' );
+                } elseif ( '' !== $min && $value < $min ) {
+                    $errors[ $id ] = sprintf( roci_form_string( 'date_min' ), roci_form_format_date( $min ) );
+                } elseif ( '' !== $max && $value > $max ) {
+                    $errors[ $id ] = sprintf( roci_form_string( 'date_max' ), roci_form_format_date( $max ) );
+                }
+                break;
+
+            case 'radio':
             case 'select':
                 if ( ! array_key_exists( $value, $field['options'] ) ) {
                     $errors[ $id ] = roci_form_select_error( $field );
@@ -431,6 +485,119 @@ function roci_validate_form( $form, $raw ) {
     }
 
     return array( 'values' => $values, 'errors' => $errors );
+}
+
+/**
+ * roci_validate_checkbox()
+ *
+ * (internal, 1.8.0) A checkbox field's value and error. A group posts an array:
+ * the ticked option values, in the declared order, joined by ","; a value that
+ * is not an option is an error. A single box is "1" or "".
+ *
+ * @param  array $field The normalised field.
+ * @param  mixed $raw   roci_fields[{id}], unslashed.
+ * @return array{value: string, error: string}
+ */
+function roci_validate_checkbox( $field, $raw ) {
+    $sent = array();
+    foreach ( is_array( $raw ) ? $raw : array( $raw ) as $one ) {
+        $one = is_scalar( $one ) ? sanitize_text_field( (string) $one ) : '';
+        if ( '' !== $one ) {
+            $sent[] = $one;
+        }
+    }
+
+    if ( ! $field['options'] ) {
+        return array(
+            'value' => $sent ? '1' : '',
+            'error' => ! $sent && $field['required'] ? roci_form_string( 'consent_required' ) : '',
+        );
+    }
+
+    $known = array_values( array_intersect( array_map( 'strval', array_keys( $field['options'] ) ), $sent ) );
+    $error = '';
+
+    if ( array_diff( $sent, $known ) ) {
+        $error = roci_form_select_error( $field );
+    } elseif ( ! $known && $field['required'] ) {
+        $error = roci_form_string( 'checkbox_required' );
+    }
+
+    return array( 'value' => implode( ',', $known ), 'error' => $error );
+}
+
+/**
+ * roci_form_number_error()
+ *
+ * (internal, 1.8.0) What is wrong with a number, or ''. A plain decimal (at
+ * most 15 digits before the point), within min and max, on the step counted
+ * from min (or 0), as a browser counts it.
+ *
+ * @param  array  $field
+ * @param  string $value Not empty.
+ * @return string
+ */
+function roci_form_number_error( $field, $value ) {
+    if ( ! preg_match( '/\A-?\d{1,15}(\.\d{1,10})?\z/', $value ) ) {
+        return roci_form_string( 'number' );
+    }
+
+    $number = (float) $value;
+
+    if ( '' !== $field['min'] && $number < (float) $field['min'] ) {
+        return sprintf( roci_form_string( 'number_min' ), $field['min'] );
+    }
+    if ( '' !== $field['max'] && $number > (float) $field['max'] ) {
+        return sprintf( roci_form_string( 'number_max' ), $field['max'] );
+    }
+    if ( 'any' !== $field['step'] ) {
+        $steps = ( $number - (float) $field['min'] ) / (float) $field['step'];
+        if ( abs( $steps - round( $steps ) ) > 0.000001 ) {
+            return '1' === $field['step'] ? roci_form_string( 'number_whole' ) : sprintf( roci_form_string( 'number_step' ), $field['step'] );
+        }
+    }
+
+    return '';
+}
+
+/**
+ * roci_form_source_value()
+ *
+ * (internal, 1.8.0) A hidden field's value: the title or the address of the
+ * page the form was sent from. The page POST knows its page (the main query).
+ * The background submit only has the address the browser names, already limited
+ * to this site (roci_forms_rest_source()): it is looked up, and only a
+ * published, public page counts. So a sender can at most name another real page
+ * of this site, never write text of their own.
+ *
+ * No such page (an archive, a search): the title is '', the address the
+ * source's, without its query string.
+ *
+ * @param  string $what   page_title | page_url
+ * @param  string $source
+ * @return string
+ */
+function roci_form_source_value( $what, $source ) {
+    if ( '' === (string) $source ) {
+        return '';
+    }
+
+    if ( did_action( 'wp' ) ) {
+        $post_id = is_singular() || ( is_home() && ! is_front_page() ) ? (int) get_queried_object_id() : 0;
+    } else {
+        $post_id = (int) url_to_postid( $source );
+    }
+
+    $post = $post_id ? get_post( $post_id ) : null;
+    $post = $post && 'publish' === $post->post_status && is_post_type_viewable( $post->post_type ) ? $post : null;
+
+    if ( 'page_title' === $what ) {
+        return $post ? sanitize_text_field( html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ) ) : '';
+    }
+
+    $url = $post ? (string) get_permalink( $post ) : '';
+
+    return esc_url_raw( '' !== $url ? $url : (string) strtok( $source, '?#' ) );
 }
 
 /** The object-cache group of the atomic rate-limit counters (8.13.1). */
@@ -691,14 +858,19 @@ function roci_forms_count_blocked( $type ) {
 /**
  * roci_form_role_value()
  *
- * (internal) The submitted value of the field carrying a role, or ''.
+ * (internal) The submitted value of the field carrying a role, or ''. 1.8.0:
+ * with no name-role field, the name is first_name + last_name.
  *
  * @param  array  $form
  * @param  array  $values
- * @param  string $role name | email | site
+ * @param  string $role name | email | site | first_name | last_name
  * @return string
  */
 function roci_form_role_value( $form, $values, $role ) {
+    if ( 'name' === $role && ! isset( $form['roles']['name'] ) ) {
+        return trim( roci_form_role_value( $form, $values, 'first_name' ) . ' ' . roci_form_role_value( $form, $values, 'last_name' ) );
+    }
+
     $id = isset( $form['roles'][ $role ] ) ? $form['roles'][ $role ] : '';
 
     return ( '' !== $id && isset( $values[ $id ] ) ) ? (string) $values[ $id ] : '';
@@ -783,10 +955,8 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
 
     $lines = array();
     foreach ( $form['fields'] as $id => $field ) {
-        $value = isset( $values[ $id ] ) && '' !== $values[ $id ] ? $values[ $id ] : '—';
-        if ( 'select' === $field['type'] && isset( $field['options'][ $value ] ) ) {
-            $value = $field['options'][ $value ];
-        }
+        $value = roci_form_display_value( $field, isset( $values[ $id ] ) ? $values[ $id ] : '' );
+        $value = '' !== $value ? $value : '—';
         $lines[] = 'textarea' === $field['type'] ? $field['label'] . ":\n" . $value . "\n" : $field['label'] . ': ' . $value;
     }
 

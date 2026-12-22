@@ -33,11 +33,33 @@
  *   } );
  *
  * FIELD KEYS: id ([a-z0-9_], unique in the form), type (text | email | url |
- * select | textarea — nothing else), label, required (bool), help, options
- * (select only: value => label, required for a select), autocomplete,
- * role (name | email | site — feeds the admin columns, the export / erase
- * match and Reply-To; one field per role), maxlength (default 200, textarea
- * 5000). Reserved ids (1.1.2): hp, errors, success, intro (1.2.0), and any id
+ * select | textarea, and since 1.3.0 tel | date | number | radio | checkbox |
+ * hidden — nothing else), label, required (bool), help, options (value =>
+ * label; required for a select and a radio), autocomplete, role (name | email
+ * | site | first_name | last_name — feeds the admin columns, the export /
+ * erase match and Reply-To; one field per role), maxlength (default 200,
+ * textarea 5000, tel 40), width (full | half | third, default full).
+ *
+ * THE 1.3.0 TYPES (8.33.0). A submitted value is always ONE STRING:
+ *   tel       international: digits, spaces, + ( ) - . and 7–15 digits; kept as
+ *             typed
+ *   date      a native date input; the value is YYYY-MM-DD. min / max: a
+ *             YYYY-MM-DD date, or 'today' (the site's timezone)
+ *   number    min, max, step (default 1 = whole numbers; 'any' = any decimal)
+ *   radio     options, one choice
+ *   checkbox  WITH options: any number of them, the value their option values
+ *             joined by "," (so an option value may not contain one); required
+ *             = at least one. WITHOUT options: a single box (consent), the
+ *             value "1" or "", the label beside the box; required = ticked
+ *   hidden    source: 'page_title' | 'page_url' — the page the form was sent
+ *             from, worked out on the server (roci_form_source_value()). NOT in
+ *             the page's markup, and a posted value is ignored
+ *
+ * FIRST / LAST NAME (1.3.0): two text fields with the roles first_name and
+ * last_name are joined wherever the name role is read (the submission's title,
+ * the subject, Reply-To, the Name column). A field with the name role wins.
+ *
+ * Reserved ids (1.1.2): hp, errors, success, intro (1.2.0), and any id
  * ending in -help or -error. They would repeat an id the form part already
  * prints (roci-form-{form}-hp is the honeypot, roci-form-{form}-intro the
  * intro line), so such a field is dropped.
@@ -54,9 +76,12 @@
  * _variants, reply_window), normalised; a variant needs a field of the form
  * and at least one value.
  *
+ * 1.3.0 (8.33.0) — six field types, the first_name / last_name roles, width;
+ * a WP_DEBUG comment when a form has no required field with the email role.
+ *
  * File:    inc/forms/forms-registry.php
- * Version: 1.2.0
- * Updated: 2026-12-15
+ * Version: 1.3.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -71,7 +96,7 @@ defined( 'ABSPATH' ) || exit;
  * @return string[]
  */
 function roci_forms_field_types() {
-    return array( 'text', 'email', 'url', 'select', 'textarea' );
+    return array( 'text', 'email', 'url', 'select', 'textarea', 'tel', 'date', 'number', 'radio', 'checkbox', 'hidden' );
 }
 
 /**
@@ -141,6 +166,12 @@ function roci_get_forms() {
 
         if ( ! $fields ) {
             continue;
+        }
+
+        // 1.3.0: without a required email field a reply to the notification
+        // can go to the site's own address instead of the visitor.
+        if ( ! isset( $roles['email'] ) || ! $fields[ $roles['email'] ]['required'] ) {
+            $notices[] = sprintf( 'roci_forms: form "%s" has no required field with role "email": its notification may have no Reply-To, and the visitor may get no confirmation.', $id );
         }
 
         $label = isset( $form['label'] ) && '' !== trim( (string) $form['label'] ) ? trim( (string) $form['label'] ) : $id;
@@ -231,44 +262,127 @@ function roci_forms_normalise_field( $field, &$notices ) {
         $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (hp, errors, success, intro, or ending in -help / -error) and the field was dropped.', $id );
         return null;
     }
+    // 1.3.0: a radio / checkbox group's own ids ({id}--group, {id}--2 …).
+    if ( preg_match( '/--(group|\d+)$/', $id ) ) {
+        $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (ending in --group or --{number}) and the field was dropped.', $id );
+        return null;
+    }
     if ( ! in_array( $type, roci_forms_field_types(), true ) ) {
         $notices[] = sprintf( 'roci_forms: field "%s" has unsupported type "%s" and was dropped.', $id, $type );
         return null;
     }
 
     $options = array();
-    if ( 'select' === $type ) {
+    // A checkbox declared without options is a single box (1.3.0).
+    if ( in_array( $type, array( 'select', 'radio' ), true ) || ( 'checkbox' === $type && ! empty( $field['options'] ) ) ) {
         foreach ( isset( $field['options'] ) && is_array( $field['options'] ) ? $field['options'] : array() as $value => $label ) {
             $value = (string) $value;
+            if ( 'checkbox' === $type && false !== strpos( $value, ',' ) ) {
+                $notices[] = sprintf( 'roci_forms: checkbox "%s": the option value "%s" contains a comma and was dropped.', $id, $value );
+                continue;
+            }
             if ( '' !== $value ) {
                 $options[ $value ] = (string) $label;
             }
         }
         if ( ! $options ) {
-            $notices[] = sprintf( 'roci_forms: select "%s" has no options and was dropped.', $id );
+            $notices[] = sprintf( 'roci_forms: %s "%s" has no options and was dropped.', $type, $id );
             return null;
         }
     }
 
-    $role = isset( $field['role'] ) ? (string) $field['role'] : '';
-    $role = in_array( $role, array( 'name', 'email', 'site' ), true ) ? $role : '';
-
-    $autocomplete = array( 'email' => 'email', 'url' => 'url' );
-    if ( 'name' === $role ) {
-        $autocomplete['text'] = 'name';
+    $source = isset( $field['source'] ) ? (string) $field['source'] : '';
+    if ( 'hidden' === $type && ! in_array( $source, array( 'page_title', 'page_url' ), true ) ) {
+        $notices[] = sprintf( 'roci_forms: hidden field "%s" needs source "page_title" or "page_url" and was dropped.', $id );
+        return null;
     }
 
-    $max = 'textarea' === $type ? 5000 : 200;
+    $role = isset( $field['role'] ) ? (string) $field['role'] : '';
+    $role = in_array( $role, array( 'name', 'email', 'site', 'first_name', 'last_name' ), true ) ? $role : '';
+
+    $autocomplete = array( 'email' => 'email', 'url' => 'url', 'tel' => 'tel' );
+    $name_tokens  = array( 'name' => 'name', 'first_name' => 'given-name', 'last_name' => 'family-name' );
+    if ( isset( $name_tokens[ $role ] ) ) {
+        $autocomplete['text'] = $name_tokens[ $role ];
+    }
+
+    $max = array( 'textarea' => 5000, 'tel' => 40 );
+    $max = isset( $max[ $type ] ) ? $max[ $type ] : 200;
+
+    $limits = roci_forms_normalise_limits( $id, $type, $field, $notices );
+    $width  = isset( $field['width'] ) ? (string) $field['width'] : 'full';
+    if ( ! in_array( $width, array( 'full', 'half', 'third' ), true ) ) {
+        $notices[] = sprintf( 'roci_forms: field "%s" has an unknown width "%s"; full is used.', $id, $width );
+        $width     = 'full';
+    }
 
     return array(
         'id'           => $id,
         'type'         => $type,
         'label'        => isset( $field['label'] ) && '' !== trim( (string) $field['label'] ) ? trim( (string) $field['label'] ) : $id,
-        'required'     => ! empty( $field['required'] ),
+        'required'     => 'hidden' !== $type && ! empty( $field['required'] ),
         'help'         => isset( $field['help'] ) ? trim( (string) $field['help'] ) : '',
         'options'      => $options,
         'autocomplete' => isset( $field['autocomplete'] ) ? sanitize_text_field( (string) $field['autocomplete'] ) : ( isset( $autocomplete[ $type ] ) ? $autocomplete[ $type ] : '' ),
         'role'         => $role,
         'maxlength'    => isset( $field['maxlength'] ) && absint( $field['maxlength'] ) ? absint( $field['maxlength'] ) : $max,
+        'min'          => $limits['min'],
+        'max'          => $limits['max'],
+        'step'         => $limits['step'],
+        'source'       => 'hidden' === $type ? $source : '',
+        'width'        => $width,
     );
+}
+
+/**
+ * roci_forms_normalise_limits()
+ *
+ * (internal, 1.3.0) A number's min / max / step and a date's min / max, as
+ * strings ('' = none). An unusable one is dropped with a notice; every other
+ * type gets ''.
+ *
+ * @param  string   $id
+ * @param  string   $type
+ * @param  array    $field   The declared field.
+ * @param  string[] $notices By reference.
+ * @return array{min: string, max: string, step: string}
+ */
+function roci_forms_normalise_limits( $id, $type, $field, &$notices ) {
+    $limits = array( 'min' => '', 'max' => '', 'step' => '' );
+
+    if ( ! in_array( $type, array( 'number', 'date' ), true ) ) {
+        return $limits;
+    }
+
+    foreach ( array( 'min', 'max' ) as $key ) {
+        $value = isset( $field[ $key ] ) && is_scalar( $field[ $key ] ) ? trim( (string) $field[ $key ] ) : '';
+
+        if ( '' === $value ) {
+            continue;
+        }
+        if ( 'number' === $type ? is_numeric( $value ) : ( 'today' === $value || roci_form_is_date( $value ) ) ) {
+            $limits[ $key ] = $value;
+        } else {
+            $notices[] = sprintf( 'roci_forms: %s "%s" has an unusable %s "%s"; it was ignored.', $type, $id, $key, $value );
+        }
+    }
+
+    if ( 'number' === $type ) {
+        $step           = isset( $field['step'] ) && is_scalar( $field['step'] ) ? trim( (string) $field['step'] ) : '1';
+        $limits['step'] = 'any' === $step || ( is_numeric( $step ) && (float) $step > 0 ) ? $step : '1';
+    }
+
+    return $limits;
+}
+
+/**
+ * roci_form_is_date()
+ *
+ * (internal, 1.3.0) A real calendar date written YYYY-MM-DD.
+ *
+ * @param  string $value
+ * @return bool
+ */
+function roci_form_is_date( $value ) {
+    return (bool) preg_match( '/\A(\d{4})-(\d{2})-(\d{2})\z/', (string) $value, $m ) && checkdate( (int) $m[2], (int) $m[3], (int) $m[1] );
 }

@@ -29,9 +29,11 @@
  * retention pass, which is unchanged for every other row; the policy text
  * says so while spam is kept for a shorter time.
  *
+ * 1.3.2 (8.33.0) — the export prints a row's `display` when it has one.
+ *
  * File:    inc/forms/forms-privacy.php
- * Version: 1.3.1
- * Updated: 2026-12-10
+ * Version: 1.3.2
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -210,7 +212,7 @@ function roci_forms_export_personal_data( $email, $page = 1 ) {
         foreach ( is_array( $values ) ? $values : array() as $row ) {
             $items[] = array(
                 'name'  => isset( $row['label'] ) ? (string) $row['label'] : '',
-                'value' => isset( $row['value'] ) ? (string) $row['value'] : '',
+                'value' => isset( $row['display'] ) ? (string) $row['display'] : ( isset( $row['value'] ) ? (string) $row['value'] : '' ), // display: 8.33.0
             );
         }
 

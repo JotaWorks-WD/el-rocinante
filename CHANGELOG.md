@@ -4,6 +4,46 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.33.0] — 2026-12-22
+
+**FEAT: roci-forms gets six new field types, separate first and last names, and columns.**
+
+**In plain English (2026-12-22):** Forms can now ask for phone numbers, dates, numbers, choices and first/last names, and lay fields out in columns.
+
+**Child action:** None. New field types (phone, date, number, radio, checkbox, hidden, first/last name) and a width setting are available to forms.
+
+MINOR. roci-forms only. A form that uses only the older types (text, email, url, select, textarea) and no `width` prints exactly the same HTML, email and stored row as before.
+
+### New field types
+
+- **`tel`**: international phone number. Digits, spaces and `+ ( ) - .`, 7 to 15 digits, kept as typed.
+- **`date`**: the browser's own date picker. `min` and `max` take a date (`YYYY-MM-DD`) or `'today'`, which is today in the site's timezone. Shown in the site's date format in the email and the admin.
+- **`number`**: `min`, `max` and `step`. Whole numbers unless `step` says otherwise (`'any'` for any decimal).
+- **`radio`**: `options`, one choice.
+- **`checkbox`**: with `options`, any number of choices (required = at least one). Without, a single box such as a consent, with its label beside it.
+- **`hidden`**: `source` is `'page_title'` or `'page_url'`, the page the form was sent from. The server works it out; it is not in the page's markup, and a posted value is ignored.
+
+### Names and columns
+
+- **Roles `first_name` and `last_name`** on two text fields: joined for the subject, the submission's title and Reply-To. The auto-reply's `{name}` is the first name.
+- **`width`**: `full` (the default), `half` or `third`. One column on small screens. The grid, `.roci-form__fields`, prints only when a field uses it.
+
+### Also
+
+- **The same checks and messages** on the background submit and the page POST. Every new message goes through `roci_form_strings`.
+- **Accessibility:** a group is a `<fieldset>` with a `<legend>`; its help and error belong to the group, and its line in the error summary moves focus to its first control.
+- **Readable values** (option labels, Yes / No, dates) in the notification, the submission screen and the personal-data export. Code on `roci_form_submitted` still gets one string per field: the option value, a checkbox group's values joined by commas, a date as `YYYY-MM-DD`.
+- **Auto-reply variants** can match a radio value or a ticked checkbox option.
+- **A `WP_DEBUG` comment** when a form has no required field with `'role' => 'email'`, since its notification may then have no Reply-To.
+- New classes for a child to style: `__fields`, `__field--half`, `__field--third`, `__options`, `__option`, `__choice`, `__option-label`.
+
+### Files
+
+- `inc/forms/`: `forms-registry.php` 1.3.0, `forms-render.php` 1.5.0, `forms-handler.php` 1.8.0, `forms-verdict.php` 1.1.2, `forms-autoreply.php` 1.2.0, `forms-cpt.php` 1.6.0, `forms-review.php` 1.1.0, `forms-privacy.php` 1.3.2
+- `template-parts/form.php` 1.3.0, `dist/js/forms.js` 1.6.0, `dist/css/style.css` (`components/_forms.scss` 1.2.0)
+
+---
+
 ## [8.32.1] — 2026-12-22
 
 **FIX: a blocked, held or flagged form submission no longer sends the `generate_lead` event.**

@@ -30,9 +30,12 @@
  * (30) by the daily roci_forms_cleanup (forms-privacy.php); other rows keep the
  * site's retention.
  *
+ * 1.1.0 (8.33.0) — roci_submission_form() keeps `display` values and a joined first
+ * and last name for a form that is no longer declared.
+ *
  * File:    inc/forms/forms-review.php
- * Version: 1.0.1
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -116,6 +119,12 @@ function roci_submission_form( $post_id ) {
             'role'    => '',
             'options' => array(),
         );
+
+        // 8.33.0: a stored choice or date keeps its readable text.
+        if ( is_array( $row ) && isset( $row['display'] ) && '' !== $value ) {
+            $fields[ $id ]['type']    = 'radio';
+            $fields[ $id ]['options'] = array( $value => (string) $row['display'] );
+        }
     }
 
     // The role values are stored on their own keys: hand them back to the
@@ -125,6 +134,20 @@ function roci_submission_form( $post_id ) {
         foreach ( (array) get_post_meta( $post_id, '_roci_form_values', true ) as $id => $row ) {
             if ( '' !== $stored && is_array( $row ) && isset( $row['value'] ) && (string) $row['value'] === $stored && '' === $fields[ $id ]['role'] ) {
                 $fields[ $id ]['role'] = $role;
+                break;
+            }
+        }
+    }
+
+    // 8.33.0: a first and a last name are stored joined on _roci_form_name.
+    $name = (string) get_post_meta( $post_id, '_roci_form_name', true );
+    if ( '' !== $name && ! in_array( 'name', wp_list_pluck( $fields, 'role' ), true ) ) {
+        $stored = roci_submission_values( $post_id );
+        $ids    = array_keys( $stored );
+        foreach ( $ids as $i => $id ) {
+            if ( isset( $ids[ $i + 1 ] ) && $stored[ $id ] . ' ' . $stored[ $ids[ $i + 1 ] ] === $name ) {
+                $fields[ $id ]['role']              = 'first_name';
+                $fields[ $ids[ $i + 1 ] ]['role'] = 'last_name';
                 break;
             }
         }

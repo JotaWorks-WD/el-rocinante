@@ -77,9 +77,13 @@
  * "Reset counters" on the blocked line. Mark as read now only turns a NEW row
  * read (a held or spam row is reviewed instead).
  *
+ * 1.6.0 (8.33.0) — a radio, checkbox or date row also stores `display`, how the
+ * value reads (option labels, Yes / No, the site's date format); the details box
+ * prints it.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.5.1
- * Updated: 2026-12-10
+ * Version: 1.6.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -171,6 +175,15 @@ function roci_store_submission( $form, $values, $held, $source, $verdict = null 
             'label' => $field['label'],
             'value' => isset( $values[ $id ] ) ? (string) $values[ $id ] : '',
         );
+
+        // 8.33.0: a choice or a date also keeps how it read that day, for the
+        // admin and the privacy export. (A select's row is as it always was.)
+        if ( in_array( $field['type'], array( 'radio', 'checkbox', 'date' ), true ) ) {
+            $shown = roci_form_display_value( $field, $list[ $id ]['value'] );
+            if ( $shown !== $list[ $id ]['value'] ) {
+                $list[ $id ]['display'] = $shown;
+            }
+        }
     }
 
     $name  = roci_form_role_value( $form, $values, 'name' );
@@ -628,6 +641,7 @@ function roci_submission_details_box( $post ) {
             <?php foreach ( $values as $row ) : ?>
                 <?php
                 $value = isset( $row['value'] ) ? (string) $row['value'] : '';
+                $value = isset( $row['display'] ) ? (string) $row['display'] : $value; // 8.33.0
                 $label = isset( $row['label'] ) ? (string) $row['label'] : '';
                 ?>
                 <tr>

@@ -40,8 +40,13 @@
  * 1.4.1 (8.24.1) — roci_form_summary_line() adds no colon after a label that
  * already ends in ? ! . or : (new string summary_line_punct).
  *
+ * 1.5.0 (8.33.0) — the new field types: their messages in roci_form_strings(),
+ * roci_form_display_value() (a stored value as people read it),
+ * roci_form_date_limit() and roci_form_format_date(), roci_form_has_columns().
+ * A hidden field never counts as an optional one.
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.4.2
+ * Version: 1.5.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -141,6 +146,12 @@ function roci_forms_current_url() {
  *   required         any other required field was left empty
  *   too_long         %d = the field's maxlength
  *   email / url      not a valid email address / web address
+ *   tel / number / date   not a usable phone number / number / date (1.5.0)
+ *   number_min / _max / _step   %s = the limit; number_whole: step 1
+ *   date_min / _max  %s = the earliest / latest date, in the site's format
+ *   checkbox_required   a required group with nothing ticked
+ *   consent_required    a required single box left unticked
+ *   consent_yes / _no   how a single box reads in the email and the admin
  *   rate_limited     the rate limit's form-level message
  *   summary_line     one error-summary line: %1$s the label, %2$s the message
  *   summary_line_punct  the same, for a label that already ends in ? ! . or :
@@ -169,6 +180,24 @@ function roci_form_strings() {
         'too_long'        => __( 'Keep this under %d characters.', 'rocinante' ),
         'email'           => __( 'Enter a valid email address, like name@example.com.', 'rocinante' ),
         'url'             => __( 'Enter a valid web address, like example.com.', 'rocinante' ),
+        'tel'             => __( 'Enter a valid phone number, with the country code, like +44 20 7946 0958.', 'rocinante' ),
+        'number'          => __( 'Enter a number.', 'rocinante' ),
+        /* translators: %s: the lowest number allowed. */
+        'number_min'      => __( 'Enter %s or more.', 'rocinante' ),
+        /* translators: %s: the highest number allowed. */
+        'number_max'      => __( 'Enter %s or less.', 'rocinante' ),
+        'number_whole'    => __( 'Enter a whole number.', 'rocinante' ),
+        /* translators: %s: the step, e.g. 0.5. */
+        'number_step'     => __( 'Enter a number in steps of %s.', 'rocinante' ),
+        'date'            => __( 'Enter a valid date, like 2027-01-31.', 'rocinante' ),
+        /* translators: %s: the earliest date allowed. */
+        'date_min'        => __( 'Choose %s or later.', 'rocinante' ),
+        /* translators: %s: the latest date allowed. */
+        'date_max'        => __( 'Choose %s or earlier.', 'rocinante' ),
+        'checkbox_required' => __( 'Choose at least one.', 'rocinante' ),
+        'consent_required'  => __( 'Tick this box to continue.', 'rocinante' ),
+        'consent_yes'       => __( 'Yes', 'rocinante' ),
+        'consent_no'        => __( 'No', 'rocinante' ),
         'rate_limited'    => __( 'Too many messages in a short time. Please try again in a few minutes.', 'rocinante' ),
         /* translators: 1: the field's label, 2: its error message. */
         'summary_line'    => __( '%1$s: %2$s', 'rocinante' ),
@@ -283,12 +312,109 @@ function roci_form_summary_lines( $form, $errors ) {
  */
 function roci_form_has_optional( $form ) {
     foreach ( $form['fields'] as $field ) {
-        if ( empty( $field['required'] ) ) {
+        if ( empty( $field['required'] ) && 'hidden' !== $field['type'] ) {
             return true;
         }
     }
 
     return false;
+}
+
+/**
+ * roci_form_has_columns()
+ *
+ * (1.5.0) Whether any visible field asks for less than the full width: only
+ * then does the part wrap the fields in the grid, .roci-form__fields.
+ *
+ * @param  array $form
+ * @return bool
+ */
+function roci_form_has_columns( $form ) {
+    foreach ( $form['fields'] as $field ) {
+        if ( 'hidden' !== $field['type'] && isset( $field['width'] ) && 'full' !== $field['width'] ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * roci_form_date_limit()
+ *
+ * (1.5.0) A date field's min or max as YYYY-MM-DD: 'today' becomes the current
+ * date in the SITE's timezone. '' when there is none.
+ *
+ * ⚠ In a page-cached page the printed value is as old as the cache; the
+ * server checks the submission against the real one.
+ *
+ * @param  array  $field
+ * @param  string $key   min | max
+ * @return string
+ */
+function roci_form_date_limit( $field, $key ) {
+    $limit = isset( $field[ $key ] ) ? (string) $field[ $key ] : '';
+
+    return 'today' === $limit ? wp_date( 'Y-m-d' ) : $limit;
+}
+
+/**
+ * roci_form_format_date()
+ *
+ * (1.5.0) A YYYY-MM-DD date in the site's date format (Settings → General). A
+ * calendar date has no timezone, so it is formatted in UTC on purpose: it can
+ * never move to the day before.
+ *
+ * @param  string $value
+ * @return string Anything that is not a date comes back unchanged.
+ */
+function roci_form_format_date( $value ) {
+    if ( ! roci_form_is_date( $value ) ) {
+        return (string) $value;
+    }
+
+    $format = (string) get_option( 'date_format' );
+    $text   = wp_date( '' !== $format ? $format : 'F j, Y', strtotime( $value . ' 00:00:00 UTC' ), new DateTimeZone( 'UTC' ) );
+
+    return $text ? $text : (string) $value;
+}
+
+/**
+ * roci_form_display_value()
+ *
+ * (1.5.0) A submitted value as people read it: option labels for a select, a
+ * radio and a checkbox group, Yes / No for a single box, the site's date
+ * format for a date. Everything else as it is; '' stays '' (but a single box
+ * left unticked reads "No").
+ *
+ * @param  array  $field A normalised field.
+ * @param  string $value
+ * @return string
+ */
+function roci_form_display_value( $field, $value ) {
+    $value   = (string) $value;
+    $options = isset( $field['options'] ) ? (array) $field['options'] : array();
+
+    switch ( $field['type'] ) {
+        case 'select':
+        case 'radio':
+            return isset( $options[ $value ] ) ? (string) $options[ $value ] : $value;
+
+        case 'checkbox':
+            if ( ! $options ) {
+                return roci_form_string( '' !== $value ? 'consent_yes' : 'consent_no' );
+            }
+            $labels = array();
+            foreach ( '' !== $value ? explode( ',', $value ) : array() as $one ) {
+                $labels[] = isset( $options[ $one ] ) ? (string) $options[ $one ] : $one;
+            }
+            return implode( ', ', $labels );
+
+        case 'date':
+            return roci_form_format_date( $value );
+    }
+
+    return $value;
 }
 
 /**

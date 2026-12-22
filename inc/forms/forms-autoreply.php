@@ -57,9 +57,12 @@
  * skip reason names the flag's reasons. The abuse-safety note is
  * provider-neutral (it said "a failed Turnstile").
  *
+ * 1.2.0 (8.33.0) — {name} reads the first_name role on a form with separate names;
+ * a variant matches a checkbox group when any ticked option is in its values.
+ *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.1.1
- * Updated: 2026-12-10
+ * Version: 1.2.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -89,9 +92,12 @@ function roci_form_autoreply_pick( $form, $values ) {
     $variants = isset( $form['autoreply_variants'] ) ? (array) $form['autoreply_variants'] : array();
 
     foreach ( $variants as $i => $variant ) {
-        $value = isset( $values[ $variant['field'] ] ) ? (string) $values[ $variant['field'] ] : '';
+        $id    = $variant['field'];
+        $value = isset( $values[ $id ] ) ? (string) $values[ $id ] : '';
+        // 8.33.0: a checkbox group matches when any ticked option does.
+        $group = isset( $form['fields'][ $id ] ) && 'checkbox' === $form['fields'][ $id ]['type'];
 
-        if ( '' !== $value && in_array( $value, $variant['values'], true ) ) {
+        if ( '' !== $value && array_intersect( $group ? explode( ',', $value ) : array( $value ), $variant['values'] ) ) {
             return array(
                 'variant'         => (int) $i,
                 'subject'         => $variant['subject'],
@@ -147,7 +153,9 @@ function roci_form_success_message_for( $form, $variant ) {
  * @return string
  */
 function roci_form_autoreply_first_name( $form, $values ) {
-    $raw   = roci_form_role_value( $form, $values, 'name' );
+    // 8.33.0: a form with separate names greets by the first one, never the last.
+    $role  = isset( $form['roles']['name'] ) || ! isset( $form['roles']['first_name'] ) ? 'name' : 'first_name';
+    $raw   = roci_form_role_value( $form, $values, $role );
     $raw   = trim( wp_strip_all_tags( (string) $raw ) );
     $parts = preg_split( '/\s+/u', $raw );
     $first = isset( $parts[0] ) ? (string) $parts[0] : '';
@@ -403,6 +411,8 @@ function roci_form_autoreply_sample_values( $form ) {
 
     if ( isset( $form['roles']['name'] ) ) {
         $values[ $form['roles']['name'] ] = 'Ana Example';
+    } elseif ( isset( $form['roles']['first_name'] ) ) {
+        $values[ $form['roles']['first_name'] ] = 'Ana';
     }
 
     return $values;

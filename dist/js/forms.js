@@ -67,6 +67,12 @@
  *      and was stored). No field value. Used by form-events.js; nothing
  *      listens otherwise.
  *
+ *  12. (1.6.0, El Rocinante 8.33.0) radio and checkbox fields. A group is the
+ *      part's fieldset[data-roci-group]: its message goes above the options,
+ *      aria-describedby on the fieldset, aria-invalid on the fieldset (radio)
+ *      or on each box (checkbox), and it clears once something is chosen. A
+ *      phone number, a number and a date clear by the server's rules.
+ *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
  * reply that is not the endpoint's JSON (a 5xx, a firewall page, a 404) → the
@@ -88,7 +94,7 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.5.1
+ * Version: 1.6.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -273,7 +279,42 @@
 
   // ----------------------------------------------------------------- errors --
 
+  // 1.6.0. The radio / checkbox group a control belongs to, or null.
+  function groupOf( control ) {
+    return control.closest ? control.closest( '[data-roci-group]' ) : null;
+  }
+
+  // A group's state: aria-invalid belongs on the fieldset of a radio group
+  // (role="radiogroup"), and on each box of a checkbox group.
+  function markGroup( group, on ) {
+    var targets = 'radiogroup' === group.getAttribute( 'role' ) ? [ group ] : group.querySelectorAll( 'input' );
+    each( targets, function ( node ) {
+      if ( on ) {
+        node.setAttribute( 'aria-invalid', 'true' );
+      } else {
+        node.removeAttribute( 'aria-invalid' );
+      }
+    } );
+  }
+
+  // Drop a removed message's id from the group's description.
+  function undescribe( group ) {
+    var ids = ( group.getAttribute( 'aria-describedby' ) || '' ).split( /\s+/ ).filter( function ( id ) {
+      return id && ! /-error$/.test( id );
+    } );
+    if ( ids.length ) {
+      group.setAttribute( 'aria-describedby', ids.join( ' ' ) );
+    } else {
+      group.removeAttribute( 'aria-describedby' );
+    }
+  }
+
   function clearErrors( root ) {
+    each( root.querySelectorAll( '[data-roci-group]' ), function ( group ) {
+      markGroup( group, false );
+      undescribe( group );
+    } );
+
     var old = root.querySelector( '.roci-form__errors' );
     if ( old ) {
       old.parentNode.removeChild( old );
@@ -328,15 +369,22 @@
           error.appendChild( el( 'span', 'screen-reader-text', cfg.errorPrefix + ' ' ) );
         }
         error.appendChild( document.createTextNode( message ) );
-        control.parentNode.insertBefore( error, control );
+        // 1.6.0: a choice's message goes above its options, not inside one.
+        var group = groupOf( control );
+        var box   = control.closest( '.roci-form__options' ) || control;
+        box.parentNode.insertBefore( error, box );
 
-        control.setAttribute( 'aria-invalid', 'true' );
+        if ( group ) {
+          markGroup( group, true );
+        } else {
+          control.setAttribute( 'aria-invalid', 'true' );
+        }
         var ids = [];
         if ( document.getElementById( control.id + '-help' ) ) {
           ids.push( control.id + '-help' );
         }
         ids.push( error.id );
-        control.setAttribute( 'aria-describedby', ids.join( ' ' ) );
+        ( group || control ).setAttribute( 'aria-describedby', ids.join( ' ' ) );
 
         var link = el( 'a', '', line );
         link.href = '#' + control.id;
@@ -389,8 +437,19 @@
     // aria-required); aria-required is still honoured for a child's group.
     var required = control.required || 'true' === control.getAttribute( 'aria-required' );
 
+    if ( 'checkbox' === control.type ) {
+      return control.checked || ! required;
+    }
     if ( '' === value ) {
       return ! required;
+    }
+    if ( 'tel' === control.type ) {
+      var digits = value.replace( /\D/g, '' ).length;
+      return /^\+?[0-9 ().-]+$/.test( value ) && digits >= 7 && digits <= 15;
+    }
+    if ( 'number' === control.type || 'date' === control.type ) {
+      // min, max and step: the browser reads them the way the server does.
+      return ! control.validity || control.validity.valid;
     }
     if ( control.maxLength > 0 && value.length > control.maxLength ) {
       return false;
@@ -436,9 +495,28 @@
     }
   }
 
+  // 1.6.0: a group in error is fixed once something in it is chosen.
+  function clearGroupError( group ) {
+    var field = group.closest( '.roci-form__field' );
+    if ( ! field || ! field.classList.contains( 'roci-form__field--invalid' ) || ! group.querySelector( 'input:checked' ) ) {
+      return;
+    }
+    each( group.querySelectorAll( '.roci-form__error' ), function ( error ) {
+      error.parentNode.removeChild( error );
+    } );
+    markGroup( group, false );
+    undescribe( group );
+    field.classList.remove( 'roci-form__field--invalid' );
+  }
+
   function bindFixes( root ) {
     function onEdit( event ) {
       var control = event.target;
+      var group   = control ? groupOf( control ) : null;
+      if ( group ) {
+        clearGroupError( group );
+        return;
+      }
       if ( control && control.id && control.getAttribute && control.getAttribute( 'aria-invalid' ) ) {
         clearFieldError( control );
       }

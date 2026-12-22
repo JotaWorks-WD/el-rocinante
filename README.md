@@ -82,6 +82,39 @@ A message the provider accepted and then bounced is not in the list: check the p
 
 **Rollback:** reactivate the plugin. Delete it after a week or so with no mail failures.
 
+## Forms
+
+A child theme that declares `add_theme_support( 'roci-forms' )` lists its forms on the `roci_forms` filter and places one with `[roci_form id="…"]`. The full contract is in `inc/forms/forms-registry.php`. Field types (the ones below `select` since **8.33.0**):
+
+| Type | Extra keys | Notes |
+|---|---|---|
+| `text`, `email`, `url`, `textarea` | `maxlength` | |
+| `select` | `options` (value => label) | |
+| `tel` | | 7 to 15 digits, `+ ( ) - .` and spaces |
+| `date` | `min`, `max` | a `YYYY-MM-DD` date or `'today'` (the site's timezone) |
+| `number` | `min`, `max`, `step` | whole numbers by default; `step` `'any'` allows any decimal |
+| `radio` | `options` | one choice |
+| `checkbox` | `options`, or none | several choices, or one box (a consent) when there are no options; no comma in an option value |
+| `hidden` | `source`: `'page_title'` or `'page_url'` | filled by the server, never by the browser |
+
+Every field takes `id`, `type`, `label`, `required`, `help` and `width` (`full`, `half` or `third`; one column on phones). Roles: give the email field `'role' => 'email'` and make it required, so replies go to the visitor; use `name`, or `first_name` and `last_name` on two fields.
+
+```php
+add_filter( 'roci_forms', function ( $forms ) {
+    $forms['request'] = array(
+        'label'  => 'Request',
+        'fields' => array(
+            array( 'id' => 'first', 'type' => 'text', 'label' => 'First name', 'required' => true, 'role' => 'first_name', 'width' => 'half' ),
+            array( 'id' => 'last', 'type' => 'text', 'label' => 'Last name', 'required' => true, 'role' => 'last_name', 'width' => 'half' ),
+            array( 'id' => 'email', 'type' => 'email', 'label' => 'Email', 'required' => true, 'role' => 'email' ),
+            array( 'id' => 'date', 'type' => 'date', 'label' => 'Preferred date', 'min' => 'today' ),
+            array( 'id' => 'page', 'type' => 'hidden', 'label' => 'Sent from', 'source' => 'page_title' ),
+        ),
+    );
+    return $forms;
+} );
+```
+
 ## Form conversion events (GA4 / GTM)
 
 Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-events' )` sends one `generate_lead` event for each sent form, from roci-forms and Gravity Forms. It needs a GA or GTM ID in Theme Settings → Integrations; with GTM set, the event goes to GTM only.
