@@ -6,18 +6,25 @@
  * { target: 'ga' | 'gtm', forms: { id: label }, gravity: '1' | '' }.
  *
  * Signals:
- *   roci-forms     the roci:form-sent event from forms.js (background submit);
- *                  or, after a page POST, the ?roci_sent={id} page of a form
- *                  this tab has just submitted (sessionStorage roci_lead_form)
+ *   roci-forms     the roci:form-sent event from forms.js (background submit)
+ *                  with lead true; or, after a page POST, the
+ *                  ?roci_sent={id}&roci_ok={token} page of a form this tab has
+ *                  just submitted. The token is made here per submit, posted as
+ *                  roci_lead_token, kept in sessionStorage (roci_lead_form) and
+ *                  dropped by the next page, so a reloaded, shared or hand-made
+ *                  address sends nothing. The server decides what is a lead and
+ *                  returns the token only for one (1.0.1, El Rocinante 8.32.1):
+ *                  a blocked, held or flagged send shows the same success and
+ *                  sends no event
  *   Gravity Forms  a [data-roci-form-event] marker in the page, now or added
  *                  later; or ?roci_lead={form id}.{one-time id}.{name}
  * Each one-time id is sent once per tab (sessionStorage roci_lead_seen).
  *
- * No field value is ever read, except whether the honeypot is empty.
+ * No field value is ever read.
  * Hand-written, no dependencies.
  *
  * File:    dist/js/form-events.js
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -97,20 +104,40 @@
     send( 'roci', id, cfg.forms && cfg.forms[ id ] );
   }
 
+  // 32 hex characters, new for every submit. It identifies nobody.
+  function newToken() {
+    var bytes = new Uint8Array( 16 );
+    window.crypto.getRandomValues( bytes );
+    return Array.prototype.map.call( bytes, function ( b ) {
+      return ( '0' + b.toString( 16 ) ).slice( -2 );
+    } ).join( '' );
+  }
+
   document.addEventListener( 'submit', function ( event ) {
     var form = event.target;
     if ( ! form || ! form.classList || ! form.classList.contains( 'roci-form' ) ) {
       return;
     }
-    var id   = form.querySelector( 'input[name="roci_form_id"]' );
-    var trap = form.querySelector( 'input[name="roci_website"]' );
-    write( 'roci_lead_form', id && ! ( trap && trap.value ) ? id.value : '' );
+    var id = form.querySelector( 'input[name="roci_form_id"]' );
+    if ( ! id ) {
+      return;
+    }
+    var token = newToken();
+    var input = form.querySelector( 'input[name="roci_lead_token"]' );
+    if ( ! input ) {
+      input = document.createElement( 'input' );
+      input.type = 'hidden';
+      input.name = 'roci_lead_token';
+      form.appendChild( input );
+    }
+    input.value = token;
+    write( 'roci_lead_form', id.value + '.' + token );
   }, true );
 
   document.addEventListener( 'roci:form-sent', function ( event ) {
     var detail = event.detail || {};
     write( 'roci_lead_form', '' );
-    if ( detail.form && ! detail.trapped ) {
+    if ( detail.form && true === detail.lead ) {
       sendRoci( detail.form );
     }
   } );
@@ -118,8 +145,10 @@
   function afterPagePost( query ) {
     var pending = read( 'roci_lead_form' );
     write( 'roci_lead_form', '' );
-    if ( pending && pending === query.get( 'roci_sent' ) ) {
-      sendRoci( pending );
+    var id = query.get( 'roci_sent' );
+    var ok = query.get( 'roci_ok' );
+    if ( pending && id && ok && pending === id + '.' + ok ) {
+      sendRoci( id );
     }
   }
 

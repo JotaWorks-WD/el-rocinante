@@ -90,5 +90,5 @@ Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-eve
 - **GTM:** add a **Custom Event** trigger named `generate_lead` and a GA4 event tag that uses it. The parameters are Data Layer variables.
 - **GA4:** mark `generate_lead` as a key event (Admin → Events). To report on `form_name`, add it as a custom dimension.
 - **Check it:** submit a form with GTM's Preview, or watch GA4 → Realtime.
-- **Not counted:** spam, and a Gravity Forms confirmation that redirects to another site.
+- **Not counted:** spam, a blocked, held or flagged submission (since 8.32.1), and a Gravity Forms confirmation that redirects to another site.
 - **Consent:** El Rocinante has no consent handling. The event is sent wherever the Google tag loads.

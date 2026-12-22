@@ -41,8 +41,8 @@
  * already ends in ? ! . or : (new string summary_line_punct).
  *
  * File:    inc/forms/forms-render.php
- * Version: 1.4.1
- * Updated: 2026-12-15
+ * Version: 1.4.2
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -121,7 +121,7 @@ function roci_forms_current_url() {
         $url .= '?' . $qs;
     }
 
-    return remove_query_arg( array( 'roci_sent', 'roci_v' ), $url );
+    return remove_query_arg( array( 'roci_sent', 'roci_v', 'roci_ok' ), $url );
 }
 
 /**

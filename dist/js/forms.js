@@ -62,8 +62,9 @@
  *      recognises it by inputmode as well as by type.
  *
  *  11. (1.5.0, El Rocinante 8.32.0) after a background success, fires
- *      roci:form-sent on document, detail { form, trapped } (trapped: the
- *      honeypot was filled). No field value. Used by form-events.js; nothing
+ *      roci:form-sent on document, detail { form, lead } (1.5.1, 8.32.1:
+ *      lead is the reply's own flag, true only for a submission that passed
+ *      and was stored). No field value. Used by form-events.js; nothing
  *      listens otherwise.
  *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
@@ -87,7 +88,7 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -468,9 +469,9 @@
 
   // 1.5.0. A listener's error must never reach the submit's catch, which would
   // send the form a second time.
-  function announceSent( formId, trapped ) {
+  function announceSent( formId, lead ) {
     try {
-      document.dispatchEvent( new CustomEvent( 'roci:form-sent', { detail: { form: formId, trapped: trapped } } ) );
+      document.dispatchEvent( new CustomEvent( 'roci:form-sent', { detail: { form: formId, lead: lead } } ) );
     } catch ( e ) {}
   }
 
@@ -566,11 +567,8 @@
         return response.json();
       } ).then( function ( reply ) {
         if ( reply && true === reply.ok ) {
-          // Read before the form leaves the page.
-          var trap    = root.querySelector( 'input[name="roci_website"]' );
-          var trapped = !! ( trap && trap.value );
           showSuccess( root, reply );
-          announceSent( formId, trapped );
+          announceSent( formId, true === reply.lead );
           return;
         }
         if ( reply && false === reply.ok && ( reply.errors || reply.notes ) ) {

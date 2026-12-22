@@ -20,9 +20,10 @@
  * (kept only when it is on this site; else the referer, else the home URL).
  *
  * REPLY (JSON):
- *   200  { ok: true,  form, message, classes: { success: [] } }
- *        — also for the honeypot, so a bot cannot tell
- *   422  { ok: false, form, errors: { field id: message }, notes: [ … ],
+ *   200  { ok: true,  form, message, classes: { success: [] }, lead }
+ *        — also for a blocked send: the same status and message; only lead
+ *        (8.32.1: true = passed and stored) differs, for the conversion event
+ *   422  { ok: false, lead: false, form, errors: { field id: message }, notes: [ … ],
  *          summary: "There are 2 problems with your message" }
  *   404  { ok: false, code: "roci_form_unknown" }
  *
@@ -46,9 +47,12 @@
  * line ("{Label}: {message}", roci_form_summary_lines()), so forms.js draws
  * the summary with the page's own text.
  *
+ * 1.5.0 (8.32.1) — every submission's reply carries `lead`; a blocked send
+ * gets its auto-reply variant's message, as a real one does.
+ *
  * File:    inc/forms/forms-rest.php
- * Version: 1.4.0
- * Updated: 2026-12-15
+ * Version: 1.5.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -112,6 +116,7 @@ function roci_forms_rest_submit( $request ) {
     if ( 'error' === $outcome['status'] ) {
         return roci_forms_rest_response( array(
             'ok'      => false,
+            'lead'    => false,
             'form'    => $form['id'],
             'errors'  => (object) $outcome['errors'],
             // 1.4.0 (8.24.0): each field's summary line, "{Label}: {message}",
@@ -122,14 +127,15 @@ function roci_forms_rest_submit( $request ) {
         ), 422 );
     }
 
-    // 'sent' and 'spam' look identical from outside.
+    // 'sent' and 'spam' look identical to the visitor: only `lead` differs.
     $classes = roci_get_form_classes( $form['id'] );
 
     return roci_forms_rest_response( array(
         'ok'      => true,
         'form'    => $form['id'],
-        'message' => roci_form_success_message_for( $form, 'sent' === $outcome['status'] ? (int) $outcome['variant'] : -1 ),
+        'message' => roci_form_success_message_for( $form, (int) $outcome['variant'] ),
         'classes' => array( 'success' => array_values( $classes['success'] ) ),
+        'lead'    => (bool) $outcome['lead'],
     ), 200 );
 }
 
@@ -173,7 +179,7 @@ function roci_forms_rest_source( $posted ) {
 
         $url = strtok( $url, '#' );
 
-        return remove_query_arg( array( 'roci_sent', 'roci_v' ), $url );
+        return remove_query_arg( array( 'roci_sent', 'roci_v', 'roci_ok' ), $url );
     }
 
     return home_url( '/' );

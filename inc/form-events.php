@@ -24,9 +24,11 @@
  *
  * ROCI-FORMS. The browser's own success: forms.js fires roci:form-sent after a
  * background submit; a page POST is matched to its ?roci_sent={id} page through
- * sessionStorage, so a reload or a shared link sends nothing. The server
- * answers a honeypot catch exactly like a success (on purpose), so a filled
- * honeypot is skipped in the browser. A held or flagged message still counts.
+ * sessionStorage, so a reload or a shared link sends nothing. The server says
+ * what is a lead (1.0.1, 8.32.1): the reply's `lead`, or on that page roci_ok, the
+ * one-time token the browser made for this submit (never a fixed value).
+ * A blocked send (honeypot, a roci_forms_verdict block) reads like a success to
+ * the visitor but is not one; nor is a held or flagged message.
  *
  * GRAVITY FORMS. The signal is made on the server, where an entry is known to
  * be real: gform_confirmation adds an empty, hidden marker with a one-time id
@@ -42,7 +44,7 @@
  * tag: wherever the tag loads, the event is sent.
  *
  * File:    inc/form-events.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante

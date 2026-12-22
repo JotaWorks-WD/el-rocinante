@@ -4,6 +4,35 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.32.1] — 2026-12-22
+
+**FIX: a blocked, held or flagged form submission no longer sends the `generate_lead` event.**
+
+**In plain English (2026-12-22):** Blocked spam no longer counts as a lead in analytics.
+
+**Child action:** None.
+
+PATCH. roci-forms only; Gravity Forms is unchanged. Without `roci-form-events` nothing visible changes.
+
+### Why
+
+A blocked submission is answered like a success on purpose, so a bot learns nothing. The browser therefore counted one blocked by a site's own `roci_forms_verdict` rule, and a held or flagged one, as a lead. Only a filled honeypot was left out.
+
+### What changed
+
+- **The server decides.** `roci_process_form_submission()` returns `lead`: true only for a submission that passed and was stored. The REST reply carries it as `lead`; the page POST's success address carries it as `roci_ok`.
+- **`roci_ok` is a one-time token,** not a fixed value: `form-events.js` makes one per submit (`roci_lead_token`), the server returns it only for a lead, and the next page uses it up. A reloaded, shared or hand-typed success address sends nothing.
+- **The event needs it.** `forms.js` passes `lead` on in `roci:form-sent` (it replaces `trapped`), and `form-events.js` sends `generate_lead` only when it is true.
+- **The visitor sees no difference:** the same status and the same message. On a form with auto-reply variants, a blocked submission now also gets its variant's message; it always got the default one, which gave the block away.
+- A rate-limited submission or a failed security check still shows its error, and never sent the event.
+
+### Files
+
+- `inc/forms/forms-handler.php` 1.7.0, `inc/forms/forms-rest.php` 1.5.0, `inc/forms/forms-render.php` 1.4.2
+- `dist/js/forms.js` 1.5.1, `dist/js/form-events.js` 1.0.1, `inc/form-events.php` 1.0.1
+
+---
+
 ## [8.32.0] — 2026-12-22
 
 **FEAT: a mail failure log with an alert in wp-admin, and conversion events for sent forms.**

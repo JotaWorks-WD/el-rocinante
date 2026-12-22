@@ -120,9 +120,17 @@
  * one." when its label is a question, else "Choose an option."
  * (roci_form_select_error()); the error summary names the field.
  *
+ * 1.7.0 (8.32.1) — the outcome carries `lead`: true only for a submission that
+ * passed and was stored; false for one blocked, held or flagged. On the REST
+ * reply it is `lead`. On the page POST a lead gets its own one-time token back
+ * as roci_ok (form-events.js makes roci_lead_token per submit and accepts only
+ * that value, once). Both are for the conversion event only. A blocked send now
+ * also picks the auto-reply variant's on-page message, so its success reads the
+ * same as a real one's.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.6.0
- * Updated: 2026-12-15
+ * Version: 1.7.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -149,8 +157,6 @@ function roci_handle_form_post() {
     nocache_headers();
     do_action( 'litespeed_control_set_nocache', 'roci-forms: form submission' );
 
-    $sent_url = add_query_arg( 'roci_sent', $form['id'], roci_forms_current_url() ) . '#roci-form-' . $form['id'] . '-success';
-
     $outcome = roci_process_form_submission(
         $form,
         array(
@@ -174,14 +180,21 @@ function roci_handle_form_post() {
         return; // The page renders with the errors, in this POST response.
     }
 
-    // 'sent', or 'spam' (the honeypot: the same success a person gets).
+    // 'sent', or 'spam' (blocked: the same success a person gets).
     // A matched auto-reply variant carries its index (no personal data), so
     // the success page shows that variant's message (8.2.0).
-    if ( 'sent' === $outcome['status'] && $outcome['variant'] >= 0 ) {
-        $sent_url = add_query_arg( array( 'roci_sent' => $form['id'], 'roci_v' => $outcome['variant'] ), roci_forms_current_url() ) . '#roci-form-' . $form['id'] . '-success';
+    $args = array( 'roci_sent' => $form['id'] );
+    if ( $outcome['variant'] >= 0 ) {
+        $args['roci_v'] = $outcome['variant'];
+    }
+    // 8.32.1: a real lead gets the browser's own one-time token back, for the
+    // conversion event (form-events.js). No token (no JavaScript) = nothing.
+    $lead_token = isset( $_POST['roci_lead_token'] ) && is_string( $_POST['roci_lead_token'] ) ? $_POST['roci_lead_token'] : '';
+    if ( $outcome['lead'] && preg_match( '/\A[a-f0-9]{32}\z/', $lead_token ) ) {
+        $args['roci_ok'] = $lead_token;
     }
 
-    wp_safe_redirect( $sent_url, 303 );
+    wp_safe_redirect( add_query_arg( $args, roci_forms_current_url() ) . '#roci-form-' . $form['id'] . '-success', 303 );
     exit;
 }
 add_action( 'template_redirect', 'roci_handle_form_post', 1 );
@@ -202,10 +215,11 @@ add_action( 'template_redirect', 'roci_handle_form_post', 1 );
  *                        'elapsed_ms' (8.15.0: roci_elapsed_ms, raw, or null).
  * @param  bool   $js     The browser ran JavaScript (roci_js, or the REST path).
  * @param  string $source The page URL the form was sent from.
- * @return array{status: string, values: array, errors: array, notes: string[], post_id: int, variant: int}
+ * @return array{status: string, values: array, errors: array, notes: string[], post_id: int, variant: int, lead: bool}
  *         status 'sent' (a pass or a flag) | 'spam' (honeypot, or a roci_forms_verdict
  *         block — report success, nothing stored) | 'error';
- *         variant: the matched auto-reply variant (8.2.0), -1 for the default.
+ *         variant: the matched auto-reply variant (8.2.0), -1 for the default;
+ *         lead (8.32.1): passed and stored — never a blocked, held or flagged one.
  */
 function roci_process_form_submission( $form, $input, $js, $source ) {
     $outcome = array(
@@ -215,12 +229,17 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
         'notes'   => array(),
         'post_id' => 0,
         'variant' => -1,
+        'lead'    => false,
     );
 
     // 2. Honeypot — a bot gets the same success a person does, and nothing else.
     if ( ! empty( $input['website'] ) ) {
         roci_forms_count_blocked( 'honeypot' );
         $outcome['status'] = 'spam';
+        if ( ! empty( $form['autoreply_variants'] ) ) {
+            $sent               = roci_validate_form( $form, isset( $input['fields'] ) && is_array( $input['fields'] ) ? $input['fields'] : array() );
+            $outcome['variant'] = (int) roci_form_autoreply_pick( $form, $sent['values'] )['variant'];
+        }
         return $outcome;
     }
 
@@ -293,8 +312,9 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
         // usual success (like the honeypot), and it uses up the sender's limit.
         roci_forms_count_blocked( 'verdict_blocked' );
         roci_form_rate_count( $form['id'] );
-        $outcome['status'] = 'spam';
-        $outcome['values'] = array();
+        $outcome['status']  = 'spam';
+        $outcome['values']  = array();
+        $outcome['variant'] = (int) roci_form_autoreply_pick( $form, $result['values'] )['variant'];
         return $outcome;
     }
 
@@ -337,6 +357,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     $outcome['status']  = 'sent';
     $outcome['post_id'] = (int) $post_id;
     $outcome['variant'] = (int) $pick['variant'];
+    $outcome['lead']    = ! $held && $post_id;
 
     return $outcome;
 }
