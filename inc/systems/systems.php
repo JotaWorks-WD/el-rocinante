@@ -2,15 +2,15 @@
 /**
  * Systems Check — which parent features are on, half set up, or off
  *
- * One list, roci_systems(), shown in three places:
+ * One list, roci_systems(), shown in three places, grouped by deck:
  *   Site Health → Info   its own "Systems Check" section
  *   the Dashboard        one line in the El Rocinante block, linking there
- *   wp roci systems      a table, or --format=json with code keys and states
+ *   wp roci systems      a list, or --format=json with code keys and states
  *
  * STATES  ready      on, and everything it needs is there
  *         attention  on, but something is missing or wrong
  *         off        not switched on (not a fault)
- * Always shown as a word. Maintenance mode is the other way round: on is
+ * Always shown as a word, with a coloured dot beside it for the eye only. Maintenance mode is the other way round: on is
  * "attention". A row whose sub-line needs attention needs it too.
  *
  * RULES FOR A ROW
@@ -25,8 +25,13 @@
  * NOT IN IT, by the owner's decision (2026-12-22): the loader, the language
  * links and the tour layout.
  *
+ * 1.1.0 (8.36.1) — grouped by deck, a light beside each state. Site Health
+ * escapes every label and value, so its API holds plain deck rows and
+ * roci_systems_site_health_script() makes them headings and adds the lights.
+ * wp roci systems prints a deck line before each group instead of a table.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.0.0
+ * Version: 1.1.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -478,20 +483,50 @@ function roci_systems_state_label( $state ) {
 }
 
 /**
- * roci_systems_deck()
+ * roci_systems_decks()
  *
- * (internal) A row's deck, or '' when it says the same as the ship name
- * ("Cargo Hold", "Dry Dock" / "Drydock").
+ * (internal) The rows by deck, both in the order they come. Rows without a deck
+ * (plain names) are first, under ''.
  *
- * @param  array $row
+ * @param  array[] $rows
+ * @return array<string, array[]>
+ */
+function roci_systems_decks( $rows ) {
+    $decks = array( '' => array() );
+
+    foreach ( $rows as $row ) {
+        $decks[ $row['deck'] ][] = $row;
+    }
+
+    return array_filter( $decks );
+}
+
+/**
+ * roci_systems_light()
+ *
+ * (internal) The dot before a state word. The word says it; the dot is hidden
+ * from screen readers. A character, not a background, so forced colours keep it.
+ *
+ * @param  string $state
+ * @return string HTML.
+ */
+function roci_systems_light( $state ) {
+    return '<span class="roci-light roci-light--' . esc_attr( $state ) . '" aria-hidden="true">●</span> ';
+}
+
+/**
+ * roci_systems_light_css()
+ *
+ * (internal) The dots' colours under one selector: at least 3:1 on the admin's
+ * white, #f6f7f7 (striped rows) and #f0f0f1.
+ *
+ * @param  string $scope
  * @return string
  */
-function roci_systems_deck( $row ) {
-    $flat = function ( $text ) {
-        return strtolower( str_replace( ' ', '', $text ) );
-    };
-
-    return $flat( $row['deck'] ) === $flat( $row['ship'] ) ? '' : $row['deck'];
+function roci_systems_light_css( $scope ) {
+    return $scope . ' .roci-light--ready{color:#008a20}'
+        . $scope . ' .roci-light--attention{color:#b26200}'
+        . $scope . ' .roci-light--off{color:#787c82}';
 }
 
 /**
@@ -513,26 +548,35 @@ function roci_systems_name( $row ) {
  * "14 ready · 2 need attention · 4 off". Sub-lines are not counted.
  *
  * @param  array[] $rows
- * @return string
+ * @param  bool    $lights True: HTML, with a light before each number.
+ * @return string Escape it on output when $lights is false.
  */
-function roci_systems_summary( $rows ) {
+function roci_systems_summary( $rows, $lights = false ) {
     $n = array_count_values( wp_list_pluck( $rows, 'state' ) ) + array( 'ready' => 0, 'attention' => 0, 'off' => 0 );
 
-    return implode( ' · ', array(
+    $parts = array(
         /* translators: %d: number of features. */
-        sprintf( __( '%d ready', 'rocinante' ), $n['ready'] ),
+        'ready'     => sprintf( __( '%d ready', 'rocinante' ), $n['ready'] ),
         /* translators: %d: number of features. */
-        sprintf( _n( '%d needs attention', '%d need attention', $n['attention'], 'rocinante' ), $n['attention'] ),
+        'attention' => sprintf( _n( '%d needs attention', '%d need attention', $n['attention'], 'rocinante' ), $n['attention'] ),
         /* translators: %d: number of features. */
-        sprintf( __( '%d off', 'rocinante' ), $n['off'] ),
-    ) );
+        'off'       => sprintf( __( '%d off', 'rocinante' ), $n['off'] ),
+    );
+
+    if ( $lights ) {
+        foreach ( $parts as $state => $text ) {
+            $parts[ $state ] = roci_systems_light( $state ) . esc_html( $text );
+        }
+    }
+
+    return implode( ' · ', $parts );
 }
 
 /**
  * roci_systems_url()
  *
  * The section in Site Health → Info. Its #fragment is opened by
- * roci_systems_open_section(): core prints the sections closed.
+ * roci_systems_site_health_script(): core prints the sections closed.
  *
  * @return string
  */
@@ -544,7 +588,8 @@ function roci_systems_url() {
  * roci_systems_debug_information()
  *
  * On debug_information: the Systems Check section of Site Health → Info, after
- * the El Rocinante one. 'debug' is what "Copy site info" copies.
+ * the El Rocinante one. 'debug' is what "Copy site info" copies; the deck rows
+ * are 'private', so they show on the screen and stay out of the copy.
  *
  * @param  array $info
  * @return array
@@ -552,66 +597,175 @@ function roci_systems_url() {
 function roci_systems_debug_information( $info ) {
     $rows   = roci_systems();
     $fields = array();
+    $lines  = array(); // What each table row is, for the script.
 
-    foreach ( $rows as $row ) {
-        $deck  = roci_systems_deck( $row );
-        $lines = array( $row['key'] => array( ( '' !== $deck ? $deck . ' · ' : '' ) . roci_systems_name( $row ), $row ) );
-
-        foreach ( $row['sub'] as $sub ) {
-            $lines[ $row['key'] . '_' . $sub['key'] ] = array( '— ' . roci_systems_name( $sub ), $sub );
+    foreach ( roci_systems_decks( $rows ) as $deck => $group ) {
+        if ( '' !== $deck ) {
+            $fields[ 'deck_' . $group[0]['key'] ] = array( 'label' => $deck, 'value' => '', 'private' => true );
+            $lines[]                              = 'deck';
         }
 
-        foreach ( $lines as $id => $line ) {
-            $fields[ $id ] = array(
-                'label' => $line[0],
-                /* translators: 1: Ready, Needs attention or Off, 2: one line of detail. */
-                'value' => sprintf( __( '%1$s — %2$s', 'rocinante' ), roci_systems_state_label( $line[1]['state'] ), $line[1]['text'] ),
-                'debug' => $line[1]['state'] . ': ' . $line[1]['text'],
-            );
+        foreach ( $group as $row ) {
+            $fields[ $row['key'] ] = roci_systems_debug_field( $row );
+            $lines[]               = $row['state'];
+
+            foreach ( $row['sub'] as $sub ) {
+                $fields[ $row['key'] . '_' . $sub['key'] ] = roci_systems_debug_field( $sub, '— ' );
+                $lines[]                                   = 'sub ' . $sub['state'];
+            }
         }
     }
 
     $info['roci-systems'] = array(
         'label'       => roci_display_name( 'systems' ),
-        'description' => __( 'Which El Rocinante features are on, which need setting up, and which are off.', 'rocinante' ) . ' ' . roci_systems_summary( $rows ) . '.',
+        'description' => esc_html( __( 'Which El Rocinante features are on, which need setting up, and which are off.', 'rocinante' ) . ' ' . roci_systems_summary( $rows ) . '.' ),
         'fields'      => $fields,
     );
+    $GLOBALS['roci_systems_lines'] = $lines;
 
     return $info;
 }
 add_filter( 'debug_information', 'roci_systems_debug_information', 30 );
 
 /**
- * roci_systems_open_section()
+ * roci_systems_debug_field()
  *
- * On Site Health's footer: open and show the section the Dashboard links to.
- * Without JavaScript the link still opens the Info screen.
+ * (internal) One Site Health field.
+ *
+ * @param  array  $row    A row or a sub-line.
+ * @param  string $before Printed before the name.
+ * @return array
  */
-function roci_systems_open_section() {
+function roci_systems_debug_field( $row, $before = '' ) {
+    return array(
+        'label' => $before . roci_systems_name( $row ),
+        /* translators: 1: Ready, Needs attention or Off, 2: one line of detail. */
+        'value' => sprintf( __( '%1$s — %2$s', 'rocinante' ), roci_systems_state_label( $row['state'] ), $row['text'] ),
+        'debug' => $row['state'] . ': ' . $row['text'],
+    );
+}
+
+/**
+ * roci_systems_site_health_css()
+ *
+ * On Site Health's head, for this section only.
+ */
+function roci_systems_site_health_css() {
+    $scope = '#health-check-accordion-block-roci-systems';
+
+    echo '<style id="roci-systems-css">' . roci_systems_light_css( $scope ) // Constant strings.
+        . $scope . ' h4{margin:12px 0 0;font-size:14px}'
+        . $scope . ' .roci-systems-sub>:first-child{padding-left:32px}'
+        . '</style>' . "\n";
+}
+add_action( 'admin_head-site-health.php', 'roci_systems_site_health_css' );
+
+/**
+ * roci_systems_site_health_script()
+ *
+ * On Site Health's footer, once the section has been printed: the deck rows
+ * become headings, sub-lines are indented, each state gets its light, and the
+ * section opens when the Dashboard links to it. If another plugin has added or
+ * removed rows, the section keeps core's plain table. Core opens the sections
+ * with JavaScript too, so nobody sees this one without it.
+ */
+function roci_systems_site_health_script() {
+    if ( empty( $GLOBALS['roci_systems_lines'] ) ) {
+        return;
+    }
     ?>
     <script>
-    window.addEventListener( 'load', function () {
+    ( function ( lines ) {
         var id = 'health-check-accordion-block-roci-systems';
-        var button = '#' + id === window.location.hash && document.querySelector( '[aria-controls="' + id + '"]' );
-        if ( button ) {
-            if ( 'true' !== button.getAttribute( 'aria-expanded' ) ) {
-                button.click();
-            }
-            button.focus();
-            button.scrollIntoView( { block: 'center' } );
+        var panel = document.getElementById( id );
+        var rows = panel ? panel.querySelectorAll( 'tbody > tr' ) : [];
+
+        if ( rows.length === lines.length ) {
+            lines.forEach( function ( line, i ) {
+                var row = rows[ i ], cell, part;
+
+                if ( 'deck' === line ) {
+                    cell = document.createElement( 'td' );
+                    cell.colSpan = 2;
+                    part = cell.appendChild( document.createElement( 'h4' ) );
+                    part.textContent = row.cells[ 0 ].textContent;
+                    row.replaceChildren( cell );
+                    return;
+                }
+                if ( 0 === line.indexOf( 'sub ' ) ) {
+                    row.className = 'roci-systems-sub';
+                }
+                part = document.createElement( 'span' );
+                part.className = 'roci-light roci-light--' + line.replace( 'sub ', '' );
+                part.setAttribute( 'aria-hidden', 'true' );
+                part.textContent = '●';
+                row.cells[ 1 ].prepend( part, ' ' );
+            } );
         }
-    } );
+
+        window.addEventListener( 'load', function () {
+            var button = '#' + id === window.location.hash && document.querySelector( '[aria-controls="' + id + '"]' );
+            if ( button ) {
+                if ( 'true' !== button.getAttribute( 'aria-expanded' ) ) {
+                    button.click();
+                }
+                button.focus();
+                button.scrollIntoView( { block: 'center' } );
+            }
+        } );
+    } )( <?php echo wp_json_encode( $GLOBALS['roci_systems_lines'] ); ?> );
     </script>
     <?php
 }
-add_action( 'admin_print_footer_scripts-site-health.php', 'roci_systems_open_section' );
+add_action( 'admin_print_footer_scripts-site-health.php', 'roci_systems_site_health_script' );
+
+/**
+ * roci_systems_cli_lines()
+ *
+ * (internal) What `wp roci systems` prints: a line per deck, then
+ * "● Airlock (Popups) — Ready — 1 popup.", sub-lines indented under their row.
+ *
+ * @param  array[] $rows
+ * @param  bool    $color Colour the dot and the state.
+ * @return string[]
+ */
+function roci_systems_cli_lines( $rows, $color ) {
+    $paint = function ( $text, $state ) use ( $color ) {
+        $codes = array( 'ready' => '%G', 'attention' => '%Y', 'off' => '%w' );
+
+        // Fixed strings only: a "%" in a row's own text must not be read as a code.
+        return $color ? WP_CLI::colorize( $codes[ $state ] . str_replace( '%', '%%', $text ) . '%n' ) : $text;
+    };
+    $line  = function ( $row, $indent ) use ( $paint ) {
+        return $indent . $paint( '●', $row['state'] ) . ' ' . roci_systems_name( $row )
+            . ' — ' . $paint( roci_systems_state_label( $row['state'] ), $row['state'] ) . ' — ' . $row['text'];
+    };
+    $out   = array();
+
+    foreach ( roci_systems_decks( $rows ) as $deck => $group ) {
+        if ( '' !== $deck ) {
+            $out[] = $deck;
+        }
+        foreach ( $group as $row ) {
+            $out[] = $line( $row, '  ' );
+            foreach ( $row['sub'] as $sub ) {
+                $out[] = $line( $sub, '      ' );
+            }
+        }
+        $out[] = '';
+    }
+    $out[] = roci_systems_summary( $rows );
+
+    return $out;
+}
 
 /**
  * roci_systems_cli()
  *
  * `wp roci systems [--format=<table|json>]`. The JSON is keyed on code keys and
- * states (ready, attention, off); the names in it are for people. Always exits
- * 0: a feature that needs attention is information, not an error.
+ * states (ready, attention, off); the names in it are for people. Coloured only
+ * in a terminal, never into a pipe or a file. Always exits 0: a feature that
+ * needs attention is information, not an error.
  *
  * @param array $args
  * @param array $assoc_args
@@ -624,16 +778,9 @@ function roci_systems_cli( $args, $assoc_args ) {
         return;
     }
 
-    $table = array();
-    foreach ( $rows as $row ) {
-        $table[] = array( 'deck' => roci_systems_deck( $row ), 'name' => roci_systems_name( $row ), 'state' => $row['state'], 'status' => $row['text'] );
-        foreach ( $row['sub'] as $sub ) {
-            $table[] = array( 'deck' => '', 'name' => '- ' . roci_systems_name( $sub ), 'state' => $sub['state'], 'status' => $sub['text'] );
-        }
+    foreach ( roci_systems_cli_lines( $rows, defined( 'STDOUT' ) && stream_isatty( STDOUT ) ) as $line ) {
+        WP_CLI::line( $line );
     }
-
-    WP_CLI\Utils\format_items( 'table', $table, array( 'deck', 'name', 'state', 'status' ) );
-    WP_CLI::log( roci_systems_summary( $rows ) );
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {

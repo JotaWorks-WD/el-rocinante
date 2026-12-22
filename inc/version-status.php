@@ -45,8 +45,10 @@
  * or are off, linking to the section in Site Health → Info
  * (inc/systems/systems.php).
  *
+ * 1.1.1 (8.36.1) — a light before each number in the Systems row.
+ *
  * File:    inc/version-status.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -354,6 +356,7 @@ function roci_version_status_styles() {
         . '.roci-vs__badge{display:inline-block;padding:0 8px;border:1px solid;border-radius:999px;font-weight:600;line-height:1.7}'
         . '.roci-vs__badge--ok{background:#edfaef;border-color:#00a32a;color:#005c12}'
         . '.roci-vs__badge--warn{background:#fcf9e8;border-color:#dba617;color:#614a00}'
+        . roci_systems_light_css( '.roci-vs' )
         . '.roci-vs__changes{margin:10px 0 0}'
         . '.roci-vs__changes>summary{cursor:pointer;color:var(--wp-admin-theme-color,#2271b1);font-weight:600}'
         . '.roci-vs__entry{margin:8px 0;padding:4px 0 4px 8px;border-left:4px solid #dba617}'
@@ -444,7 +447,7 @@ function roci_version_status_block( $wrapped = true ) {
 
     // Systems (8.36.0).
     $plain = '' === roci_display_names()['systems']['ship'];
-    $html .= '<dt>' . ( $plain ? esc_html__( 'Features', 'rocinante' ) : esc_html__( 'Systems', 'rocinante' ) ) . '</dt><dd><a href="' . esc_url( roci_systems_url() ) . '">' . esc_html( roci_systems_summary( roci_systems() ) ) . '</a></dd>';
+    $html .= '<dt>' . ( $plain ? esc_html__( 'Features', 'rocinante' ) : esc_html__( 'Systems', 'rocinante' ) ) . '</dt><dd><a href="' . esc_url( roci_systems_url() ) . '">' . roci_systems_summary( roci_systems(), true ) . '</a></dd>';
     $html   .= '</dl>';
 
     // View changes: the parent's update (remote, on open).

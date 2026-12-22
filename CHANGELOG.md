@@ -4,6 +4,24 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.36.1] — 2026-12-22
+
+**Systems Check is grouped by deck, with a light beside each state.**
+
+**In plain English (2026-12-22):** Systems Check is now grouped by area, with a coloured light beside each status.
+
+**Child action:** None.
+
+PATCH. Admin and WP-CLI only: nothing on the front end changes.
+
+- **Grouped by deck:** in Site Health → Info each deck is a heading, with its features under it and sub-lines indented under their feature. Every feature is under its deck, Cargo Hold and Dry Dock included. "Copy site info" leaves the headings out.
+- **`wp roci systems`** prints a line per deck, then its features, instead of a table. `--format=json` keeps its shape.
+- **Lights:** a green, amber or grey dot before every state word, in Site Health and in the Dashboard's Systems line. The word always stays, and the dot is hidden from screen readers. In a terminal the WP-CLI list is coloured too; into a pipe or a file it is plain.
+- **Spelling:** maintenance mode's display name is "Dry Dock", like its deck, on the Maintenance tab as well.
+- **Fixed:** the changelog comment at the end of `style.css` was missing its closing mark since 8.32.0. It had no effect on any site.
+
+---
+
 ## [8.36.0] — 2026-12-22
 
 **FEAT: Systems Check, a list of which theme features are on, half set up, or off; and display names for them.**

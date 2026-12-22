@@ -192,9 +192,11 @@ Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-eve
 
 Since **8.36.0**, one list shows which theme features are **ready**, which **need attention**, and which are **off**:
 
-- **Site Health → Info → Systems Check**, a row per feature with what is set up or missing;
+- **Site Health → Info → Systems Check**, a row per feature, grouped by deck, with what is set up or missing;
 - the **Dashboard**, one line in the El Rocinante block that opens it;
 - `wp roci systems`, or `--format=json` for scripts (code keys and states).
+
+A coloured dot stands beside each state word: green ready, amber needs attention, grey off. In a terminal the WP-CLI list is coloured too; into a pipe or a file it is plain.
 
 It never shows a key, password, login, ID or address, only present, missing or valid, and makes no web request.
 
@@ -224,7 +226,7 @@ Each feature has a display name, shown beside its plain one:
 | Crew Quarters | Registry | `footer-credit` | footer credit setting |
 | Cargo Hold | Cargo Hold | `folders` | media folders |
 | Sensor Deck | Telemetry | `insights` | visitor stats, 404 log, form events, as sub-lines |
-| Dry Dock | Drydock | `maintenance` | maintenance mode |
+| Dry Dock | Dry Dock | `maintenance` | maintenance mode |
 | Dry Dock | Escape Pod | `standby` | the roci-standby theme |
 
 **Display only.** Code names, slugs, option keys, hooks, WP-CLI commands and CSS classes never use a ship name. For plain names on a site:

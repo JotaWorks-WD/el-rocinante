@@ -20,8 +20,11 @@
  * Read the map when it is shown, never at file load: its strings are
  * translated, and the text domain loads on after_setup_theme.
  *
+ * 1.0.1 (8.36.1) — maintenance mode's ship name is spelled "Dry Dock", like its
+ * deck.
+ *
  * File:    inc/systems/display-names.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -64,7 +67,7 @@ function roci_display_names() {
         'footer-credit'  => array( $crew, __( 'Registry', 'rocinante' ), __( 'Footer credit', 'rocinante' ) ),
         'folders'        => array( __( 'Cargo Hold', 'rocinante' ), __( 'Cargo Hold', 'rocinante' ), __( 'Media folders', 'rocinante' ) ),
         'insights'       => array( __( 'Sensor Deck', 'rocinante' ), __( 'Telemetry', 'rocinante' ), __( 'Insights', 'rocinante' ) ),
-        'maintenance'    => array( $dock, __( 'Drydock', 'rocinante' ), __( 'Maintenance mode', 'rocinante' ) ),
+        'maintenance'    => array( $dock, $dock, __( 'Maintenance mode', 'rocinante' ) ),
         'standby'        => array( $dock, __( 'Escape Pod', 'rocinante' ), __( 'Standby theme', 'rocinante' ) ),
     );
 
