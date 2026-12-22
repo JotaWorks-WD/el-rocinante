@@ -52,8 +52,12 @@
  * Any but the first posts its name (roci_form_at), which comes back with the
  * errors, or as ?roci_at= with the success.
  *
+ * 1.6.1 (8.34.1) — ?roci_sent= and the rest count on a GET only
+ * (roci_forms_sent_query()): a POST answers for its own send, never for an
+ * earlier one whose result was still in the address.
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.6.0
+ * Version: 1.6.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -106,6 +110,22 @@ function roci_forms_request_state( $set = null ) {
 }
 
 /**
+ * roci_forms_sent_query()
+ *
+ * (1.6.1, internal) The form a success address names (?roci_sent=), or ''.
+ * Always '' on a POST.
+ *
+ * @return string
+ */
+function roci_forms_sent_query() {
+    if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
+        return '';
+    }
+
+    return isset( $_GET['roci_sent'] ) && is_string( $_GET['roci_sent'] ) ? sanitize_key( wp_unslash( $_GET['roci_sent'] ) ) : '';
+}
+
+/**
  * roci_forms_request_at()
  *
  * (1.6.0, internal) Which copy of a form this request answers: '' (the page's
@@ -120,7 +140,7 @@ function roci_forms_request_at() {
         return isset( $posted['at'] ) ? (string) $posted['at'] : '';
     }
 
-    return isset( $_GET['roci_sent'], $_GET['roci_at'] ) && is_string( $_GET['roci_at'] ) ? sanitize_key( wp_unslash( $_GET['roci_at'] ) ) : '';
+    return '' !== roci_forms_sent_query() && isset( $_GET['roci_at'] ) && is_string( $_GET['roci_at'] ) ? sanitize_key( wp_unslash( $_GET['roci_at'] ) ) : '';
 }
 
 /**
@@ -567,7 +587,7 @@ function roci_render_form( $id ) {
         $state  = 'error';
         $values = $posted['values'];
         $errors = $posted['errors'];
-    } elseif ( $mine && isset( $_GET['roci_sent'] ) && sanitize_key( wp_unslash( $_GET['roci_sent'] ) ) === $form['id'] ) {
+    } elseif ( $mine && roci_forms_sent_query() === $form['id'] ) {
         $state = 'sent';
 
         // 8.2.0: a matched auto-reply variant's own on-page message.

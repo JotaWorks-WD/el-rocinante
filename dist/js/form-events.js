@@ -18,13 +18,15 @@
  *                  sends no event
  *   Gravity Forms  a [data-roci-form-event] marker in the page, now or added
  *                  later; or ?roci_lead={form id}.{one-time id}.{name}
+ * forms.js takes the roci-forms parameters out of the address and leaves them in
+ * window.rociFormQuery; that is read first (1.0.2, El Rocinante 8.34.1).
  * Each one-time id is sent once per tab (sessionStorage roci_lead_seen).
  *
  * No field value is ever read.
  * Hand-written, no dependencies.
  *
  * File:    dist/js/form-events.js
- * Version: 1.0.1
+ * Version: 1.0.2
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -190,9 +192,8 @@
 
   function init() {
     if ( window.URLSearchParams ) {
-      var query = new window.URLSearchParams( window.location.search );
-      afterPagePost( query );
-      afterRedirect( query );
+      afterPagePost( new window.URLSearchParams( window.rociFormQuery || window.location.search ) );
+      afterRedirect( new window.URLSearchParams( window.location.search ) );
     }
 
     if ( ! cfg.gravity ) {

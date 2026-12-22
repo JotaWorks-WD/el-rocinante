@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.34.1] — 2026-12-22
+
+**FIX: the sender's name in Reply-To, and a success message that stayed behind.**
+
+**In plain English (2026-12-22):** Fixes how the sender's name appears when you reply to a form email, and clears a leftover message after a form is sent.
+
+**Child action:** None.
+
+PATCH. No markup, style or database change.
+
+- **Reply-To name.** A form notification's Reply-To showed the visitor's name with stray quotes and backslashes; the address was always right. The theme put its own quotes around the name and the mail library then quoted it again. The name now goes in plain: line breaks, double quotes, backslashes and address separators are removed, apostrophes and accents stay.
+- **Leftover success.** After a form was sent by a full page load, its result stayed in the page address (`roci_sent`, `roci_v`, `roci_at`, `roci_ok`), so a reload, or a later POST to that address, showed the message again. The script now takes those out of the address once the message is shown, keeping every other parameter and the fragment, and the server ignores them on a POST. The lead event is still sent once.
+
+### Files
+
+- `inc/forms/forms-handler.php` 1.9.1, `inc/forms/forms-render.php` 1.6.1, `dist/js/forms.js` 1.7.1, `dist/js/form-events.js` 1.0.2.
+
+---
+
 ## [8.34.0] — 2026-12-22
 
 **FEAT: popups, with roci-forms working inside them.**

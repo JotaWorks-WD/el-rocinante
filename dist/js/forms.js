@@ -81,6 +81,12 @@
  *      cannot take focus, so Chrome drops focus once the page has loaded; a
  *      focus lost that way is put back (holdFocus()).
  *
+ *  14. (1.7.1, El Rocinante 8.34.1) once a page-POST success is shown, takes
+ *      roci_sent, roci_v, roci_ok and roci_at out of the address
+ *      (cleanAddress()), so a reload shows the form again. Every other
+ *      parameter and the fragment stay. The address as it arrived is kept in
+ *      window.rociFormQuery for form-events.js, which may run later.
+ *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
  * reply that is not the endpoint's JSON (a 5xx, a firewall page, a 404) → the
@@ -102,7 +108,7 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.7.0
+ * Version: 1.7.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -776,6 +782,22 @@
     input.value = String( Math.max( 0, Math.round( now() - readyAt ) ) );
   }
 
+  // ---------------------------------------------------------------- address --
+
+  function cleanAddress() {
+    var query = window.location.search;
+    if ( ! /[?&]roci_sent=/.test( query ) || ! window.history || ! window.history.replaceState ) {
+      return;
+    }
+    window.rociFormQuery = query;
+    var rest = query.slice( 1 ).split( '&' ).filter( function ( pair ) {
+      return ! /^roci_(sent|v|ok|at)(=|$)/.test( pair );
+    } ).join( '&' );
+    try {
+      window.history.replaceState( window.history.state, '', window.location.pathname + ( rest ? '?' + rest : '' ) + window.location.hash );
+    } catch ( e ) {}
+  }
+
   // ------------------------------------------------------------------- init --
 
   function init() {
@@ -875,6 +897,8 @@
         setSending( root, false );
       } );
     } );
+
+    cleanAddress();
   }
 
   if ( 'loading' === document.readyState ) {

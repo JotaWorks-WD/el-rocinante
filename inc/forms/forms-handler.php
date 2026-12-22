@@ -138,8 +138,13 @@
  * (roci_form_at, roci_form_copy()): the errors carry it, the success address
  * has it as roci_at. The page's first copy sends none, and nothing changes.
  *
+ * 1.9.1 (8.34.1) — Reply-To: the visitor's name goes into the header without
+ * quotes of its own (roci_form_header_name()). wp_mail() keeps quotes in a
+ * Reply-To name and PHPMailer then quotes the name itself, so mail programs
+ * showed \"Ana\".
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.9.0
+ * Version: 1.9.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -910,6 +915,23 @@ function roci_form_recipient_for( $form ) {
 }
 
 /**
+ * roci_form_header_name()
+ *
+ * (internal, 1.9.1) A person's name for an address header, Name <address>.
+ * Control characters (CR and LF first of all), double quotes, backslashes and
+ * the characters that separate addresses become spaces; apostrophes and accents
+ * stay. NOT quoted here: PHPMailer quotes or encodes the name when it needs it.
+ *
+ * @param  string $name
+ * @return string
+ */
+function roci_form_header_name( $name ) {
+    $name = preg_replace( '/[\x00-\x1F\x7F"\\\\<>,;]/', ' ', (string) $name );
+
+    return trim( preg_replace( '/ {2,}/', ' ', $name ) );
+}
+
+/**
  * roci_send_form_notification()
  *
  * The plain-text email to the business: every field, the page it came from,
@@ -987,8 +1009,8 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
     $headers = array( 'Content-Type: text/plain; charset=UTF-8' );
 
     if ( is_email( $email ) ) {
-        $reply_name = trim( preg_replace( '/[\r\n"<>,;]+/', ' ', $name ) );
-        $headers[]  = 'Reply-To: ' . ( '' !== $reply_name ? '"' . $reply_name . '" ' : '' ) . '<' . $email . '>';
+        $reply_name = roci_form_header_name( $name );
+        $headers[]  = 'Reply-To: ' . ( '' !== $reply_name ? $reply_name . ' ' : '' ) . '<' . $email . '>';
     }
 
     $result = roci_mail_send_capturing( $to, $subject, implode( "\n", $lines ), $headers );
