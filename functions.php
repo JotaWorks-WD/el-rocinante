@@ -45,9 +45,13 @@
  * 301 to the permalink for a post requested at another path, only while a
  * child filters post_link / post_type_link.
  *
+ * 1.38.0 (8.32.0): requires inc/mail/mail-failures.php (always loaded: the
+ * mail failure log and alert); the roci-form-events flag —
+ * el_rocinante_load_form_events() loads inc/form-events.php.
+ *
  * File:    functions.php
- * Version: 1.37.0
- * Updated: 2026-12-21
+ * Version: 1.38.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -594,6 +598,25 @@ add_action( 'after_setup_theme', 'el_rocinante_load_indexnow', 100 );
 
 
 // ============================================================
+// FORM EVENTS — opt-in via add_theme_support( 'roci-form-events' ) (v8.32.0)
+// ============================================================
+//
+// Inert without the flag: inc/form-events.php is never loaded, so there is no
+// script, no filter on Gravity Forms and no event. Loaded at after_setup_theme
+// 100, like the modules above.
+
+function el_rocinante_load_form_events() {
+
+    if ( ! current_theme_supports( 'roci-form-events' ) ) {
+        return;
+    }
+
+    require_once get_template_directory() . '/inc/form-events.php';
+}
+add_action( 'after_setup_theme', 'el_rocinante_load_form_events', 100 );
+
+
+// ============================================================
 // REMOVE WORDPRESS JUNK FROM HEAD
 // ============================================================
 
@@ -800,6 +823,11 @@ require_once get_template_directory() . '/inc/forms/forms-loader.php';
 // `wp roci mail-status`.
 
 require_once get_template_directory() . '/inc/mail/mail.php';
+
+// Mail failures (v8.32.0): every wp_mail_failed, whoever sent it, with an alert
+// in wp-admin. Always loaded, no flag; one option, no table or cron event.
+
+require_once get_template_directory() . '/inc/mail/mail-failures.php';
 
 
 // ============================================================

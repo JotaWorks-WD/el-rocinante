@@ -4,6 +4,43 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.32.0] — 2026-12-22
+
+**FEAT: a mail failure log with an alert in wp-admin, and conversion events for sent forms.**
+
+**In plain English (2026-12-22):** If the site can't send an email, wp-admin now says so and keeps a list of what failed. Sites that turn it on can also count each sent form as a lead in Google Analytics or Tag Manager.
+
+**Child action:** To send form conversions to GA4 or GTM, declare `roci-form-events` (roci-forms and Gravity Forms). A site leaving Post SMTP or another SMTP plugin: follow README → "Switching from an SMTP plugin".
+
+MINOR. One always-loaded file, one opt-in module. Nothing changes on the front end without the new flag.
+
+### Mail failures: `inc/mail/mail-failures.php` 1.0.0
+
+- **Every `wp_mail_failed` is logged**, whoever sent it: the forms module, a form plugin, a password reset. Kept: time, recipient, subject and the error (the SMTP password removed, the login masked). Never the message body.
+- **One option, `roci_mail_failures`** (not autoloaded): the newest 100, for 30 days. No table, no cron event.
+- **The alert is in wp-admin, not an email:** a notice on every admin screen for administrators, with the last failure and whether mail has gone out since. Dismissing it is per user and lasts until the next failure.
+- **The list:** Theme Settings → Mail → Mail failures, with "Clear the list". A "Mail failures" dashboard widget appears only while there are any, and Insights → Overview has a Mail panel.
+- **WP-CLI:** `wp roci mail-status` adds a summary line; `wp roci mail-failures [--format=<table|json|csv>] [--clear]`.
+- **Personal data:** entries are found by recipient address in WordPress's export and erase tools.
+- **Not seen:** a message the provider accepted and later bounced.
+
+### Form events: `inc/form-events.php` 1.0.0, `dist/js/form-events.js` 1.0.0 (flag `roci-form-events`)
+
+- **One `generate_lead` event per sent form**, with `form_id`, `form_name`, `form_system` (`roci` or `gravity`) and `page_path` (no query string). No field values.
+- **To one place only:** `gtag()` when the parent prints the GA4 tag, otherwise `dataLayer` when it prints GTM. With neither, no script loads.
+- **roci-forms:** counted on the browser's own success, background submit or page POST; a reload or a shared success link is not counted, nor a filled honeypot. Held and flagged messages count.
+- **Gravity Forms:** a hidden marker in the confirmation, added by the server for real entries only (not spam), so page, AJAX and popup forms work the same way. A same-site redirect confirmation carries `?roci_lead=`, which the script removes from the address. An off-site one can't be counted.
+- **No consent handling:** the event is sent wherever the Google tag loads.
+- **To finish in Google:** with GTM, add a Custom Event trigger on `generate_lead` and a GA4 event tag. In GA4, mark `generate_lead` as a key event.
+
+### Files
+
+- `dist/js/forms.js` 1.5.0: fires `roci:form-sent` on `document` after a background success (detail: `form`, `trapped`)
+- `functions.php` 1.38.0, `inc/mail/mail.php` 1.1.0, `inc/insights/insights.php` 1.3.0
+- `README.md`: "Switching from an SMTP plugin", "Mail failures", "Form conversion events"
+
+---
+
 ## [8.31.0] — 2026-12-21
 
 **FEAT: one address per post when a child moves its posts under a section address.**

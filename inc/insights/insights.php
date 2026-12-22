@@ -39,9 +39,12 @@
  * widgets themselves, so only where they render. Changes always carry a word
  * and an arrow, never colour alone.
  *
+ * 1.3.0 (8.32.0): Overview gains the "Mail" panel (manage_options): the mail
+ * failure summary, from inc/mail/mail-failures.php.
+ *
  * File:    inc/insights/insights.php
- * Version: 1.2.0
- * Updated: 2026-12-12
+ * Version: 1.3.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -654,6 +657,9 @@ function roci_insights_overview_screen() {
             <?php endif; ?>
             <?php if ( roci_insights_has( 'indexnow' ) && function_exists( 'roci_indexnow_overview_panel' ) && current_user_can( 'manage_options' ) ) : ?>
                 <?php roci_indexnow_overview_panel(); ?>
+            <?php endif; ?>
+            <?php if ( function_exists( 'roci_mail_failures_overview_panel' ) && current_user_can( 'manage_options' ) ) : ?>
+                <?php roci_mail_failures_overview_panel(); ?>
             <?php endif; ?>
         </div>
     </div>

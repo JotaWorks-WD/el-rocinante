@@ -45,9 +45,12 @@
  * roci_mail_send_capturing() — wp_mail() plus the wp_mail_failed error text,
  * which the forms module stores on each submission.
  *
+ * 1.1.0 (8.32.0): `wp roci mail-status` adds the failure summary
+ * (inc/mail/mail-failures.php, which logs every wp_mail_failed).
+ *
  * File:    inc/mail/mail.php
- * Version: 1.0.2
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -540,6 +543,7 @@ function roci_mail_cli_status() {
     WP_CLI::log( sprintf( __( 'From email: %s', 'rocinante' ), '' !== $from ? $from : __( '(not set)', 'rocinante' ) ) );
     /* translators: %s: email address or "(none)". */
     WP_CLI::log( sprintf( __( 'Notifications to: %s', 'rocinante' ), '' !== roci_mail_recipient() ? roci_mail_recipient() : __( '(none)', 'rocinante' ) ) );
+    WP_CLI::log( roci_mail_failures_summary() );
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {

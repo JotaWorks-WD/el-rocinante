@@ -57,3 +57,38 @@ The From settings replace only WordPress's default `wordpress@…` sender; mail 
 - Then submit a real form and check **Submissions → Mail**: each submission shows **Sent** or **Failed** with the error. A submission is stored either way.
 
 **Common errors:** "Could not authenticate" → wrong login or key; "Could not connect to SMTP host" → wrong host / port, or the server blocks outgoing SMTP on that port (try 465 with `ssl`, or ask the host); mail sent but in spam → the From domain is not verified (step 1).
+
+### Mail failures
+
+Since **8.32.0**, every message WordPress could not hand over is listed in **Theme Settings → Mail → Mail failures** (time, recipient, subject, error; the newest 100, for 30 days), whichever plugin or form sent it. Administrators also see a notice in wp-admin until they dismiss it; the next failure brings it back. On the server: `wp roci mail-failures`.
+
+A message the provider accepted and then bounced is not in the list: check the provider's own log.
+
+### Switching from an SMTP plugin (Post SMTP, WP Mail SMTP, FluentSMTP)
+
+**Before**
+
+1. Write down the plugin's sender name and address, whether it **forces** them on all mail, any reply-to or extra recipients, and its alert settings. Export its log if you want to keep it.
+2. If it sends through the provider's API, create an **SMTP key** (step 2): an API key does not work here. Check whether the provider limits sending to authorized IP addresses.
+3. Confirm the From domain is verified (step 1).
+4. **Check every form notification's From address.** El Rocinante replaces only WordPress's default `wordpress@…` sender. A form plugin usually sets its own, and if the SMTP plugin was forcing the sender, that stops now. Use the verified address as From and the visitor's email as Reply-To.
+
+**Switch**
+
+1. Add the constants (step 3) and fill in Theme Settings → Mail (step 4). Nothing changes while the plugin is active.
+2. **Deactivate the plugin; don't delete it yet.** El Rocinante's mail takes over at once.
+3. `wp roci mail-status` should say "SMTP active". Then send a test (step 5). A test sent before this point still goes through the plugin.
+4. Submit **every** form on the site. Check the inbox, the From, the Reply-To and the provider's log.
+
+**Rollback:** reactivate the plugin. Delete it after a week or so with no mail failures.
+
+## Form conversion events (GA4 / GTM)
+
+Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-events' )` sends one `generate_lead` event for each sent form, from roci-forms and Gravity Forms. It needs a GA or GTM ID in Theme Settings → Integrations; with GTM set, the event goes to GTM only.
+
+- **Parameters:** `form_id`, `form_name`, `form_system` (`roci` or `gravity`), `page_path`. No personal data.
+- **GTM:** add a **Custom Event** trigger named `generate_lead` and a GA4 event tag that uses it. The parameters are Data Layer variables.
+- **GA4:** mark `generate_lead` as a key event (Admin → Events). To report on `form_name`, add it as a custom dimension.
+- **Check it:** submit a form with GTM's Preview, or watch GA4 → Realtime.
+- **Not counted:** spam, and a Gravity Forms confirmation that redirects to another site.
+- **Consent:** El Rocinante has no consent handling. The event is sent wherever the Google tag loads.
