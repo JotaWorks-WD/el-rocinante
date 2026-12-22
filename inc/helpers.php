@@ -7,8 +7,8 @@
  * and template parts throughout El Rocinante and child themes.
  *
  * File:    inc/helpers.php
- * Version: 1.30.0
- * Updated: 2026-12-21
+ * Version: 1.30.1
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  *
@@ -2290,7 +2290,10 @@ function jw_wysiwyg_body( $html ) {
         return '';
     }
 
-    return jw_target_external_links( do_shortcode( $html ) );
+    $html = jw_target_external_links( do_shortcode( $html ) );
+
+    // Popups this text links to (roci-popups, v8.34.0); the HTML is unchanged.
+    return function_exists( 'roci_popups_scan' ) ? roci_popups_scan( $html ) : $html;
 }
 
 

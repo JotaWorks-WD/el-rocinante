@@ -49,8 +49,12 @@
  * mail failure log and alert); the roci-form-events flag —
  * el_rocinante_load_form_events() loads inc/form-events.php.
  *
+ * 1.39.0 (8.34.0): the roci-popups flag — el_rocinante_load_popups() loads
+ * inc/popups/popups.php; roci_popup_link(), roci_popup_needed(),
+ * roci_popup_options() and roci_popup_from_old_id(), always defined.
+ *
  * File:    functions.php
- * Version: 1.38.0
+ * Version: 1.39.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -614,6 +618,93 @@ function el_rocinante_load_form_events() {
     require_once get_template_directory() . '/inc/form-events.php';
 }
 add_action( 'after_setup_theme', 'el_rocinante_load_form_events', 100 );
+
+
+// ============================================================
+// POPUPS — opt-in via add_theme_support( 'roci-popups' ) (v8.34.0)
+// ============================================================
+//
+// Native <dialog> popups, edited under Popups in wp-admin or declared on the
+// roci_popups filter, opened by a click. Inert without the flag: inc/popups/
+// is never loaded, so there is no post type, markup or script. Loaded at
+// after_setup_theme 100, like the modules above.
+
+function el_rocinante_load_popups() {
+
+    if ( ! current_theme_supports( 'roci-popups' ) ) {
+        return;
+    }
+
+    require_once get_template_directory() . '/inc/popups/popups.php';
+}
+add_action( 'after_setup_theme', 'el_rocinante_load_popups', 100 );
+
+/**
+ * roci_popup_link()
+ *
+ * RETURNS a link that opens a popup, and makes sure the page prints it:
+ * echo roci_popup_link( $popup, array( 'label' => 'Book', 'class' => 'btn' ) );
+ * ALWAYS DEFINED: '' without the roci-popups flag, and '' when the popup does
+ * not exist or is not published, so a button never opens nothing. It works
+ * without JavaScript too (the link jumps to the popup).
+ *
+ * Args: 'label' ('' = the popup's title), 'class', 'after' (the template's own
+ * trusted markup after the label, an icon), 'fallback_url' (a plain link when
+ * there is no popup).
+ *
+ * @param  int|string $popup A popup's post ID (what a select stores) or slug.
+ * @param  array      $args
+ * @return string
+ */
+function roci_popup_link( $popup, $args = array() ) {
+    return function_exists( 'roci_popup_link_markup' ) ? roci_popup_link_markup( $popup, $args ) : '';
+}
+
+/**
+ * roci_popup_needed()
+ *
+ * Print this popup on the current page, for a template that writes its own
+ * link to #popup-{slug}. Call it before wp_footer.
+ *
+ * @param  int|string $popup Post ID or slug.
+ * @return bool Whether the popup exists.
+ */
+function roci_popup_needed( $popup ) {
+    $popup = function_exists( 'roci_get_popup' ) ? roci_get_popup( $popup ) : null;
+    if ( $popup ) {
+        roci_popups_queue( $popup['slug'] );
+    }
+
+    return (bool) $popup;
+}
+
+/**
+ * roci_popup_options()
+ *
+ * Published popups for a select field: post ID => title (slug => title for one
+ * declared in code). array() without the flag.
+ *
+ * @return array<int|string, string>
+ */
+function roci_popup_options() {
+    return function_exists( 'roci_popups_list' ) ? roci_popups_list() : array();
+}
+
+/**
+ * roci_popup_from_old_id()
+ *
+ * The popup that replaces a Popup Maker popup, by the ID already stored on the
+ * site: a post ID or a slug for roci_popup_link(). 0 when there is none, and
+ * while Popup Maker is active (keep printing the old button then).
+ *
+ * @param  int|string $old_id
+ * @return int|string
+ */
+function roci_popup_from_old_id( $old_id ) {
+    $popup = function_exists( 'roci_popup_by_old_id' ) ? roci_popup_by_old_id( $old_id ) : null;
+
+    return $popup ? ( $popup['id'] ? $popup['id'] : $popup['slug'] ) : 0;
+}
 
 
 // ============================================================

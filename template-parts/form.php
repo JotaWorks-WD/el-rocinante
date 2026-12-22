@@ -100,8 +100,13 @@
  *   - columns: only when a field has a width, the fields sit in
  *     .roci-form__fields, a grid (one column on small screens).
  *
+ * 1.4.0 (8.34.0) — the root id comes from $args['root'], so a second copy of a
+ * form on a page has its own ids, and any copy but the first posts its name in
+ * roci_form_at. "roci-form-{id}" above means that root id. The first copy
+ * prints exactly as before.
+ *
  * File:    template-parts/form.php
- * Version: 1.3.0
+ * Version: 1.4.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -120,7 +125,8 @@ if ( ! $roci_form ) {
     return;
 }
 
-$roci_id         = 'roci-form-' . $roci_form['id'];
+$roci_id         = isset( $args['root'] ) ? $args['root'] : 'roci-form-' . $roci_form['id'];
+$roci_at         = isset( $args['at'] ) ? (string) $args['at'] : '';
 $roci_form_notes =isset( $roci_errors['_form'] ) ? (array) $roci_errors['_form'] : array();
 unset( $roci_errors['_form'] );
 
@@ -317,7 +323,8 @@ $roci_has_columns  = roci_form_has_columns( $roci_form );
     <?php endif; ?>
 
     <input type="hidden" name="roci_form_id" value="<?php echo esc_attr( $roci_form['id'] ); ?>">
-    <input type="hidden" name="roci_js" value="">
+    <input type="hidden" name="roci_js" value=""><?php echo '' !== $roci_at ? "\n    " . '<input type="hidden" name="roci_form_at" value="' . esc_attr( $roci_at ) . '">' : ''; ?>
+
 
     <div class="roci-form__actions">
         <button type="submit" class="<?php echo roci_class_attr( $roci_classes['submit'] ); ?>"><?php echo esc_html( $roci_form['submit_label'] ); ?></button>

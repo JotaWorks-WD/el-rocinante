@@ -134,8 +134,12 @@
  * first_name + last_name; the notification prints readable values
  * (roci_form_display_value()).
  *
+ * 1.9.0 (8.34.0) — the page POST answers the copy of the form that was sent
+ * (roci_form_at, roci_form_copy()): the errors carry it, the success address
+ * has it as roci_at. The page's first copy sends none, and nothing changes.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.8.0
+ * Version: 1.9.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -175,11 +179,14 @@ function roci_handle_form_post() {
         roci_forms_current_url()
     );
 
+    $at = isset( $_POST['roci_form_at'] ) && is_string( $_POST['roci_form_at'] ) ? sanitize_key( wp_unslash( $_POST['roci_form_at'] ) ) : '';
+
     if ( 'error' === $outcome['status'] ) {
         $errors          = $outcome['errors'];
         $errors['_form'] = $outcome['notes'];
         roci_forms_request_state( array(
             'form'   => $form['id'],
+            'at'     => $at,
             'values' => $outcome['values'],
             'errors' => $errors,
         ) );
@@ -199,8 +206,11 @@ function roci_handle_form_post() {
     if ( $outcome['lead'] && preg_match( '/\A[a-f0-9]{32}\z/', $lead_token ) ) {
         $args['roci_ok'] = $lead_token;
     }
+    if ( '' !== $at ) {
+        $args['roci_at'] = $at;
+    }
 
-    wp_safe_redirect( add_query_arg( $args, roci_forms_current_url() ) . '#roci-form-' . $form['id'] . '-success', 303 );
+    wp_safe_redirect( add_query_arg( $args, roci_forms_current_url() ) . '#' . roci_form_root_id( $form['id'], $at ) . '-success', 303 );
     exit;
 }
 add_action( 'template_redirect', 'roci_handle_form_post', 1 );

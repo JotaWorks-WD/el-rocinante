@@ -4,6 +4,45 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.34.0] — 2026-12-22
+
+**FEAT: popups, with roci-forms working inside them.**
+
+**In plain English (2026-12-22):** Sites can now have their own popups, edited like pages, with booking forms working inside them, on phones and without JavaScript.
+
+**Child action:** None. Popups are available with the roci-popups flag; children moving off Popup Maker can map old popup IDs and use roci_popup_link().
+
+MINOR. Off by default: without `add_theme_support( 'roci-popups' )` there is no post type, markup or script. Popups open on a click only; ones that open by themselves come later.
+
+### Popups
+
+- **A Popups screen** in wp-admin: block editor, for Editors and administrators. A popup has no public page and is not in search, the sitemap or `llms.txt`; the REST API shows popups only to people who can edit them. The list and the editor show each popup's link with a Copy button, and Preview opens it on the home page.
+- **Settings:** size (small, medium, large, full screen), on phones (from the bottom edge, centred, full screen), close label, close when clicking outside, hide the title, old Popup Maker ID.
+- **Popups in code:** the `roci_popups` filter. Code wins over a wp-admin popup with the same link name.
+- **Opening one:** a link to `#popup-{slug}`, `data-roci-popup="{slug}"` on any element, or `roci_popup_link()` in a template, which prints nothing when the popup is missing or not published.
+- **A page prints only the popups it can open.** Links are found in the content and in `jw_wysiwyg_body()` text; `roci_popup_needed()` asks for one by hand; `roci_popups_on_page` has the last word.
+- **Without JavaScript** the link shows the popup as a section of the page, and a form in it sends and answers there.
+- **Accessibility:** a native `<dialog>`: focus stays inside and returns to the control that opened it, Esc and a 44px button close it, the page behind is inert.
+- **On phones** the popup stays above the on-screen keyboard and keeps the focused field in view.
+- **Moving from Popup Maker:** give a popup its old ID. `roci_popup_from_old_id()` and old `popmake-{id}` buttons then find it, once Popup Maker is deactivated.
+
+### Forms
+
+- **The same form can be on a page more than once.** Each copy has its own ids (`roci-form-{id}`, then `--2`, or `--popup-{slug}` in a popup) and answers only for itself. The first copy's markup is unchanged.
+- **In a popup,** errors and the success message appear inside it, also after a full page reload.
+- **Turnstile** in a popup is created when the popup opens.
+
+### Fixed
+
+- After a form was sent by a full page load with errors, Chrome dropped keyboard focus from the error summary. It now stays there.
+
+### Files
+
+- New: `inc/popups/popups.php` 1.0.0, `inc/popups/popups-cpt.php` 1.0.0, `template-parts/popup.php` 1.0.0, `dist/js/popups.js` 1.0.0
+- `functions.php` 1.39.0, `inc/helpers.php` 1.30.1, `inc/forms/forms-render.php` 1.6.0, `inc/forms/forms-handler.php` 1.9.0, `inc/forms/forms-rest.php` 1.5.1, `template-parts/form.php` 1.4.0, `dist/js/forms.js` 1.7.0, `dist/css/style.css` (`components/_popups.scss` 1.0.0)
+
+---
+
 ## [8.33.0] — 2026-12-22
 
 **FEAT: roci-forms gets six new field types, separate first and last names, and columns.**

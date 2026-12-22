@@ -115,6 +115,36 @@ add_filter( 'roci_forms', function ( $forms ) {
 } );
 ```
 
+The same form can be on a page more than once, for instance in the page and in a popup.
+
+## Popups
+
+Since **8.34.0**, a child theme that declares `add_theme_support( 'roci-popups' )` gets a **Popups** screen in wp-admin. A popup is edited like a page and opens when a visitor clicks something.
+
+1. **Add a popup:** a title, and any blocks. For a form, use the Shortcode block with `[roci_form id="…"]`.
+2. **Link to it:** the Popup link box shows its link, `#popup-{name}`. Use that as the address of any button or text link.
+3. **Check it:** Preview opens it on the home page, for logged-in editors only.
+
+In a template, let the helper print the button. It prints nothing when the popup is missing or not published:
+
+```php
+echo roci_popup_link( $popup_id_or_slug, array( 'label' => 'Book now', 'class' => 'btn' ) );
+```
+
+- **A select of popups** for a field: `roci_popup_options()` (it stores the popup's ID).
+- **A link you write yourself** in a template: also call `roci_popup_needed( 'name' )` before the footer, so the page prints the popup. Editors see a yellow note beside a link whose popup is missing.
+- **A popup in code:** the `roci_popups` filter; see `inc/popups/popups.php`.
+- **Look:** the parent ships the structure. Style `.roci-popup`, `__bar`, `__title`, `__close` and `__body` in the child.
+- **Without JavaScript** the link shows the popup as a section of the page, and its form still works.
+
+### Moving from Popup Maker
+
+1. Build each new popup and fill in **Old Popup Maker ID**. Nothing changes for visitors while Popup Maker is active.
+2. In the child, print `roci_popup_link( roci_popup_from_old_id( $saved_id ), … )` when that ID resolves, and the old button when it is 0.
+3. Preview every popup and send a test from each form.
+4. Deactivate Popup Maker and purge the cache. Old `popmake-{id}` buttons in the content open the new popups too.
+5. **To go back:** activate Popup Maker and purge the cache.
+
 ## Form conversion events (GA4 / GTM)
 
 Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-events' )` sends one `generate_lead` event for each sent form, from roci-forms and Gravity Forms. It needs a GA or GTM ID in Theme Settings → Integrations; with GTM set, the event goes to GTM only.

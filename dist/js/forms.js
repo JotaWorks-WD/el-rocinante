@@ -73,6 +73,14 @@
  *      or on each box (checkbox), and it clears once something is chosen. A
  *      phone number, a number and a date clear by the server's rules.
  *
+ *  13. (1.7.0, El Rocinante 8.34.0) a form in a popup (dialog.roci-popup, opened
+ *      by popups.js): results scroll the popup, never the page behind it, and
+ *      its Turnstile widget (.roci-turnstile-later) is created when the popup
+ *      opens, or at once when popups.js is not running. And after a page POST
+ *      focus STAYS on the summary: the address's fragment names the form, which
+ *      cannot take focus, so Chrome drops focus once the page has loaded; a
+ *      focus lost that way is put back (holdFocus()).
+ *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
  * reply that is not the endpoint's JSON (a 5xx, a firewall page, a 404) → the
@@ -94,7 +102,7 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.6.0
+ * Version: 1.7.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -169,6 +177,18 @@
   // header, or `must` runs off the bottom. If the anchor is so tall that
   // `must` would still end below the fold, `must` becomes the anchor.
   function revealBelowHeader( anchor, must ) {
+    // 1.7.0: in an open popup the popup scrolls, under its own bar.
+    var popup = openPopupOf( must );
+    if ( popup ) {
+      var bar   = popup.querySelector( '.roci-popup__bar' );
+      var above = popup.getBoundingClientRect().top + ( bar ? bar.offsetHeight : 0 );
+      var rect  = must.getBoundingClientRect();
+      if ( rect.top < above || rect.bottom > popup.getBoundingClientRect().bottom ) {
+        popup.scrollTop += rect.top - above - BREATHING;
+      }
+      return;
+    }
+
     var offset = headerOffset();
     var view   = viewHeight();
     var top    = anchor.getBoundingClientRect().top;
@@ -188,6 +208,48 @@
     } catch ( e ) {
       window.scrollTo( 0, y );
     }
+  }
+
+  // 1.7.0. The modal popup a node sits in, or null.
+  function openPopupOf( node ) {
+    return document.documentElement.classList.contains( 'roci-popups-ready' ) && node.closest ? node.closest( 'dialog.roci-popup[open]' ) : null;
+  }
+
+  // 1.7.0. Keep the focus this script gave on load until the visitor does
+  // something: the browser's jump to the fragment drops it. Checked after load
+  // too: a window in the background gets no blur event.
+  function holdFocus( target ) {
+    var events  = [ 'pointerdown', 'keydown', 'wheel', 'touchstart' ];
+    var stopped = false;
+
+    function stop() {
+      stopped = true;
+      target.removeEventListener( 'blur', back );
+      events.forEach( function ( name ) {
+        document.removeEventListener( name, stop, true );
+      } );
+    }
+
+    function back() {
+      window.setTimeout( function () {
+        var now = document.activeElement;
+        if ( ! stopped && target.isConnected && ( ! now || now === document.body ) ) {
+          focusQuietly( target );
+        }
+      }, 0 );
+    }
+
+    target.addEventListener( 'blur', back );
+    events.forEach( function ( name ) {
+      document.addEventListener( name, stop, true );
+    } );
+    window.addEventListener( 'load', function () {
+      if ( ! stopped ) {
+        window.setTimeout( back, 0 );
+        window.setTimeout( back, 250 );
+      }
+      window.setTimeout( stop, 2000 );
+    } );
   }
 
   // Focus without the browser's own jump (one scroll only: ours).
@@ -664,6 +726,33 @@
     } );
   }
 
+  // -------------------------------------------------------------- Turnstile --
+
+  // 1.7.0. Create the widgets that waited in a popup. Cloudflare's script may
+  // still be loading, so ask again for a while.
+  function startTurnstile( scope ) {
+    each( scope.querySelectorAll( '.roci-turnstile-later' ), function ( box ) {
+      if ( box.getAttribute( 'data-roci-started' ) ) {
+        return;
+      }
+      box.setAttribute( 'data-roci-started', '1' );
+
+      var tries = 0;
+      ( function run() {
+        if ( ! window.turnstile || 'function' !== typeof window.turnstile.render ) {
+          if ( ++tries < 150 ) {
+            window.setTimeout( run, 100 );
+          } else {
+            box.removeAttribute( 'data-roci-started' ); // The next opening tries again.
+          }
+          return;
+        }
+        window.turnstile.render( box, { sitekey: box.getAttribute( 'data-sitekey' ), action: box.getAttribute( 'data-action' ) } );
+        box.className = 'cf-turnstile'; // What showErrors() resets.
+      } )();
+    } );
+  }
+
   // ----------------------------------------------------------------- timing --
 
   // 1.3.0 (El Rocinante 8.15.0). How long the visitor had the form before
@@ -692,6 +781,15 @@
   function init() {
     var readyAt = now();
 
+    // 1.7.0: a popup's widget, when it opens; without popups.js, now.
+    document.addEventListener( 'roci:popup-open', function ( event ) {
+      startTurnstile( event.target );
+    } );
+    window.addEventListener( 'load', function () {
+      var ready = document.documentElement.classList.contains( 'roci-popups-ready' );
+      startTurnstile( ready ? document.querySelector( 'dialog.roci-popup[open]' ) || document.createElement( 'i' ) : document );
+    } );
+
     each( document.querySelectorAll( '.roci-form' ), function ( root ) {
 
       // 1. JavaScript ran.
@@ -703,8 +801,11 @@
       // 2. Focus the summary or the success message, once (a no-JS reply
       // rendered by the page, where autofocus was not honoured).
       var target = root.querySelector( '[data-roci-focus]' );
-      if ( target && document.activeElement !== target ) {
-        target.focus();
+      if ( target ) {
+        holdFocus( target );
+        if ( document.activeElement !== target ) {
+          target.focus();
+        }
       }
 
       // 3. Summary links focus their field.

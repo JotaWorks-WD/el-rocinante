@@ -50,8 +50,10 @@
  * 1.5.0 (8.32.1) — every submission's reply carries `lead`; a blocked send
  * gets its auto-reply variant's message, as a real one does.
  *
+ * 1.5.1 (8.34.0) — the source page also loses roci_at.
+ *
  * File:    inc/forms/forms-rest.php
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -179,7 +181,7 @@ function roci_forms_rest_source( $posted ) {
 
         $url = strtok( $url, '#' );
 
-        return remove_query_arg( array( 'roci_sent', 'roci_v', 'roci_ok' ), $url );
+        return remove_query_arg( array( 'roci_sent', 'roci_v', 'roci_ok', 'roci_at' ), $url );
     }
 
     return home_url( '/' );

@@ -45,8 +45,15 @@
  * roci_form_date_limit() and roci_form_format_date(), roci_form_has_columns().
  * A hidden field never counts as an optional one.
  *
+ * 1.6.0 (8.34.0) — THE SAME FORM TWICE ON A PAGE. Each copy has its own root id
+ * and answers only for itself: roci_form_copy(). The first copy in the page
+ * keeps roci-form-{id} and prints exactly as before; the next are
+ * roci-form-{id}--2, --3 …; one in a popup is roci-form-{id}--popup-{slug}.
+ * Any but the first posts its name (roci_form_at), which comes back with the
+ * errors, or as ?roci_at= with the success.
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.5.0
+ * Version: 1.6.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -99,6 +106,66 @@ function roci_forms_request_state( $set = null ) {
 }
 
 /**
+ * roci_forms_request_at()
+ *
+ * (1.6.0, internal) Which copy of a form this request answers: '' (the page's
+ * first, or no answer at all), '2', '3' … or 'popup-{slug}'.
+ *
+ * @return string
+ */
+function roci_forms_request_at() {
+    $posted = roci_forms_request_state();
+
+    if ( is_array( $posted ) ) {
+        return isset( $posted['at'] ) ? (string) $posted['at'] : '';
+    }
+
+    return isset( $_GET['roci_sent'], $_GET['roci_at'] ) && is_string( $_GET['roci_at'] ) ? sanitize_key( wp_unslash( $_GET['roci_at'] ) ) : '';
+}
+
+/**
+ * roci_form_root_id()
+ *
+ * (1.6.0) The id of one copy's root element; every id inside starts with it.
+ *
+ * @param  string $form_id
+ * @param  string $at      roci_form_copy()'s name for the copy.
+ * @return string
+ */
+function roci_form_root_id( $form_id, $at = '' ) {
+    return 'roci-form-' . $form_id . ( '' !== $at ? '--' . $at : '' );
+}
+
+/**
+ * roci_form_copy()
+ *
+ * (1.6.0, internal) The name of the copy now being rendered. It depends on the
+ * place, not on this request, so it is the same after a page POST. A render
+ * for the <head> or an excerpt is not a copy on the page and is not counted.
+ *
+ * @param  string $form_id
+ * @return string
+ */
+function roci_form_copy( $form_id ) {
+    static $count = array();
+
+    if ( doing_action( 'wp_head' ) || doing_filter( 'get_the_excerpt' ) ) {
+        return '';
+    }
+
+    $popup = function_exists( 'roci_popup_context' ) ? roci_popup_context() : '';
+    $place = '' !== $popup ? 'popup-' . $popup : '';
+    $key   = $form_id . '|' . $place;
+    $n     = $count[ $key ] = isset( $count[ $key ] ) ? $count[ $key ] + 1 : 1;
+
+    if ( 1 === $n ) {
+        return $place;
+    }
+
+    return '' !== $place ? $place . '--' . $n : (string) $n;
+}
+
+/**
  * roci_forms_current_url()
  *
  * (internal) The current page's URL without the success flag — the form's
@@ -126,7 +193,7 @@ function roci_forms_current_url() {
         $url .= '?' . $qs;
     }
 
-    return remove_query_arg( array( 'roci_sent', 'roci_v', 'roci_ok' ), $url );
+    return remove_query_arg( array( 'roci_sent', 'roci_v', 'roci_ok', 'roci_at' ), $url );
 }
 
 /**
@@ -468,7 +535,9 @@ function roci_get_form_classes( $form_id ) {
  *   'state'    'form' | 'error' | 'sent'
  *   'values'   field id => submitted value ('error' only; else empty)
  *   'errors'   field id => message, plus '_form' => form-level messages[]
- *   'action'   the form's action URL, with its #roci-form-{id} fragment
+ *   'action'   the form's action URL, with its root id as the fragment
+ *   'root'     this copy's root id, roci_form_root_id() (8.34.0)
+ *   'at'       this copy's name, '' for the page's first (8.34.0)
  *   'classes'  roci_get_form_classes()
  *   'site_key' the Turnstile site key, or '' when not configured or when
  *              another provider is active (8.14.0)
@@ -486,16 +555,19 @@ function roci_render_form( $id ) {
         return jw_debug_comment( sprintf( '[roci_form] no form "%s" is declared on roci_forms (or roci-forms is not enabled).', $id ) );
     }
 
+    $at     = roci_form_copy( $form['id'] );
+    $root   = roci_form_root_id( $form['id'], $at );
+    $mine   = $at === roci_forms_request_at();
     $posted = roci_forms_request_state();
     $state  = 'form';
     $values = array();
     $errors = array();
 
-    if ( is_array( $posted ) && $posted['form'] === $form['id'] ) {
+    if ( $mine && is_array( $posted ) && $posted['form'] === $form['id'] ) {
         $state  = 'error';
         $values = $posted['values'];
         $errors = $posted['errors'];
-    } elseif ( isset( $_GET['roci_sent'] ) && sanitize_key( wp_unslash( $_GET['roci_sent'] ) ) === $form['id'] ) {
+    } elseif ( $mine && isset( $_GET['roci_sent'] ) && sanitize_key( wp_unslash( $_GET['roci_sent'] ) ) === $form['id'] ) {
         $state = 'sent';
 
         // 8.2.0: a matched auto-reply variant's own on-page message.
@@ -509,6 +581,13 @@ function roci_render_form( $id ) {
     // before 8.14.0 that prints the widget itself.
     $bot  = roci_antibot();
     $keys = 'turnstile' === $bot->id() ? roci_forms_turnstile_keys() : array();
+    $bot_markup = $bot->is_active() ? $bot->markup( $form['id'] ) : '';
+
+    // 8.34.0: in a closed popup the widget waits; forms.js creates it when the
+    // popup opens. Cloudflare's script only picks up .cf-turnstile.
+    if ( 0 === strpos( $at, 'popup-' ) ) {
+        $bot_markup = str_replace( 'class="cf-turnstile"', 'class="roci-turnstile-later"', $bot_markup );
+    }
 
     $html = '';
     foreach ( $form['notices'] as $notice ) {
@@ -521,10 +600,12 @@ function roci_render_form( $id ) {
         'state'    => $state,
         'values'   => $values,
         'errors'   => $errors,
-        'action'   => roci_forms_current_url() . '#roci-form-' . $form['id'],
+        'action'   => roci_forms_current_url() . '#' . $root,
+        'root'     => $root,
+        'at'       => $at,
         'classes'  => roci_get_form_classes( $form['id'] ),
         'site_key' => $keys ? $keys['site'] : '',
-        'antibot'  => $bot->is_active() ? $bot->markup( $form['id'] ) : '',
+        'antibot'  => $bot_markup,
         'provider' => $bot->id(),
     ) );
 
