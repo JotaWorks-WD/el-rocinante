@@ -59,7 +59,7 @@
  *   bare input named "name" or "s" would hijack the request.
  *
  * Filters: roci_form_rate_limit( array( 'count' => 5, 'window' => 600 ), $form_id ),
- * roci_form_recipient( $email, $form_id ), roci_form_email_subject( $subject,
+ * roci_form_recipient( $emails, $form_id, $values ), roci_form_email_subject( $subject,
  * $form_id, $values ); 8.13.1: roci_forms_notify_held( false, $post_id, $form_id ),
  * roci_turnstile_timeout( 5 ), roci_turnstile_allowed_hostnames( $hosts, $form_id );
  * 8.14.0: roci_antibot_provider, roci_antibot_timeout, roci_antibot_allowed_hostnames
@@ -143,8 +143,13 @@
  * Reply-To name and PHPMailer then quotes the name itself, so mail programs
  * showed \"Ana\".
  *
+ * 1.10.0 (8.35.0) — the notification can go to several addresses, with cc and
+ * bcc (roci_form_recipients(); the roci_form_recipient filter also gets the
+ * values); its subject can use {field:id} and {booked_from}; a held submission
+ * of a form with held_alert sends a short alert (forms-held-alert.php).
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.9.1
+ * Version: 1.10.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -356,6 +361,11 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
             update_post_meta( $post_id, '_roci_form_mailed', $mailed ? '1' : '0' );
         } else {
             roci_form_record_mail_skipped( $post_id );
+        }
+
+        // 8.35.0: tell the business it is waiting, unless it was mailed in full.
+        if ( $held && ! empty( $form['held_alert'] ) && ! ( $notify && $mailed ) ) {
+            roci_form_held_alert( $form, $post_id );
         }
     }
 
@@ -892,26 +902,49 @@ function roci_form_role_value( $form, $values, $role ) {
 }
 
 /**
- * roci_form_recipient_for()
+ * roci_form_recipients()
  *
- * (internal) Where a form's notification goes: the form's own recipient →
- * roci_mail_recipient() (8.1.0: Theme Settings → Mail → Form notifications
- * to → the 8.0.x Integrations → Forms → Send Submissions To → the Business
- * email → admin_email), then roci_form_recipient. '' when nothing valid is set.
+ * (1.10.0) Where a form's notification goes: the form's own recipient (one or
+ * several) → roci_mail_recipient() (8.1.0: Theme Settings → Mail → Form
+ * notifications to → the 8.0.x Integrations → Forms → Send Submissions To → the
+ * Business email → admin_email), then roci_form_recipient. array() when nothing
+ * valid is set.
  *
  * @param  array $form
- * @return string
+ * @param  array $values field id => value, for the filter.
+ * @return string[]
  */
-function roci_form_recipient_for( $form ) {
-    $to = $form['recipient'];
+function roci_form_recipients( $form, $values = array() ) {
+    $to = implode( ', ', roci_forms_address_list( $form['recipient'] ) );
 
-    if ( ! is_email( $to ) ) {
+    if ( '' === $to ) {
         $to = roci_mail_recipient();
     }
 
-    $to = apply_filters( 'roci_form_recipient', $to, $form['id'] );
+    /**
+     * @param string $to      One address, or several separated by ", ". Return
+     *                        the same, or an array.
+     * @param string $form_id
+     * @param array  $values  8.35.0: the submitted values, e.g. to route by an
+     *                        answer. array() when there is no submission.
+     */
+    return roci_forms_address_list( apply_filters( 'roci_form_recipient', $to, $form['id'], $values ) );
+}
 
-    return is_email( $to ) ? $to : '';
+/**
+ * roci_form_recipient_for()
+ *
+ * (internal) The first of roci_form_recipients(): the auto-reply's Reply-To and
+ * the preview's address. '' when there is none.
+ *
+ * @param  array $form
+ * @param  array $values
+ * @return string
+ */
+function roci_form_recipient_for( $form, $values = array() ) {
+    $to = roci_form_recipients( $form, $values );
+
+    return $to ? $to[0] : '';
 }
 
 /**
@@ -958,9 +991,9 @@ function roci_form_header_name( $name ) {
 function roci_send_form_notification( $form, $values, $post_id, $held, $reasons = null ) {
     $no_js   = $held && ( null === $reasons || in_array( 'no_js', (array) $reasons, true ) );
     $flagged = $held ? array_values( array_diff( (array) $reasons, array( 'no_js' ) ) ) : array();
-    $to = roci_form_recipient_for( $form );
+    $to = roci_form_recipients( $form, $values );
 
-    if ( '' === $to ) {
+    if ( ! $to ) {
         roci_form_record_mail( $post_id, false, __( 'No valid recipient address (Theme Settings → Mail).', 'rocinante' ) );
         return false;
     }
@@ -971,7 +1004,7 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
     $who   = '' !== $name ? $name : ( '' !== $email ? $email : __( 'a visitor', 'rocinante' ) );
 
     if ( '' !== $form['subject'] ) {
-        $subject = $form['subject'];
+        $subject = roci_form_fill_subject( $form, $values, $form['subject'] );
     } else {
         /* translators: 1: site name, 2: form label, 3: sender name or email. */
         $subject = sprintf( __( '[%1$s] New %2$s from %3$s', 'rocinante' ), $site, $form['label'], $who );
@@ -1013,7 +1046,18 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
         $headers[]  = 'Reply-To: ' . ( '' !== $reply_name ? $reply_name . ' ' : '' ) . '<' . $email . '>';
     }
 
-    $result = roci_mail_send_capturing( $to, $subject, implode( "\n", $lines ), $headers );
+    // 1.10.0: copies, never to an address already on the message.
+    $seen = array_map( 'strtolower', $to );
+    foreach ( array( 'cc' => 'Cc', 'bcc' => 'Bcc' ) as $key => $header ) {
+        foreach ( roci_forms_address_list( isset( $form[ $key ] ) ? $form[ $key ] : '' ) as $address ) {
+            if ( ! in_array( strtolower( $address ), $seen, true ) ) {
+                $seen[]    = strtolower( $address );
+                $headers[] = $header . ': ' . $address;
+            }
+        }
+    }
+
+    $result = roci_mail_send_capturing( 1 === count( $to ) ? $to[0] : $to, $subject, implode( "\n", $lines ), $headers );
 
     roci_form_record_mail( $post_id, $result['ok'], $result['error'] );
 

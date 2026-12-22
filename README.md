@@ -117,6 +117,36 @@ add_filter( 'roci_forms', function ( $forms ) {
 
 The same form can be on a page more than once, for instance in the page and in a popup.
 
+### Emails (8.35.0)
+
+All optional, per form:
+
+| Key | What it does |
+|---|---|
+| `recipient` | Where the notification goes: one address, several separated by commas, or an array. Empty: Theme Settings → Mail → Form notifications to |
+| `cc`, `bcc` | Copies of the notification, the same shape |
+| `subject` | The notification's subject; may use the tags below |
+| `autoreply_entries` | `true`: the customer email lists the visitor's answers |
+| `autoreply_booked_from` | `true`: that list includes the page's title (needs a hidden `page_title` field) |
+| `held_alert` | `true`: a short email when a message is held for review, at most one per form every 15 minutes |
+
+**Tags:** `{field:id}` is one answer and `{booked_from}` the page's title, in `subject`, `autoreply_subject` and `autoreply_body`. The customer email also has `{name}`, `{site_name}`, `{form_title}` and `{reply_window}`.
+
+**What the list and the tags may show:** choices, dates, numbers and phone as entered; single-line text without links, at most 100 characters. Multi-line messages and web addresses are never shown; the notification still has them in full.
+
+```php
+'recipient'             => 'office@example.com, bookings@example.com',
+'subject'               => 'Request: {booked_from} on {field:date}',
+'autoreply_enabled'     => true,
+'autoreply_subject'     => 'We got your request, {name}',
+'autoreply_body'        => "Hi {name},\n\nThanks. We'll reply within {reply_window}.",
+'autoreply_entries'     => true,
+'autoreply_booked_from' => true,
+'held_alert'            => true,
+```
+
+The held alert's 15-minute summary uses WP-Cron; without it, the next held message brings the earlier ones along. To send by answer, use the `roci_form_recipient` filter: `( $emails, $form_id, $values )`.
+
 ## Popups
 
 Since **8.34.0**, a child theme that declares `add_theme_support( 'roci-popups' )` gets a **Popups** screen in wp-admin. A popup is edited like a page and opens when a visitor clicks something.

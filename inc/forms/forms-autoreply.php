@@ -20,13 +20,29 @@
  *       ),
  *   ),
  *
- * MERGE TAGS — the only four; anything else in braces is left as typed:
+ *   'autoreply_entries'     => true,  // 8.35.0: the visitor's answers after the body
+ *   'autoreply_booked_from' => true,  // … and the title of the page it was sent from
+ *
+ * MERGE TAGS — anything else in braces is left as typed:
  *   {name}          the FIRST WORD of the name-role field, letters only, ≤ 40
  *                   characters; anything that is not a plain word (a URL, an
  *                   address, digits) → "there"
  *   {site_name}     the site title
  *   {form_title}    the form's label
  *   {reply_window}  the form's reply_window (default "one working day")
+ *   {field:id}      8.35.0: one answer, under the rules below; "—" when it was
+ *                   left empty, nothing when the field is not allowed
+ *   {booked_from}   8.35.0: the title of the page it was sent from (needs a
+ *                   hidden field with source page_title)
+ *
+ * WHAT A CUSTOMER EMAIL MAY REPEAT (8.35.0, roci_form_entry_value(); only through
+ * autoreply_entries or a tag; the business subject follows the same rules):
+ *   choices, dates, numbers, phone   as entered (labels, the site's date format)
+ *   single-line text, names          links, web and email addresses removed,
+ *                                    100 characters at most
+ *   the visitor's own email          as entered
+ *   textarea, url, the page address  NEVER, and no line saying so
+ *   the page's title                 only when the form says so
  *
  * ⚠ ABUSE SAFETY — an auto-reply can be aimed at a stranger's inbox, so:
  *   - it is sent ONLY from the 'sent' end of roci_process_form_submission(),
@@ -34,8 +50,9 @@
  *     honeypot, a validation error, the rate limit or a failed bot check
  *     (whichever provider is active); never for a HELD submission either —
  *     no-JS (unverified) or, since 8.15.0, flagged by a signal;
- *   - the visitor's own text is NEVER echoed: no message, no URL, no free
- *     text — only {name}, filtered as above; the copy is the site's, in code;
+ *   - no message, no link and no long text of the visitor's is ever echoed:
+ *     only {name}, filtered as above, and, when the form opts in, the answers
+ *     under the rules above; the copy is the site's, in code;
  *   - at most ONE per email address per form per 24 hours (a transient keyed
  *     on a hash of the address — the address itself is not stored there).
  *
@@ -60,8 +77,11 @@
  * 1.2.0 (8.33.0) — {name} reads the first_name role on a form with separate names;
  * a variant matches a checkbox group when any ticked option is in its values.
  *
+ * 1.3.0 (8.35.0) — the entries (roci_form_entries()) and the {field:id} and
+ * {booked_from} tags; Reply-To follows a recipient chosen by the values.
+ *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -188,9 +208,177 @@ function roci_form_autoreply_tags( $form, $values ) {
 }
 
 /**
+ * roci_form_clean_line()
+ *
+ * (1.3.0) A visitor's text made safe to repeat: one line, no control or
+ * invisible characters, no link of any kind (web and email addresses, and bare
+ * domains, which mail programs turn into links), at most $max characters.
+ *
+ * @param  string $text
+ * @param  int    $max
+ * @return string
+ */
+function roci_form_clean_line( $text, $max = 100 ) {
+    $dot  = '[.\x{3002}\x{FF0E}\x{FF61}]'; // . and the full stops mail programs read as one.
+    $text = (string) preg_replace( '/[\p{C}\p{Z}\s]+/u', ' ', (string) $text );
+
+    do {
+        $before = $text;
+        $text   = (string) preg_replace( array(
+            '~[a-z][a-z0-9+.\-]*:\s*//\S*~iu',
+            '~\S*@\S*' . $dot . '\S*~u',
+            '~\bwww' . $dot . '\S*~iu',
+            '~[\p{L}\p{N}_\-]+(?:' . $dot . '[\p{L}\p{N}_\-]+)*' . $dot . '(?:xn--[a-z0-9\-]+|[a-z]{2,})(?![\p{L}\p{N}])(?:[/?#:]\S*)?~u',
+        ), ' ', $text );
+    } while ( $text !== $before );
+
+    // What is left with a dot inside a word ("St.John", "EXAMPLE.COM") is kept,
+    // with a space that stops it being a link.
+    $text = (string) preg_replace( '~(?<=[\p{L}\p{N}])' . $dot . '(?=\p{L}{2})~u', '. ', $text );
+    $text = trim( (string) preg_replace( '/ {2,}/', ' ', $text ) );
+
+    if ( preg_match( '/^.{' . ( (int) $max + 1 ) . '}/us', $text ) && preg_match( '/^.{' . ( (int) $max - 1 ) . '}/us', $text, $m ) ) {
+        $text = rtrim( $m[0] ) . '…';
+    }
+
+    return $text;
+}
+
+/**
+ * roci_form_entry_value()
+ *
+ * (1.3.0) One answer as a customer email or a subject may show it, or '' (the
+ * rules: this file's header).
+ *
+ * @param  array  $form
+ * @param  string $id
+ * @param  array  $values
+ * @return string
+ */
+function roci_form_entry_value( $form, $id, $values ) {
+    $field = isset( $form['fields'][ $id ] ) ? $form['fields'][ $id ] : null;
+    $value = isset( $values[ $id ] ) ? (string) $values[ $id ] : '';
+
+    if ( ! $field || '' === $value ) {
+        return '';
+    }
+
+    switch ( $field['type'] ) {
+        case 'select':
+        case 'radio':
+        case 'checkbox':
+        case 'date':
+        case 'number':
+        case 'tel':
+            return trim( (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', roci_form_display_value( $field, $value ) ) );
+
+        case 'text':
+            return roci_form_clean_line( $value );
+
+        case 'email':
+            return 'email' === $field['role'] && is_email( $value ) ? $value : roci_form_clean_line( $value );
+
+        case 'hidden': // The site's own page title, so its text is kept.
+            return 'page_title' === $field['source'] ? trim( (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $value ) ) : '';
+    }
+
+    return ''; // textarea, url and anything new.
+}
+
+/**
+ * roci_form_entries()
+ *
+ * (1.3.0) The answers a customer email lists, in form order: field id => array(
+ * label, value ). Empty ones are left out; the page's title only with
+ * autoreply_booked_from.
+ *
+ * @param  array $form
+ * @param  array $values
+ * @return array<string, array{label: string, value: string}>
+ */
+function roci_form_entries( $form, $values ) {
+    $entries = array();
+
+    foreach ( $form['fields'] as $id => $field ) {
+        if ( 'hidden' === $field['type'] && empty( $form['autoreply_booked_from'] ) ) {
+            continue;
+        }
+
+        $value = roci_form_entry_value( $form, $id, $values );
+
+        if ( '' !== $value ) {
+            $entries[ $id ] = array( 'label' => $field['label'], 'value' => $value );
+        }
+    }
+
+    return $entries;
+}
+
+/**
+ * roci_form_field_tags()
+ *
+ * (1.3.0) The {field:id} and {booked_from} tags a text uses, with their values.
+ * An answer left empty reads "—"; a field that may not be repeated, or that
+ * the form does not have, reads ''.
+ *
+ * @param  array  $form
+ * @param  array  $values
+ * @param  string $text
+ * @return array<string, string>
+ */
+function roci_form_field_tags( $form, $values, $text ) {
+    $tags = array();
+
+    preg_match_all( '/\{field:([^{}]*)\}|\{booked_from\}/', (string) $text, $found, PREG_SET_ORDER );
+
+    foreach ( $found as $tag ) {
+        $id = isset( $tag[1] ) ? $tag[1] : '';
+
+        if ( '{booked_from}' === $tag[0] ) {
+            foreach ( $form['fields'] as $field_id => $field ) {
+                if ( 'hidden' === $field['type'] && 'page_title' === $field['source'] ) {
+                    $id = $field_id;
+                    break;
+                }
+            }
+        }
+
+        $value = roci_form_entry_value( $form, $id, $values );
+
+        if ( '' === $value && isset( $form['fields'][ $id ] ) && ( ! isset( $values[ $id ] ) || '' === (string) $values[ $id ] ) ) {
+            $field = $form['fields'][ $id ];
+            $never = in_array( $field['type'], array( 'textarea', 'url' ), true ) || ( 'hidden' === $field['type'] && 'page_title' !== $field['source'] );
+            $value = $never ? '' : '—';
+        }
+
+        $tags[ $tag[0] ] = $value;
+    }
+
+    return $tags;
+}
+
+/**
+ * roci_form_fill_subject()
+ *
+ * (1.3.0) The business subject with its tags filled, on one line. Without a tag
+ * it comes back as it is.
+ *
+ * @param  array  $form
+ * @param  array  $values
+ * @param  string $subject
+ * @return string
+ */
+function roci_form_fill_subject( $form, $values, $subject ) {
+    $tags = roci_form_field_tags( $form, $values, $subject );
+
+    return $tags ? trim( (string) preg_replace( '/[\x00-\x1F\x7F ]+/', ' ', strtr( $subject, $tags ) ) ) : $subject;
+}
+
+/**
  * roci_form_autoreply_render()
  *
- * One reply, merged: subject (one line), plain text, and the HTML version.
+ * One reply, merged: subject (one line), plain text, and the HTML version. With
+ * autoreply_entries the answers follow the body, in both versions (1.3.0).
  *
  * @param  array  $form
  * @param  array  $values
@@ -199,7 +387,8 @@ function roci_form_autoreply_tags( $form, $values ) {
  * @return array{subject: string, text: string, html: string}
  */
 function roci_form_autoreply_render( $form, $values, $subject, $body ) {
-    $tags    = roci_form_autoreply_tags( $form, $values );
+    // One pass, so a tag typed by the visitor is never filled in.
+    $tags    = roci_form_autoreply_tags( $form, $values ) + roci_form_field_tags( $form, $values, $subject . "\n" . $body );
     $subject = trim( preg_replace( '/[\r\n]+/', ' ', strtr( (string) $subject, $tags ) ) );
     $text    = trim( strtr( str_replace( "\r\n", "\n", (string) $body ), $tags ) );
 
@@ -207,6 +396,20 @@ function roci_form_autoreply_render( $form, $values, $subject, $body ) {
     $html  = '';
     foreach ( $paras as $para ) {
         $html .= '<p style="margin:0 0 16px;">' . nl2br( esc_html( $para ), false ) . "</p>\n";
+    }
+
+    $entries = empty( $form['autoreply_entries'] ) ? array() : roci_form_entries( $form, $values );
+    if ( $entries ) {
+        $title = roci_form_string( 'entries_title' );
+        $lines = array();
+        $rows  = array();
+        foreach ( $entries as $id => $entry ) {
+            $lines[] = roci_form_summary_line( $form, (string) $id, $entry['value'] );
+            $rows[]  = roci_form_summary_line( array( 'fields' => array( $id => array( 'label' => esc_html( $entry['label'] ) ) ) ), (string) $id, '<strong>' . esc_html( $entry['value'] ) . '</strong>' );
+        }
+        $text .= "\n\n" . $title . "\n" . implode( "\n", $lines );
+        $html .= '<p style="margin:24px 0 8px;font-weight:bold;">' . esc_html( $title ) . "</p>\n"
+            . '<p style="margin:0 0 16px;">' . implode( "<br>\n", $rows ) . "</p>\n";
     }
 
     $site = esc_html( $tags['{site_name}'] );
@@ -324,7 +527,7 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
     }
 
     $rendered = roci_form_autoreply_render( $form, $values, $pick['subject'], $pick['body'] );
-    $result   = roci_form_autoreply_deliver( $email, $rendered, roci_form_recipient_for( $form ) );
+    $result   = roci_form_autoreply_deliver( $email, $rendered, roci_form_recipient_for( $form, $values ) );
 
     if ( $result['ok'] ) {
         set_transient( $key, 1, ROCI_AUTOREPLY_WINDOW );
@@ -401,7 +604,8 @@ function roci_form_autoreply_replies( $form ) {
 /**
  * roci_form_autoreply_sample_values()
  *
- * (internal) Stand-in values for a preview: {name} reads "Ana".
+ * (internal) Stand-in values for a preview: {name} reads "Ana". 1.3.0: when the
+ * form repeats answers, one for each field it may repeat.
  *
  * @param  array $form
  * @return array
@@ -413,6 +617,28 @@ function roci_form_autoreply_sample_values( $form ) {
         $values[ $form['roles']['name'] ] = 'Ana Example';
     } elseif ( isset( $form['roles']['first_name'] ) ) {
         $values[ $form['roles']['first_name'] ] = 'Ana';
+    }
+
+    $samples = array(
+        'text'   => __( 'Sample answer', 'rocinante' ),
+        'tel'    => '+1 555 010 0100',
+        'date'   => wp_date( 'Y-m-d' ),
+        'number' => '2',
+        'hidden' => __( 'Page title', 'rocinante' ),
+    );
+    foreach ( $form['fields'] as $id => $field ) {
+        if ( isset( $values[ $id ] ) ) {
+            continue;
+        }
+        if ( 'email' === $field['role'] ) {
+            $values[ $id ] = 'ana@example.com';
+        } elseif ( 'last_name' === $field['role'] ) {
+            $values[ $id ] = 'Example';
+        } elseif ( in_array( $field['type'], array( 'select', 'radio', 'checkbox' ), true ) ) {
+            $values[ $id ] = $field['options'] ? (string) key( $field['options'] ) : '1';
+        } elseif ( isset( $samples[ $field['type'] ] ) ) {
+            $values[ $id ] = $samples[ $field['type'] ];
+        }
     }
 
     return $values;
@@ -517,7 +743,7 @@ function roci_form_autoreply_mail_section() {
         <p class="roci-note"><?php esc_html_e( 'No forms are declared.', 'rocinante' ); ?></p>
         <?php return; ?>
     <?php endif; ?>
-    <p class="roci-note"><?php esc_html_e( 'The wording lives in the theme\'s code; this is a read-only preview. {name} is shown as "Ana" here. Auto-replies are sent once per address per form per 24 hours, only for accepted submissions, and never repeat what the visitor wrote.', 'rocinante' ); ?></p>
+    <p class="roci-note"><?php esc_html_e( 'The wording lives in the theme\'s code; this is a read-only preview. {name} is shown as "Ana" here. Auto-replies are sent once per address per form per 24 hours, only for accepted submissions. A form can add the visitor\'s own answers; longer messages and links are never repeated.', 'rocinante' ); ?></p>
     <?php wp_nonce_field( 'roci_mail_preview', '_roci_mail_preview_nonce' ); ?>
     <?php foreach ( $forms as $form ) : ?>
         <?php $values = roci_form_autoreply_sample_values( $form ); ?>

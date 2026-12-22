@@ -74,9 +74,11 @@
  *
  * 1.5.0 (8.16.0) — requires forms-review.php (release, spam, not spam).
  *
+ * 1.6.0 (8.35.0) — requires forms-held-alert.php (the held-booking alert).
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.5.1
- * Updated: 2026-12-10
+ * Version: 1.6.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -271,4 +273,5 @@ require_once get_template_directory() . '/inc/forms/forms-rest.php';
 require_once get_template_directory() . '/inc/forms/forms-autoreply.php';
 require_once get_template_directory() . '/inc/forms/forms-cpt.php';
 require_once get_template_directory() . '/inc/forms/forms-review.php';
+require_once get_template_directory() . '/inc/forms/forms-held-alert.php';
 require_once get_template_directory() . '/inc/forms/forms-privacy.php';

@@ -19,12 +19,20 @@
  *           'submit_label'    => 'Send',
  *           'success_message' => 'Thanks — your message is on its way.',
  *           'recipient'       => '',   // '' → Theme Settings → Mail (8.1.0), …
- *           'subject'         => '',   // '' → "[Site] New {label} from {name}"
+ *                                      // several: 'a@…, b@…' or an array (8.35.0)
+ *           'cc'              => '',   // the same shape; the notification only
+ *           'bcc'             => '',
+ *           'subject'         => '',   // '' → "[Site] New {label} from {name}";
+ *                                      // may use {field:id} and {booked_from} (8.35.0)
+ *           'held_alert'      => true, // 8.35.0, default false: a short email when a
+ *                                      // submission is held (forms-held-alert.php)
  *           // 8.2.0 — the visitor's confirmation email (forms-autoreply.php):
  *           'autoreply_enabled'  => true,   // default false
  *           'autoreply_subject'  => 'Thanks, {name}',
  *           'autoreply_body'     => "Hi {name},\n\n…",
  *           'reply_window'       => 'one working day',
+ *           'autoreply_entries'     => true, // 8.35.0, default false: the visitor's answers
+ *           'autoreply_booked_from' => true, // and the page's title (a page_title field)
  *           'autoreply_variants' => array(  // first match wins, else the default
  *               array( 'field' => 'topic', 'values' => array( 'b' ), 'subject' => '…', 'body' => '…', 'success_message' => '…' ),
  *           ),
@@ -79,8 +87,13 @@
  * 1.3.0 (8.33.0) — six field types, the first_name / last_name roles, width;
  * a WP_DEBUG comment when a form has no required field with the email role.
  *
+ * 1.4.0 (8.35.0) — recipient, cc and bcc take several addresses
+ * (roci_forms_address_list(); an invalid one is dropped with a notice);
+ * autoreply_entries, autoreply_booked_from, held_alert; a notice for a tag that
+ * names no field of the form.
+ *
  * File:    inc/forms/forms-registry.php
- * Version: 1.3.0
+ * Version: 1.4.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -197,6 +210,20 @@ function roci_get_forms() {
             );
         }
 
+        // 1.4.0: each address list as "a@…, b@…".
+        $addresses = array();
+        foreach ( array( 'recipient', 'cc', 'bcc' ) as $key ) {
+            $bad               = array();
+            $addresses[ $key ] = implode( ', ', roci_forms_address_list( isset( $form[ $key ] ) ? $form[ $key ] : '', $bad ) );
+            foreach ( $bad as $address ) {
+                $notices[] = sprintf( 'roci_forms: form "%s": "%s" in %s is not a valid email address and was dropped.', $id, $address, $key );
+            }
+        }
+
+        foreach ( roci_forms_unknown_tags( $form, $variants, $fields ) as $tag ) {
+            $notices[] = sprintf( 'roci_forms: form "%s" uses the tag %s, but has no field for it.', $id, $tag );
+        }
+
         $forms[ $id ] = array(
             'id'              => $id,
             'label'           => $label,
@@ -204,18 +231,87 @@ function roci_get_forms() {
             'roles'           => $roles,
             'submit_label'    => isset( $form['submit_label'] ) && '' !== trim( (string) $form['submit_label'] ) ? trim( (string) $form['submit_label'] ) : __( 'Send', 'rocinante' ),
             'success_message' => isset( $form['success_message'] ) && '' !== trim( (string) $form['success_message'] ) ? trim( (string) $form['success_message'] ) : __( 'Thank you — your message has been sent.', 'rocinante' ),
-            'recipient'       => isset( $form['recipient'] ) ? sanitize_email( (string) $form['recipient'] ) : '',
+            'recipient'       => $addresses['recipient'],
+            'cc'              => $addresses['cc'],
+            'bcc'             => $addresses['bcc'],
             'subject'         => isset( $form['subject'] ) ? trim( (string) $form['subject'] ) : '',
             'reply_window'    => isset( $form['reply_window'] ) ? trim( (string) $form['reply_window'] ) : '',
             'autoreply_enabled'  => ! empty( $form['autoreply_enabled'] ),
             'autoreply_subject'  => isset( $form['autoreply_subject'] ) ? trim( (string) $form['autoreply_subject'] ) : '',
             'autoreply_body'     => isset( $form['autoreply_body'] ) ? trim( (string) $form['autoreply_body'] ) : '',
             'autoreply_variants' => $variants,
+            'autoreply_entries'     => ! empty( $form['autoreply_entries'] ),
+            'autoreply_booked_from' => ! empty( $form['autoreply_booked_from'] ),
+            'held_alert'      => ! empty( $form['held_alert'] ),
             'notices'         => $notices,
         );
     }
 
     return $forms;
+}
+
+/**
+ * roci_forms_address_list()
+ *
+ * (1.4.0) Email addresses from a string ("a@…, b@…") or an array: each checked,
+ * none twice.
+ *
+ * @param  mixed    $list
+ * @param  string[] $bad  The ones that are not addresses (by reference).
+ * @return string[]
+ */
+function roci_forms_address_list( $list, &$bad = array() ) {
+    $good = array();
+
+    foreach ( is_array( $list ) ? $list : array( $list ) as $item ) {
+        foreach ( is_scalar( $item ) ? explode( ',', (string) $item ) : array() as $address ) {
+            $address = trim( $address );
+
+            if ( '' === $address ) {
+                continue;
+            }
+            if ( is_email( $address ) ) {
+                $good += array( strtolower( $address ) => $address );
+            } else {
+                $bad[] = $address;
+            }
+        }
+    }
+
+    return array_values( $good );
+}
+
+/**
+ * roci_forms_unknown_tags()
+ *
+ * (internal, 1.4.0) The {field:…} and {booked_from} tags in a declared form's
+ * subjects and bodies that no field of the form can fill.
+ *
+ * @param  array $form     The declared form.
+ * @param  array $variants
+ * @param  array $fields
+ * @return string[]
+ */
+function roci_forms_unknown_tags( $form, $variants, $fields ) {
+    $text = '';
+    foreach ( array( 'subject', 'autoreply_subject', 'autoreply_body' ) as $key ) {
+        $text .= isset( $form[ $key ] ) && is_scalar( $form[ $key ] ) ? $form[ $key ] . "\n" : '';
+    }
+    foreach ( $variants as $variant ) {
+        $text .= $variant['subject'] . "\n" . $variant['body'] . "\n";
+    }
+
+    preg_match_all( '/\{field:([^{}]*)\}|\{booked_from\}/', $text, $found, PREG_SET_ORDER );
+
+    $unknown = array();
+    foreach ( $found as $tag ) {
+        $known = isset( $tag[1] ) ? isset( $fields[ $tag[1] ] ) : in_array( 'page_title', wp_list_pluck( $fields, 'source' ), true );
+        if ( ! $known ) {
+            $unknown[] = $tag[0];
+        }
+    }
+
+    return array_values( array_unique( $unknown ) );
 }
 
 /**

@@ -4,6 +4,42 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.35.0] — 2026-12-22
+
+**FEAT: booking details in the customer email, field values in subjects, several recipients, and an alert for held messages.**
+
+**In plain English (2026-12-22):** Booking confirmation emails can now show the customer's booking details, email subjects can include the tour and date, and you get an alert if a booking is held for review.
+
+**Child action:** None. Forms can opt in to an entries summary in the customer email, field values in subjects, several recipients, and a held-booking alert.
+
+MINOR. Every part is set per form; a form that sets none of it sends the same emails as before. No markup or style change.
+
+### Customer email
+
+- **`autoreply_entries`** lists the visitor's own answers under the message, in form order, in the HTML and the plain-text version: choices, dates, numbers and phone as entered; single-line text and names without links and at most 100 characters. Empty answers get no line. Multi-line messages and web addresses are never repeated.
+- **`autoreply_booked_from`** adds the title of the page the form was sent from (a hidden `page_title` field).
+- Unchanged: none for a blocked or held message, one per address per form in 24 hours.
+
+### Subjects
+
+- **Tags `{field:id}` and `{booked_from}`** work in the notification's `subject`, and in the customer email's subject and body, under the same rules. An answer left empty reads "—". A tag typed by a visitor is not filled in.
+
+### Recipients
+
+- **`recipient`** takes several addresses, separated by commas or as an array; **`cc`** and **`bcc`** are new, for the notification only. An invalid address is dropped, with a comment in the page source under `WP_DEBUG`.
+- The `roci_form_recipient` filter also receives the submitted values, and may return several addresses. The customer email's Reply-To is the first recipient.
+
+### Held messages
+
+- **`held_alert`** emails the form's recipient when a message is held: the form, the sender's name, the time, the reasons and the link to review it. At most one per form every 15 minutes; the ones held meanwhile are counted in the next. Not sent for blocked messages, nor when `roci_forms_notify_held` mails the message in full.
+
+### Files
+
+- New: `inc/forms/forms-held-alert.php` 1.0.0.
+- `inc/forms/forms-registry.php` 1.4.0, `inc/forms/forms-handler.php` 1.10.0, `inc/forms/forms-autoreply.php` 1.3.0, `inc/forms/forms-render.php` 1.7.0, `inc/forms/forms-loader.php` 1.6.0.
+
+---
+
 ## [8.34.1] — 2026-12-22
 
 **FIX: the sender's name in Reply-To, and a success message that stayed behind.**

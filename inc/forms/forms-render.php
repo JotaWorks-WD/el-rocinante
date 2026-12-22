@@ -56,8 +56,11 @@
  * (roci_forms_sent_query()): a POST answers for its own send, never for an
  * earlier one whose result was still in the address.
  *
+ * 1.7.0 (8.35.0) — the string entries_title: the heading of the entries in the
+ * customer email.
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.6.1
+ * Version: 1.7.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -285,6 +288,7 @@ function roci_form_strings() {
         'consent_required'  => __( 'Tick this box to continue.', 'rocinante' ),
         'consent_yes'       => __( 'Yes', 'rocinante' ),
         'consent_no'        => __( 'No', 'rocinante' ),
+        'entries_title'     => __( 'Your details', 'rocinante' ),
         'rate_limited'    => __( 'Too many messages in a short time. Please try again in a few minutes.', 'rocinante' ),
         /* translators: 1: the field's label, 2: its error message. */
         'summary_line'    => __( '%1$s: %2$s', 'rocinante' ),
