@@ -16,8 +16,10 @@
  * Settings are Meta Box fields, one meta row each, roci_popup_{key}; the keys
  * and defaults are roci_popup_settings()'s.
  *
+ * 1.0.1 (8.36.0) — the list screen's heading carries its ship name.
+ *
  * File:    inc/popups/popups-cpt.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -62,6 +64,22 @@ function roci_register_popup_cpt() {
     ) );
 }
 add_action( 'init', 'roci_register_popup_cpt' );
+
+/**
+ * roci_popup_list_heading()
+ *
+ * On load-edit.php: "Popups · Airlock" as the list screen's heading. Changed
+ * here, after the admin menu is built, so the menu title, the REST name and
+ * every other use of the label stay plain.
+ */
+function roci_popup_list_heading() {
+    $type = isset( $GLOBALS['typenow'] ) && 'roci_popup' === $GLOBALS['typenow'] ? get_post_type_object( 'roci_popup' ) : null;
+
+    if ( $type ) {
+        $type->labels->name = roci_display_label( $type->labels->name, 'popups' );
+    }
+}
+add_action( 'load-edit.php', 'roci_popup_list_heading' );
 
 /**
  * Roci_REST_Popups_Controller

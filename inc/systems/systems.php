@@ -1,0 +1,653 @@
+<?php
+/**
+ * Systems Check — which parent features are on, half set up, or off
+ *
+ * One list, roci_systems(), shown in three places:
+ *   Site Health → Info   its own "Systems Check" section
+ *   the Dashboard        one line in the El Rocinante block, linking there
+ *   wp roci systems      a table, or --format=json with code keys and states
+ *
+ * STATES  ready      on, and everything it needs is there
+ *         attention  on, but something is missing or wrong
+ *         off        not switched on (not a fault)
+ * Always shown as a word. Maintenance mode is the other way round: on is
+ * "attention". A row whose sub-line needs attention needs it too.
+ *
+ * RULES FOR A ROW
+ *   - the flag first, then the module's own check behind function_exists(): a
+ *     module's functions exist only with its flag;
+ *   - no web request, so the Dashboard stays fast;
+ *   - NEVER a value from wp-config.php or a settings field that is a key, a
+ *     login, an ID or an address: "present" or "missing", nothing else;
+ *   - what the parent cannot see (whether a child prints the top bar) is said,
+ *     not guessed.
+ *
+ * NOT IN IT, by the owner's decision (2026-12-22): the loader, the language
+ * links and the tour layout.
+ *
+ * File:    inc/systems/systems.php
+ * Version: 1.0.0
+ * Updated: 2026-12-22
+ *
+ * @package ElRocinante
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+
+// ============================================================
+// THE ROWS
+// ============================================================
+
+/**
+ * roci_systems()
+ *
+ * Every feature, in deck order. 'sub' holds the same shape without 'sub'.
+ *
+ * @return array[] Each: key, deck, ship, plain, state, text, sub.
+ */
+function roci_systems() {
+    $names = roci_display_names();
+    $rows  = array();
+
+    foreach ( array(
+        'catch-up', 'topbar',
+        'forms', 'mail', 'antispam', 'integrations',
+        'seo', 'indexnow', 'redirects', 'hardening',
+        'popups', 'dark-mode', 'text-size', 'directions', 'icons', 'footer-credit',
+        'folders',
+        'insights',
+        'maintenance', 'standby',
+    ) as $key ) {
+        $row = call_user_func( 'roci_systems_' . str_replace( '-', '_', $key ) );
+        $sub = array();
+
+        foreach ( isset( $row[2] ) ? $row[2] : array() as $id => $line ) {
+            $name  = isset( $names[ $id ] ) ? $names[ $id ] : array( 'ship' => '', 'plain' => '' );
+            $sub[] = array(
+                'key'   => $id,
+                'ship'  => $name['ship'],
+                'plain' => isset( $line[2] ) ? $line[2] : $name['plain'],
+                'state' => $line[0],
+                'text'  => $line[1],
+            );
+        }
+
+        $states = wp_list_pluck( $sub, 'state' );
+        $state  = $row[0];
+        if ( '' === $state ) { // Made of its sub-lines only.
+            $state = in_array( 'ready', $states, true ) ? 'ready' : 'off';
+        }
+        if ( in_array( 'attention', $states, true ) ) {
+            $state = 'attention';
+        }
+
+        $rows[] = array(
+            'key'   => $key,
+            'deck'  => $names[ $key ]['deck'],
+            'ship'  => $names[ $key ]['ship'],
+            'plain' => $names[ $key ]['plain'],
+            'state' => $state,
+            'text'  => $row[1],
+            'sub'   => $sub,
+        );
+    }
+
+    return $rows;
+}
+
+/**
+ * roci_systems_result()
+ *
+ * (internal) A row from what is wrong with it: attention with the problems, or
+ * ready with $ready.
+ *
+ * @param  string[] $problems
+ * @param  string   $ready
+ * @param  array    $sub
+ * @return array
+ */
+function roci_systems_result( $problems, $ready, $sub = array() ) {
+    return array( $problems ? 'attention' : 'ready', $problems ? implode( ' ', $problems ) : $ready, $sub );
+}
+
+/** (internal) The line for a feature whose flag is not declared. */
+function roci_systems_flag_off() {
+    return array( 'off', __( 'The child theme has not switched it on.', 'rocinante' ) );
+}
+
+/** (internal) The line for a feature the parent cannot see on the page. */
+function roci_systems_placed( $flag = '' ) {
+    if ( '' !== $flag && ! current_theme_supports( $flag ) ) {
+        return roci_systems_flag_off();
+    }
+
+    return array( 'ready', __( 'On; shown where the child theme places it.', 'rocinante' ) );
+}
+
+/** (internal) "present" or "missing", never the value. */
+function roci_systems_present( $value ) {
+    return '' !== trim( (string) $value ) ? __( 'present', 'rocinante' ) : __( 'missing', 'rocinante' );
+}
+
+// ------------------------------------------------------------------ Bridge ---
+
+/** (internal) Catch-up, versions, Meta Box. */
+function roci_systems_catch_up() {
+    require_once get_template_directory() . '/inc/version-status.php'; // Admin-only otherwise.
+
+    $status   = roci_catch_up_status();
+    $parent   = roci_version_status_parent();
+    $missing  = roci_requirements_missing();
+    $problems = array();
+
+    if ( $missing ) {
+        /* translators: %s: plugin names. */
+        $problems[] = sprintf( __( 'Missing: %s.', 'rocinante' ), implode( ', ', $missing ) );
+    }
+    if ( ! $status['up_to_date'] && ( ! $status['recorded'] || $status['pending'] ) ) {
+        $problems[] = roci_catch_up_summary( $status );
+    }
+    if ( $parent['update'] ) {
+        /* translators: %s: version number. */
+        $problems[] = sprintf( __( 'El Rocinante %s is available.', 'rocinante' ), $parent['latest'] );
+    }
+
+    return roci_systems_result( $problems, roci_catch_up_summary( $status ) );
+}
+
+/** (internal) */
+function roci_systems_topbar() {
+    return roci_systems_placed( 'roci-topbar' );
+}
+
+// ------------------------------------------------------------------- Comms ---
+
+/** (internal) */
+function roci_systems_forms() {
+    if ( ! roci_forms_enabled() ) {
+        return roci_systems_flag_off();
+    }
+
+    $forms = roci_get_forms();
+    $lost  = 0;
+    foreach ( $forms as $form ) {
+        $lost += roci_form_recipients( $form ) ? 0 : 1;
+    }
+
+    $problems = array();
+    if ( ! $forms ) {
+        $problems[] = __( 'On, but no form is set up.', 'rocinante' );
+    }
+    if ( $lost ) {
+        /* translators: %d: number of forms. */
+        $problems[] = sprintf( _n( '%d form has no valid address to send to.', '%d forms have no valid address to send to.', $lost, 'rocinante' ), $lost );
+    }
+
+    /* translators: %d: number of forms. */
+    return roci_systems_result( $problems, sprintf( _n( '%d form.', '%d forms.', count( $forms ), 'rocinante' ), count( $forms ) ) );
+}
+
+/** (internal) SMTP, with the failure log as a sub-line. */
+function roci_systems_mail() {
+    $config   = roci_mail_config();
+    $set      = array_filter( array( $config['host'], $config['user'], $config['pass'] ), 'strlen' );
+    $failures = count( roci_mail_failures() );
+    $sub      = array(
+        'mail-failures' => $failures
+            /* translators: %d: number of messages. */
+            ? array( 'attention', sprintf( _n( '%d message could not be sent recently.', '%d messages could not be sent recently.', $failures, 'rocinante' ), $failures ) )
+            : array( 'ready', __( 'No recent failures.', 'rocinante' ) ),
+    );
+
+    switch ( roci_mail_state() ) {
+        case 'plugin':
+            /* translators: %s: plugin name. */
+            return array( 'attention', sprintf( __( '%s sends this site\'s mail; deactivate it to use El Rocinante\'s.', 'rocinante' ), roci_mail_active_smtp_plugin() ), $sub );
+
+        case 'disabled':
+            return array( 'off', __( 'ROCI_SMTP_DISABLED is set.', 'rocinante' ), $sub );
+
+        case 'off':
+            return $set
+                ? array( 'attention', __( 'Only some of ROCI_SMTP_HOST, ROCI_SMTP_USER and ROCI_SMTP_PASS are set in wp-config.php.', 'rocinante' ), $sub )
+                : array( 'off', __( 'The ROCI_SMTP_* constants are not set, so the server\'s own mail is used.', 'rocinante' ), $sub );
+    }
+
+    return roci_systems_result(
+        is_email( roci_mail_setting( 'from_email' ) ) ? array() : array( __( 'SMTP is set up, but there is no From email in Theme Settings → Mail.', 'rocinante' ) ),
+        __( 'SMTP is set up, with a From email.', 'rocinante' ),
+        $sub
+    );
+}
+
+/** (internal) Bot check, the built-in checks, Akismet. */
+function roci_systems_antispam() {
+    if ( ! roci_forms_enabled() ) {
+        /* translators: %s: the forms feature's name. */
+        return array( 'off', sprintf( __( 'Needs %s.', 'rocinante' ), roci_display_name( 'forms' ) ) );
+    }
+
+    $built_in = __( 'Honeypot, rate limit and content checks are on.', 'rocinante' );
+    $akismet  = roci_forms_akismet_available() ? __( 'Akismet is on.', 'rocinante' ) : __( 'Akismet is not used.', 'rocinante' );
+
+    if ( 'none' === roci_antibot_provider() ) {
+        return array( 'ready', $built_in . ' ' . __( 'The bot check is switched off by choice.', 'rocinante' ) . ' ' . $akismet );
+    }
+
+    $bot = roci_antibot();
+    /* translators: %s: Cloudflare Turnstile or Google reCAPTCHA v3. */
+    $keys = sprintf( $bot->is_active() ? __( '%s keys: present.', 'rocinante' ) : __( '%s keys: missing.', 'rocinante' ), $bot->label() );
+
+    return array( $bot->is_active() ? 'ready' : 'attention', $keys . ' ' . $built_in . ' ' . $akismet );
+}
+
+/** (internal) The IDs on the Integrations tab. */
+function roci_systems_integrations() {
+    $ids   = roci_analytics_ids();
+    $pixel = trim( (string) roci_setting( 'integrations', 'fb_pixel_id' ) );
+    $bad   = false;
+    $any   = '' !== $pixel;
+    $parts = array();
+
+    foreach ( array( 'GA4' => array( $ids['ga_raw'], $ids['ga'] ), 'GTM' => array( $ids['gtm_raw'], $ids['gtm'] ) ) as $name => $id ) {
+        $any = $any || '' !== $id[1];
+        $bad = $bad || ( '' !== trim( $id[0] ) && '' === $id[1] );
+        $say = '' !== $id[1] ? __( 'valid', 'rocinante' ) : ( '' !== trim( $id[0] ) ? __( 'not valid', 'rocinante' ) : __( 'missing', 'rocinante' ) );
+
+        /* translators: 1: GA4 or GTM, 2: valid, not valid or missing. */
+        $parts[] = sprintf( __( '%1$s ID: %2$s.', 'rocinante' ), $name, $say );
+    }
+
+    /* translators: %s: present or missing. */
+    $parts[] = sprintf( __( 'Facebook Pixel ID: %s.', 'rocinante' ), roci_systems_present( $pixel ) );
+
+    return array( $bad ? 'attention' : ( $any ? 'ready' : 'off' ), implode( ' ', $parts ) );
+}
+
+// ------------------------------------------------------------- Engine Room ---
+
+/** (internal) SEO meta and schema, with llms.txt as a sub-line. */
+function roci_systems_seo() {
+    $public   = (bool) get_option( 'blog_public' );
+    $problems = array();
+
+    if ( ! $public ) {
+        $problems[] = __( 'Search engines are asked not to index this site (Settings → Reading).', 'rocinante' );
+    }
+    if ( roci_seo_plugin_active() ) {
+        $problems[] = __( 'An SEO plugin is active, so El Rocinante\'s SEO output is off.', 'rocinante' );
+    }
+    if ( '' === trim( (string) roci_setting( 'business', 'name' ) ) ) {
+        $problems[] = __( 'No business name in Theme Settings → Business, so there is no business schema.', 'rocinante' );
+    }
+
+    if ( '1' !== (string) roci_setting( 'seo', 'llms_enabled', '' ) ) {
+        $llms = array( 'off', __( 'Switched off in Theme Settings → SEO.', 'rocinante' ) );
+    } elseif ( ! roci_llms_txt_enabled() ) {
+        $llms = array( 'attention', __( 'On, but not served while the site is hidden from search engines.', 'rocinante' ) );
+    } else {
+        $llms = array( 'ready', __( 'Served at /llms.txt.', 'rocinante' ) );
+    }
+    $llms[] = 'llms.txt';
+
+    return roci_systems_result( $problems, __( 'Meta tags and schema are printed.', 'rocinante' ), array( 'llms-txt' => $llms ) );
+}
+
+/** (internal) */
+function roci_systems_indexnow() {
+    if ( ! current_theme_supports( 'roci-indexnow' ) || ! function_exists( 'roci_indexnow_existing_key' ) ) {
+        return roci_systems_flag_off();
+    }
+
+    $problems = array();
+    if ( '' === roci_indexnow_existing_key() ) {
+        $problems[] = __( 'Key: missing. One is made when the first page is sent.', 'rocinante' );
+    }
+    if ( ! get_option( 'blog_public' ) ) {
+        $problems[] = __( 'Nothing is sent while the site is hidden from search engines.', 'rocinante' );
+    }
+    if ( roci_maintenance_mode_on() ) {
+        $problems[] = __( 'Nothing is sent while maintenance mode is on.', 'rocinante' );
+    }
+
+    return roci_systems_result( $problems, __( 'Key: present. Published pages are sent.', 'rocinante' ) );
+}
+
+/** (internal) Sub-lines only: the redirect rules and the canonical redirect. */
+function roci_systems_redirects() {
+    if ( current_theme_supports( 'roci-404-log' ) && function_exists( 'roci_redirects' ) ) {
+        $count = count( roci_redirects() );
+        /* translators: %d: number of redirects. */
+        $rules = array( 'ready', sprintf( _n( '%d redirect.', '%d redirects.', $count, 'rocinante' ), $count ) );
+    } else {
+        $rules = array( 'off', __( 'Needs the 404 log.', 'rocinante' ) );
+    }
+
+    return array( '', __( 'Sends old addresses to the right page.', 'rocinante' ), array(
+        'redirect-rules'     => array( $rules[0], $rules[1], __( 'Redirect rules', 'rocinante' ) ),
+        'canonical-redirect' => array( 'ready', __( 'Always on; acts only when the child theme changes post addresses.', 'rocinante' ), __( 'One address per post', 'rocinante' ) ),
+    ) );
+}
+
+/** (internal) */
+function roci_systems_hardening() {
+    $headers = ! ( defined( 'ROCI_SECURITY_HEADERS' ) && ! ROCI_SECURITY_HEADERS ) && array_filter( (array) roci_security_headers() );
+    $lock    = true !== apply_filters( 'roci_allow_file_edit', false );
+    $text    = ( $headers ? __( 'Security headers: on.', 'rocinante' ) : __( 'Security headers: switched off.', 'rocinante' ) )
+        . ' ' . ( $lock ? __( 'File editor lock: on.', 'rocinante' ) : __( 'File editor lock: switched off.', 'rocinante' ) );
+
+    return array( $headers && $lock ? 'ready' : ( $headers || $lock ? 'attention' : 'off' ), $text );
+}
+
+// ----------------------------------------------------------- Crew Quarters ---
+
+/** (internal) */
+function roci_systems_popups() {
+    if ( ! current_theme_supports( 'roci-popups' ) || ! function_exists( 'roci_popups_list' ) ) {
+        return roci_systems_flag_off();
+    }
+
+    $count    = count( roci_popups_list() );
+    $problems = array();
+    if ( ! $count ) {
+        $problems[] = __( 'On, but no popup is published.', 'rocinante' );
+    }
+    if ( roci_popup_maker_active() ) {
+        $problems[] = __( 'Popup Maker is still active.', 'rocinante' );
+    }
+
+    /* translators: %d: number of popups. */
+    return roci_systems_result( $problems, sprintf( _n( '%d popup.', '%d popups.', $count, 'rocinante' ), $count ) );
+}
+
+/** (internal) */
+function roci_systems_dark_mode() {
+    if ( current_theme_supports( 'roci-dark-mode' ) && function_exists( 'roci_color_mode' ) && 'off' === roci_color_mode() ) {
+        return array( 'off', __( 'Switched off in Theme Settings → Design.', 'rocinante' ) );
+    }
+
+    return roci_systems_placed( 'roci-dark-mode' );
+}
+
+/** (internal) */
+function roci_systems_text_size() {
+    return roci_systems_placed( 'roci-text-size' );
+}
+
+/** (internal) */
+function roci_systems_directions() {
+    return '' !== roci_directions_url()
+        ? array( 'ready', __( 'Address available.', 'rocinante' ) )
+        : array( 'off', __( 'No address in Theme Settings → Business.', 'rocinante' ) );
+}
+
+/** (internal) */
+function roci_systems_icons() {
+    return roci_systems_placed();
+}
+
+/** (internal) */
+function roci_systems_footer_credit() {
+    $credit  = (string) roci_setting( 'footer', 'credit', 'none' );
+    $options = roci_footer_credit_options();
+
+    return 'none' !== $credit && isset( $options[ $credit ] )
+        ? array( 'ready', $options[ $credit ] . '.' )
+        : array( 'off', __( 'Set to None in Theme Settings → Footer.', 'rocinante' ) );
+}
+
+// ------------------------------------------- Cargo Hold, Sensor Deck, Dock ---
+
+/** (internal) */
+function roci_systems_folders() {
+    return array( 'ready', __( 'Always on.', 'rocinante' ) );
+}
+
+/** (internal) Sub-lines only: visitor stats, the 404 log, form events. */
+function roci_systems_insights() {
+    $off    = roci_systems_flag_off();
+    $tables = array( 'attention', __( 'On, but its database table is missing. Open any wp-admin screen to create it.', 'rocinante' ) );
+
+    $stats  = $off;
+    $log    = $off;
+    $events = $off;
+
+    if ( current_theme_supports( 'roci-stats' ) && function_exists( 'roci_stats_ready' ) ) {
+        $stats = roci_stats_ready() ? array( 'ready', __( 'Counting visits.', 'rocinante' ) ) : $tables;
+    }
+    if ( current_theme_supports( 'roci-404-log' ) && function_exists( 'roci_insights_404_ready' ) ) {
+        $log = roci_insights_404_ready() ? array( 'ready', __( 'Recording pages that were not found.', 'rocinante' ) ) : $tables;
+    }
+    if ( current_theme_supports( 'roci-form-events' ) && function_exists( 'roci_form_events_target' ) ) {
+        $events = '' !== roci_form_events_target() ? array( 'ready', __( 'Sent to the Google tag.', 'rocinante' ) ) : array( 'attention', __( 'On, but there is no valid GA4 or GTM ID to send to.', 'rocinante' ) );
+    }
+
+    return array( '', __( 'What visitors do on the site.', 'rocinante' ), array(
+        'stats'       => array( $stats[0], $stats[1], __( 'Visitor stats', 'rocinante' ) ),
+        '404-log'     => array( $log[0], $log[1], __( '404 log', 'rocinante' ) ),
+        'form-events' => array( $events[0], $events[1], __( 'Form events', 'rocinante' ) ),
+    ) );
+}
+
+/** (internal) On is the state that needs attention. */
+function roci_systems_maintenance() {
+    return roci_maintenance_mode_on()
+        ? array( 'attention', __( 'On: visitors see the "back soon" page.', 'rocinante' ) )
+        : array( 'off', __( 'The site is open.', 'rocinante' ) );
+}
+
+/** (internal) */
+function roci_systems_standby() {
+    $wrong = array();
+    foreach ( roci_standby_status() as $row ) {
+        if ( 'ok' !== $row['state'] ) {
+            $wrong[] = $row['label'];
+        }
+    }
+
+    if ( ! wp_get_theme( 'roci-standby' )->exists() ) {
+        return array( 'off', __( 'roci-standby is not installed.', 'rocinante' ) );
+    }
+
+    return $wrong
+        /* translators: %s: the parts that need a look. */
+        ? array( 'attention', sprintf( __( 'Check in Theme Settings → Maintenance: %s.', 'rocinante' ), implode( ', ', $wrong ) ) )
+        : array( 'ready', __( 'Installed and set as the fallback.', 'rocinante' ) );
+}
+
+
+// ============================================================
+// SHOWING THEM
+// ============================================================
+
+/**
+ * roci_systems_state_label()
+ *
+ * @param  string $state
+ * @return string
+ */
+function roci_systems_state_label( $state ) {
+    $labels = array(
+        'ready'     => __( 'Ready', 'rocinante' ),
+        'attention' => __( 'Needs attention', 'rocinante' ),
+        'off'       => __( 'Off', 'rocinante' ),
+    );
+
+    return isset( $labels[ $state ] ) ? $labels[ $state ] : (string) $state;
+}
+
+/**
+ * roci_systems_deck()
+ *
+ * (internal) A row's deck, or '' when it says the same as the ship name
+ * ("Cargo Hold", "Dry Dock" / "Drydock").
+ *
+ * @param  array $row
+ * @return string
+ */
+function roci_systems_deck( $row ) {
+    $flat = function ( $text ) {
+        return strtolower( str_replace( ' ', '', $text ) );
+    };
+
+    return $flat( $row['deck'] ) === $flat( $row['ship'] ) ? '' : $row['deck'];
+}
+
+/**
+ * roci_systems_name()
+ *
+ * (internal) "Airlock (Popups)", or "Popups" without a ship name.
+ *
+ * @param  array $row A row or a sub-line.
+ * @return string
+ */
+function roci_systems_name( $row ) {
+    /* translators: 1: a feature's ship name, 2: its plain name. */
+    return '' !== $row['ship'] ? sprintf( __( '%1$s (%2$s)', 'rocinante' ), $row['ship'], $row['plain'] ) : $row['plain'];
+}
+
+/**
+ * roci_systems_summary()
+ *
+ * "14 ready · 2 need attention · 4 off". Sub-lines are not counted.
+ *
+ * @param  array[] $rows
+ * @return string
+ */
+function roci_systems_summary( $rows ) {
+    $n = array_count_values( wp_list_pluck( $rows, 'state' ) ) + array( 'ready' => 0, 'attention' => 0, 'off' => 0 );
+
+    return implode( ' · ', array(
+        /* translators: %d: number of features. */
+        sprintf( __( '%d ready', 'rocinante' ), $n['ready'] ),
+        /* translators: %d: number of features. */
+        sprintf( _n( '%d needs attention', '%d need attention', $n['attention'], 'rocinante' ), $n['attention'] ),
+        /* translators: %d: number of features. */
+        sprintf( __( '%d off', 'rocinante' ), $n['off'] ),
+    ) );
+}
+
+/**
+ * roci_systems_url()
+ *
+ * The section in Site Health → Info. Its #fragment is opened by
+ * roci_systems_open_section(): core prints the sections closed.
+ *
+ * @return string
+ */
+function roci_systems_url() {
+    return admin_url( 'site-health.php?tab=debug#health-check-accordion-block-roci-systems' );
+}
+
+/**
+ * roci_systems_debug_information()
+ *
+ * On debug_information: the Systems Check section of Site Health → Info, after
+ * the El Rocinante one. 'debug' is what "Copy site info" copies.
+ *
+ * @param  array $info
+ * @return array
+ */
+function roci_systems_debug_information( $info ) {
+    $rows   = roci_systems();
+    $fields = array();
+
+    foreach ( $rows as $row ) {
+        $deck  = roci_systems_deck( $row );
+        $lines = array( $row['key'] => array( ( '' !== $deck ? $deck . ' · ' : '' ) . roci_systems_name( $row ), $row ) );
+
+        foreach ( $row['sub'] as $sub ) {
+            $lines[ $row['key'] . '_' . $sub['key'] ] = array( '— ' . roci_systems_name( $sub ), $sub );
+        }
+
+        foreach ( $lines as $id => $line ) {
+            $fields[ $id ] = array(
+                'label' => $line[0],
+                /* translators: 1: Ready, Needs attention or Off, 2: one line of detail. */
+                'value' => sprintf( __( '%1$s — %2$s', 'rocinante' ), roci_systems_state_label( $line[1]['state'] ), $line[1]['text'] ),
+                'debug' => $line[1]['state'] . ': ' . $line[1]['text'],
+            );
+        }
+    }
+
+    $info['roci-systems'] = array(
+        'label'       => roci_display_name( 'systems' ),
+        'description' => __( 'Which El Rocinante features are on, which need setting up, and which are off.', 'rocinante' ) . ' ' . roci_systems_summary( $rows ) . '.',
+        'fields'      => $fields,
+    );
+
+    return $info;
+}
+add_filter( 'debug_information', 'roci_systems_debug_information', 30 );
+
+/**
+ * roci_systems_open_section()
+ *
+ * On Site Health's footer: open and show the section the Dashboard links to.
+ * Without JavaScript the link still opens the Info screen.
+ */
+function roci_systems_open_section() {
+    ?>
+    <script>
+    window.addEventListener( 'load', function () {
+        var id = 'health-check-accordion-block-roci-systems';
+        var button = '#' + id === window.location.hash && document.querySelector( '[aria-controls="' + id + '"]' );
+        if ( button ) {
+            if ( 'true' !== button.getAttribute( 'aria-expanded' ) ) {
+                button.click();
+            }
+            button.focus();
+            button.scrollIntoView( { block: 'center' } );
+        }
+    } );
+    </script>
+    <?php
+}
+add_action( 'admin_print_footer_scripts-site-health.php', 'roci_systems_open_section' );
+
+/**
+ * roci_systems_cli()
+ *
+ * `wp roci systems [--format=<table|json>]`. The JSON is keyed on code keys and
+ * states (ready, attention, off); the names in it are for people. Always exits
+ * 0: a feature that needs attention is information, not an error.
+ *
+ * @param array $args
+ * @param array $assoc_args
+ */
+function roci_systems_cli( $args, $assoc_args ) {
+    $rows = roci_systems();
+
+    if ( isset( $assoc_args['format'] ) && 'json' === $assoc_args['format'] ) {
+        WP_CLI::line( wp_json_encode( $rows, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
+        return;
+    }
+
+    $table = array();
+    foreach ( $rows as $row ) {
+        $table[] = array( 'deck' => roci_systems_deck( $row ), 'name' => roci_systems_name( $row ), 'state' => $row['state'], 'status' => $row['text'] );
+        foreach ( $row['sub'] as $sub ) {
+            $table[] = array( 'deck' => '', 'name' => '- ' . roci_systems_name( $sub ), 'state' => $sub['state'], 'status' => $sub['text'] );
+        }
+    }
+
+    WP_CLI\Utils\format_items( 'table', $table, array( 'deck', 'name', 'state', 'status' ) );
+    WP_CLI::log( roci_systems_summary( $rows ) );
+}
+
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+    WP_CLI::add_command( 'roci systems', 'roci_systems_cli', array(
+        'shortdesc' => 'Which El Rocinante features are ready, need attention, or are off.',
+        'synopsis'  => array(
+            array(
+                'type'        => 'assoc',
+                'name'        => 'format',
+                'optional'    => true,
+                'default'     => 'table',
+                'options'     => array( 'table', 'json' ),
+                'description' => 'Output format.',
+            ),
+        ),
+    ) );
+}

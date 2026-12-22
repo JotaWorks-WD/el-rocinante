@@ -53,8 +53,11 @@
  * inc/popups/popups.php; roci_popup_link(), roci_popup_needed(),
  * roci_popup_options() and roci_popup_from_old_id(), always defined.
  *
+ * 1.40.0 (8.36.0): requires inc/systems/ (always loaded): the display names
+ * and Systems Check.
+ *
  * File:    functions.php
- * Version: 1.39.0
+ * Version: 1.40.0
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -997,6 +1000,17 @@ require_once get_template_directory() . '/inc/requirements.php';
 if ( is_admin() ) {
     require_once get_template_directory() . '/inc/version-status.php';
 }
+
+
+// ============================================================
+// SYSTEMS CHECK — which features are on (v8.36.0)
+// ============================================================
+//
+// The features' display names, and their state in Site Health → Info, the
+// Dashboard block and wp roci systems. Prints nothing on the front end.
+
+require_once get_template_directory() . '/inc/systems/display-names.php';
+require_once get_template_directory() . '/inc/systems/systems.php';
 
 
 // ============================================================

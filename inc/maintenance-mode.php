@@ -75,9 +75,11 @@
  * roci_purge_page_cache( 'maintenance' ) instead of LiteSpeed's
  * litespeed_purge_all alone, which was a no-op on a Breeze + Varnish host.
  *
+ * 1.3.4 (8.36.0) — the tab label carries its ship name (roci_display_label()).
+ *
  * File:    inc/maintenance-mode.php
- * Version: 1.3.3
- * Updated: 2026-12-10
+ * Version: 1.3.4
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -244,11 +246,11 @@ function roci_maintenance_settings_tab( $tabs ) {
     foreach ( $tabs as $slug => $label ) {
         $out[ $slug ] = $label;
         if ( 'seo' === $slug ) {
-            $out['maintenance'] = __( 'Maintenance', 'rocinante' );
+            $out['maintenance'] = roci_display_label( __( 'Maintenance', 'rocinante' ), 'maintenance' );
         }
     }
     if ( ! isset( $out['maintenance'] ) ) {
-        $out['maintenance'] = __( 'Maintenance', 'rocinante' );
+        $out['maintenance'] = roci_display_label( __( 'Maintenance', 'rocinante' ), 'maintenance' );
     }
 
     return $out;

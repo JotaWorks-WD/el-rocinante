@@ -41,9 +41,13 @@
  * noreferrer"; any other scheme keeps the text and drops the link). No raw
  * HTML passes through.
  *
+ * 1.1.0 (8.36.0) — a Systems row: how many features are ready, need attention
+ * or are off, linking to the section in Site Health → Info
+ * (inc/systems/systems.php).
+ *
  * File:    inc/version-status.php
- * Version: 1.0.1
- * Updated: 2026-12-19
+ * Version: 1.1.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -437,6 +441,10 @@ function roci_version_status_block( $wrapped = true ) {
     }
     $status .= ' <a href="' . esc_url( admin_url( 'site-health.php?tab=debug' ) ) . '">' . esc_html__( 'Site Health → Info', 'rocinante' ) . '</a>';
     $html   .= '<dt>' . esc_html__( 'Status', 'rocinante' ) . '</dt><dd>' . $status . '</dd>';
+
+    // Systems (8.36.0).
+    $plain = '' === roci_display_names()['systems']['ship'];
+    $html .= '<dt>' . ( $plain ? esc_html__( 'Features', 'rocinante' ) : esc_html__( 'Systems', 'rocinante' ) ) . '</dt><dd><a href="' . esc_url( roci_systems_url() ) . '">' . esc_html( roci_systems_summary( roci_systems() ) ) . '</a></dd>';
     $html   .= '</dl>';
 
     // View changes: the parent's update (remote, on open).

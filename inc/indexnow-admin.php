@@ -22,9 +22,11 @@
  * path's checks, the per-URL debounce included — and the notice gives the
  * result code, or says the URL was debounced.
  *
+ * 1.0.1 (8.36.0) — the screen heading carries its ship name (roci_display_label()).
+ *
  * File:    inc/indexnow-admin.php
- * Version: 1.0.0
- * Updated: 2026-12-12
+ * Version: 1.0.1
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -125,7 +127,7 @@ function roci_indexnow_screen() {
     $done  = isset( $_GET['roci_indexnow_done'] ) ? sanitize_text_field( wp_unslash( $_GET['roci_indexnow_done'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- display only.
     ?>
     <div class="wrap roci-ins">
-        <h1><?php esc_html_e( 'IndexNow', 'rocinante' ); ?></h1>
+        <h1><?php echo esc_html( roci_display_label( __( 'IndexNow', 'rocinante' ), 'indexnow' ) ); ?></h1>
         <?php if ( '' !== $done ) : ?>
             <div class="notice <?php echo 'blocked' === $done ? 'notice-warning' : ( 'ok' === $done ? 'notice-success' : 'notice-error' ); ?> is-dismissible"><p>
                 <?php

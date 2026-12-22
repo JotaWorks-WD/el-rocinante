@@ -12,9 +12,12 @@
  *                  unchanged; a failed save still submits and shows an error
  *                  (inline, and after the redirect via roci_logo_error).
  *
+ * 1.5.0 (8.36.0) — the SEO, Integrations and Mail tab labels carry their ship
+ *                  name (roci_display_label()); the tab keys are unchanged.
+ *
  * File:    inc/theme-settings/settings-page.php
- * Version: 1.4.1
- * Updated: 2026-12-10
+ * Version: 1.5.0
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -45,9 +48,9 @@ function roci_settings_page() {
         'design'       => __( 'Design', 'rocinante' ),
         'business'     => __( 'Business', 'rocinante' ),
         'social'       => __( 'Social', 'rocinante' ),
-        'seo'          => __( 'SEO', 'rocinante' ),
-        'integrations' => __( 'Integrations', 'rocinante' ),
-        'mail'         => __( 'Mail', 'rocinante' ),
+        'seo'          => roci_display_label( __( 'SEO', 'rocinante' ), 'seo' ),
+        'integrations' => roci_display_label( __( 'Integrations', 'rocinante' ), 'integrations' ),
+        'mail'         => roci_display_label( __( 'Mail', 'rocinante' ), 'mail' ),
         'footer'       => __( 'Footer', 'rocinante' ),
     ) );
 

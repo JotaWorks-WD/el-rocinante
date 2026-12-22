@@ -42,8 +42,11 @@
  * 1.3.0 (8.32.0): Overview gains the "Mail" panel (manage_options): the mail
  * failure summary, from inc/mail/mail-failures.php.
  *
+ * 1.3.1 (8.36.0) — the screen headings carry their ship name
+ * (roci_display_label()); the menu titles do not.
+ *
  * File:    inc/insights/insights.php
- * Version: 1.3.0
+ * Version: 1.3.1
  * Updated: 2026-12-22
  *
  * @package ElRocinante
@@ -633,7 +636,7 @@ function roci_insights_overview_screen() {
     roci_insights_styles();
     ?>
     <div class="wrap roci-ins">
-        <h1><?php esc_html_e( 'Insights', 'rocinante' ); ?></h1>
+        <h1><?php echo esc_html( roci_display_label( __( 'Insights', 'rocinante' ), 'insights' ) ); ?></h1>
         <p><?php esc_html_e( 'The last 7 days at a glance.', 'rocinante' ); ?></p>
         <div class="roci-ins-grid">
             <?php if ( roci_insights_has( 'stats' ) ) : $s = roci_insights_stats_summary( 7 ); ?>
@@ -694,7 +697,7 @@ function roci_insights_visitors_screen() {
     $s = roci_insights_stats_summary( $n );
     ?>
     <div class="wrap roci-ins">
-        <h1><?php esc_html_e( 'Visitors', 'rocinante' ); ?></h1>
+        <h1><?php echo esc_html( roci_display_label( __( 'Visitors', 'rocinante' ), 'insights' ) ); ?></h1>
         <nav class="roci-ins-range" aria-label="<?php esc_attr_e( 'Date range', 'rocinante' ); ?>">
             <?php foreach ( array( 7, 30, 90 ) as $r ) : ?>
                 <a href="<?php echo esc_url( admin_url( 'admin.php?page=roci-insights-visitors&range=' . $r ) ); ?>"<?php echo $r === $n ? ' aria-current="page"' : ''; ?>>

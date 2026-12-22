@@ -4,6 +4,32 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.36.0] — 2026-12-22
+
+**FEAT: Systems Check, a list of which theme features are on, half set up, or off; and display names for them.**
+
+**In plain English (2026-12-22):** A new Systems Check shows which theme features are on, which need setting up, and which are off.
+
+**Child action:** None. Systems Check shows each parent feature's state in Site Health → Info, the dashboard and wp roci systems; ship names are display only.
+
+MINOR. Admin and WP-CLI only: nothing on the front end changes.
+
+### Systems Check
+
+- **One row per feature**, with a state in words (Ready, Needs attention, Off) and one line saying what is set up or missing. Some rows have sub-lines: mail failures, llms.txt, redirect rules, visitor stats, the 404 log, form events. A row whose sub-line needs attention needs it too.
+- **Where:** its own section in Site Health → Info; one line in the Dashboard's El Rocinante block ("Systems: 14 ready · 2 need attention · 4 off") that opens it; and `wp roci systems [--format=table|json]`, whose JSON uses code keys and states.
+- **Nothing secret:** keys, passwords, logins, IDs and addresses show only as present, missing or valid. No row makes a web request.
+- **Said, not guessed:** the top bar, light and dark mode, text size and icons read "On; shown where the child theme places it", because the parent cannot see that.
+- Maintenance mode is the other way round: on is what needs attention.
+
+### Display names
+
+- Each feature has a ship name, always beside its plain name: in Systems Check ("Airlock (Popups)"), on four Theme Settings tabs (SEO, Integrations, Mail, Maintenance) and in the headings of the Insights and Popups screens ("Popups · Airlock").
+- **Display only.** Menu titles, widget titles, notices, WP-CLI help, Site Health test labels and everything visitors see stay plain. Slugs, tab keys, option keys, hooks and CSS classes are unchanged.
+- **`roci_display_names`** changes a name; **`roci_display_names_plain`** returning `true` shows plain names everywhere. New helpers: `roci_display_names()`, `roci_display_name( $key )`, `roci_display_label( $label, $key )`, `roci_systems()`.
+
+---
+
 ## [8.35.0] — 2026-12-22
 
 **FEAT: booking details in the customer email, field values in subjects, several recipients, and an alert for held messages.**

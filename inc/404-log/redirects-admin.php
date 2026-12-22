@@ -22,9 +22,11 @@
  * resolves to a post with its permalink elsewhere adds
  * roci_redirect_source_note() to the success notice (v1.1.0).
  *
+ * 1.1.1 (8.36.0) — the screen heading carries its ship name (roci_display_label()).
+ *
  * File:    inc/404-log/redirects-admin.php
- * Version: 1.1.0
- * Updated: 2026-12-21
+ * Version: 1.1.1
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -290,7 +292,7 @@ function roci_redirects_screen() {
     $notice = roci_redirect_notice_take();
     ?>
     <div class="wrap roci-ins">
-        <h1><?php esc_html_e( 'Redirects', 'rocinante' ); ?></h1>
+        <h1><?php echo esc_html( roci_display_label( __( 'Redirects', 'rocinante' ), 'redirects' ) ); ?></h1>
         <?php if ( $notice ) : ?>
             <div class="notice notice-<?php echo 'error' === $notice['type'] ? 'error' : 'success'; ?> is-dismissible"><p><?php echo esc_html( $notice['message'] ); ?></p></div>
         <?php endif; ?>

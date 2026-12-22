@@ -56,9 +56,11 @@
  * 1.3.0 (El Rocinante 8.21.0, F11): requires inc/404-log/redirects-cli.php
  * under WP-CLI (wp roci redirect add | list | delete).
  *
+ * 1.3.1 (8.36.0) — the screen heading carries its ship name (roci_display_label()).
+ *
  * File:    inc/404-log/404-log.php
- * Version: 1.3.0
- * Updated: 2026-12-12
+ * Version: 1.3.1
+ * Updated: 2026-12-22
  *
  * @package ElRocinante
  */
@@ -355,7 +357,7 @@ function roci_404_log_screen() {
     $f     = Roci_404_Log_Table::filters();
     ?>
     <div class="wrap roci-ins">
-        <h1><?php esc_html_e( '404 log', 'rocinante' ); ?></h1>
+        <h1><?php echo esc_html( roci_display_label( __( '404 log', 'rocinante' ), 'insights' ) ); ?></h1>
         <?php if ( isset( $_GET['deleted'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification ?>
             <div class="notice notice-success is-dismissible"><p>
                 <?php

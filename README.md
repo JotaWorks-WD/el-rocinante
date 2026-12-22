@@ -185,3 +185,52 @@ Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-eve
 - **Check it:** submit a form with GTM's Preview, or watch GA4 → Realtime.
 - **Not counted:** spam, a blocked, held or flagged submission (since 8.32.1), and a Gravity Forms confirmation that redirects to another site.
 - **Consent:** El Rocinante has no consent handling. The event is sent wherever the Google tag loads.
+
+---
+
+## Systems Check
+
+Since **8.36.0**, one list shows which theme features are **ready**, which **need attention**, and which are **off**:
+
+- **Site Health → Info → Systems Check**, a row per feature with what is set up or missing;
+- the **Dashboard**, one line in the El Rocinante block that opens it;
+- `wp roci systems`, or `--format=json` for scripts (code keys and states).
+
+It never shows a key, password, login, ID or address, only present, missing or valid, and makes no web request.
+
+### Ship names
+
+Each feature has a display name, shown beside its plain one:
+
+| Deck | Ship name | Key | Feature |
+|---|---|---|---|
+| Bridge | Systems Check | `systems` | the list itself |
+| Bridge | Pre-flight Checklist | `catch-up` | catch-up, versions, Meta Box requirements |
+| Bridge | Masthead | `topbar` | top bar (`roci-topbar`) |
+| Comms | Tightbeam | `forms` | forms (`roci-forms`) |
+| Comms | Comms Array | `mail` | SMTP |
+| Comms | Damage Report | `mail-failures` | the mail failure log, a sub-line of Comms Array |
+| Comms | Point Defense | `antispam` | bot check, honeypot, rate limit, content checks, Akismet |
+| Comms | Uplink | `integrations` | GA4, GTM and Facebook Pixel IDs |
+| Engine Room | Transponder | `seo` | SEO meta and schema; sub-line llms.txt |
+| Engine Room | Beacon | `indexnow` | IndexNow (`roci-indexnow`) |
+| Engine Room | Course Correction | `redirects` | redirect rules (`roci-404-log`) and the canonical redirect |
+| Engine Room | Hull Plating | `hardening` | security headers, file editor lock |
+| Crew Quarters | Airlock | `popups` | popups (`roci-popups`) |
+| Crew Quarters | Running Lights | `dark-mode` | light and dark mode (`roci-dark-mode`) |
+| Crew Quarters | Optics | `text-size` | text size (`roci-text-size`) |
+| Crew Quarters | Bearing | `directions` | directions link |
+| Crew Quarters | Insignia | `icons` | icons |
+| Crew Quarters | Registry | `footer-credit` | footer credit setting |
+| Cargo Hold | Cargo Hold | `folders` | media folders |
+| Sensor Deck | Telemetry | `insights` | visitor stats, 404 log, form events, as sub-lines |
+| Dry Dock | Drydock | `maintenance` | maintenance mode |
+| Dry Dock | Escape Pod | `standby` | the roci-standby theme |
+
+**Display only.** Code names, slugs, option keys, hooks, WP-CLI commands and CSS classes never use a ship name. For plain names on a site:
+
+```php
+add_filter( 'roci_display_names_plain', '__return_true' ); // plain names everywhere
+```
+
+`roci_display_names` changes single names (`deck`, `ship`, `plain` per key).
