@@ -36,8 +36,11 @@
  * a person types one, and which cannot be published before that. It replaces 1.2.0's
  * copy of a form in code under the same id. An id used in code is an error.
  *
+ * 1.3.1 (8.38.4) — roci_form_from_code() keeps the id and the name, for wp roci forms
+ * import-code; Duplicate makes its copy from that. No change to the editor.
+ *
  * File:    inc/forms/forms-editor.php
- * Version: 1.3.0
+ * Version: 1.3.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -919,11 +922,12 @@ function roci_form_copy_of( $definition ) {
 /**
  * roci_form_from_code()
  *
- * (internal, 1.2.0) A form in code as the definition of a duplicate. What the editor
- * would refuse comes back as warnings; the draft is made all the same.
+ * (internal, 1.2.0) A form in code as a definition with the same id and name. Duplicate
+ * and wp roci forms import-code (1.3.1) start from it.
  *
  * @param  array $form roci_get_form().
- * @return array{definition: array, warnings: string[]}
+ * @return array{definition: array, warnings: string[], errors: string[]} errors: what
+ *         the editor would refuse.
  */
 function roci_form_from_code( $form ) {
     $usual  = array( 'textarea' => 5000, 'tel' => 40 );
@@ -936,12 +940,8 @@ function roci_form_from_code( $form ) {
     }
 
     $result     = roci_form_validate( array( 'id' => '' ) + roci_form_model( $form ), 0, true );
-    $definition = roci_form_copy_of( $result['definition'] );
+    $definition = array( 'id' => $form['id'] ) + $result['definition'];
     $warnings   = $result['warnings'];
-    foreach ( $result['errors'] as $error ) {
-        /* translators: %s: what is wrong. */
-        $warnings[] = sprintf( __( 'To fix before you can save: %s', 'rocinante' ), $error['text'] );
-    }
 
     foreach ( $form['fields'] as $field ) {
         $again = roci_forms_normalise_field( array_diff_key( $field, array( 'autocomplete' => 1 ) ), $unused );
@@ -951,7 +951,7 @@ function roci_form_from_code( $form ) {
         }
     }
 
-    return array( 'definition' => $definition, 'warnings' => $warnings );
+    return array( 'definition' => $definition, 'warnings' => $warnings, 'errors' => wp_list_pluck( $result['errors'], 'text' ) );
 }
 
 /**
@@ -966,10 +966,16 @@ function roci_form_duplicate_code( $id ) {
         wp_die( esc_html__( 'There is no such form.', 'rocinante' ), 404 );
     }
 
-    $copy = roci_form_from_code( roci_get_form( $id ) );
-    $new  = roci_form_save( 0, $copy['definition'], 'draft' );
+    $copy     = roci_form_from_code( roci_get_form( $id ) );
+    $warnings = $copy['warnings'];
+    foreach ( $copy['errors'] as $text ) {
+        /* translators: %s: what is wrong. */
+        $warnings[] = sprintf( __( 'To fix before you can save: %s', 'rocinante' ), $text );
+    }
+
+    $new = roci_form_save( 0, roci_form_copy_of( $copy['definition'] ), 'draft' );
     if ( $new ) {
-        set_transient( 'roci_form_note_' . get_current_user_id(), array( 'warnings' => $copy['warnings'] ), MINUTE_IN_SECONDS );
+        set_transient( 'roci_form_note_' . get_current_user_id(), array( 'warnings' => $warnings ), MINUTE_IN_SECONDS );
     }
 
     wp_safe_redirect( $new ? roci_form_edit_url( $new, array( 'done' => 'copy' ) ) : roci_forms_tab_url( 'failed' ) );

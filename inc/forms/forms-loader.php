@@ -32,6 +32,8 @@
  *   forms-dashboard.php (8.38.0) the Forms widget on the dashboard
  *   forms-import-gf.php (8.38.2) Gravity Forms → drafts, with a report; its command
  *                       is forms-import-gf-cli.php, its page forms-import-gf-screen.php
+ *   forms-import-code-cli.php (8.38.4) wp roci forms import-code: a form in code →
+ *                       a form made in wp-admin with the same id
  *   forms-preview.php   (8.37.0) ?roci_form_preview={post ID}: nothing is sent
  *   forms-render.php    [roci_form id="…"], the part's args, roci_form_classes
  *   forms-handler.php   the POST: honeypot, rate limit, Turnstile, validation,
@@ -94,8 +96,10 @@
  *
  * 1.9.0 (8.38.2) — the Gravity Forms importer; under WP-CLI the editor's rules load too.
  *
+ * 1.9.1 (8.38.4) — requires forms-import-code-cli.php under WP-CLI.
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.9.0
+ * Version: 1.9.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -301,6 +305,7 @@ if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
     require_once get_template_directory() . '/inc/forms/forms-editor.php';
     require_once get_template_directory() . '/inc/forms/forms-import-gf.php';
     require_once get_template_directory() . '/inc/forms/forms-import-gf-cli.php';
+    require_once get_template_directory() . '/inc/forms/forms-import-code-cli.php';
 }
 
 if ( is_admin() ) {

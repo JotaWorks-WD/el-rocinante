@@ -121,6 +121,23 @@ The same form can be on a page more than once, for instance in the page and in a
 
 **Options in the form editor (8.38.0)** are one box each, with the text visitors see. You can reword an option at any time and it stays the same answer. For a different answer, remove the option and add a new one. In code, `options` stays `value => label`.
 
+### Moving a form from code to wp-admin (8.38.4)
+
+For a developer, on the server. The form keeps its id, so its shortcode, submissions and limits stay the same.
+
+```bash
+wp roci forms import-code --all --dry-run        # every setting; writes nothing
+wp roci forms import-code --all --user=<login>   # copies them, published but not in use
+```
+
+1. Run the dry run and read it. Texts the code translates or works out are copied as they read now.
+2. Run the import with `--user`. It refuses, and lists why, when the id is taken or the copy would not be exactly the form in code.
+3. Under Forms, check that each copy says **Not in use**. Systems Check counts the forms waiting to take over.
+4. Remove the form from the child theme's code and deploy. Keep `add_theme_support( 'roci-forms' )` and any `roci_form_classes` filter.
+5. Check that it now says **Live**, and send a test.
+
+⚠ **Between steps 2 and 4, don't switch a copy to draft or put it in the trash.** Nothing would take over, and the page would have no form.
+
 ### Importing from Gravity Forms (8.38.2)
 
 **Forms → Import from Gravity Forms** shows what each form would become and imports the ones you tick, as drafts. The menu entry is there while the site has Gravity Forms data; the plugin itself may be off. On the server:

@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.38.4] — 2026-12-23
+
+**FEAT: a form in the theme's code can be moved into the dashboard, from the terminal.**
+
+**In plain English (2026-12-23):** Forms written into the theme's code can now be moved into the dashboard so they can be edited there.
+
+**Child action:** None. A child can move its code forms into wp-admin with `wp roci forms import-code`, then remove them from code.
+
+PATCH. Only for sites with `roci-forms`. The pages and emails of forms in code are byte-identical to 8.38.3.
+
+- **`wp roci forms import-code <id>|--all [--dry-run] --user=<login>`** copies a form with the same id, field ids, option names and settings. Its submissions and limits stay with it.
+- **The copy is published but not in use.** The form in code is used until it is removed from the child theme; the copy takes over from the next request, with nothing to save.
+- **It never overwrites.** It refuses when a form made in the dashboard has the id, the trash included, and when the copy would not be exactly the form in code. It then lists the differences.
+- **`--dry-run`** prints every setting and writes nothing. Texts the code translates or works out are copied as they read now.
+- **A real run needs `--user`.** Without it, the command lists the administrators' logins.
+- **Systems Check** says how many forms are waiting to take over. Don't switch one to draft or put it in the trash before the form is removed from code: the page would have no form.
+
+---
+
 ## [8.38.3] — 2026-12-23
 
 **FEAT: any form can be duplicated, and a duplicate gets its id from a person.**
