@@ -31,8 +31,13 @@
  * form. roci_forms_retired_ids remembers the ids of deleted forms, because the
  * submissions themselves expire.
  *
+ * 1.0.1 (8.37.1) — a version is never lost: WordPress makes no revision of a post's
+ * first save, and the list took the newest one for the form as it is now. Every save
+ * keeps the version it replaces and the one it stores (roci_form_keep_version()), and
+ * roci_form_versions() leaves out what is the same as the form now.
+ *
  * File:    inc/forms/forms-store.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -364,6 +369,65 @@ function roci_form_free_id( $wish, $post_id = 0 ) {
 
 
 // ============================================================
+// EARLIER VERSIONS (WordPress 6.4+)
+// ============================================================
+
+/**
+ * roci_form_keep_version()
+ *
+ * (internal, 1.0.1) Make a revision of the form as it is stored, unless the newest
+ * one already holds it (WordPress checks that).
+ *
+ * @param int $post_id
+ */
+function roci_form_keep_version( $post_id ) {
+    if ( version_compare( get_bloginfo( 'version' ), '6.4', '>=' ) ) {
+        wp_save_post_revision( $post_id );
+    }
+}
+
+/**
+ * (internal, 1.0.1) What the editor would show of a definition, to compare two. Not
+ * the form's id: a restore leaves that alone. Admin only, like the editor's model.
+ */
+function roci_form_version_content( $definition ) {
+    return $definition ? array( 'id' => '' ) + roci_form_model( $definition ) : array();
+}
+
+/**
+ * roci_form_versions()
+ *
+ * The versions worth going back to, newest first: not the form as it is now, and
+ * the same content once.
+ *
+ * @param  int $post_id
+ * @return array[] Each: id (the revision's), time, label, fields (how many).
+ */
+function roci_form_versions( $post_id ) {
+    $seen = array( roci_form_version_content( roci_form_definition( $post_id ) ) );
+    $out  = array();
+
+    foreach ( $post_id ? wp_get_post_revisions( $post_id ) : array() as $revision ) {
+        $definition = roci_form_definition( $revision->ID );
+        $content    = roci_form_version_content( $definition );
+
+        if ( ! $definition || in_array( $content, $seen, true ) ) {
+            continue;
+        }
+        $seen[] = $content;
+        $out[]  = array(
+            'id'     => (int) $revision->ID,
+            'time'   => (int) strtotime( $revision->post_modified_gmt . ' UTC' ),
+            'label'  => $definition['label'],
+            'fields' => count( $definition['fields'] ),
+        );
+    }
+
+    return $out;
+}
+
+
+// ============================================================
 // WRITING
 // ============================================================
 
@@ -404,6 +468,10 @@ function roci_form_save( $post_id, $definition, $status ) {
         $definition['locked'] = array_values( array_unique( array_merge( $definition['locked'], wp_list_pluck( $definition['fields'], 'id' ) ) ) );
     }
 
+    if ( $before ) {
+        roci_form_keep_version( $post_id );
+    }
+
     // meta_input is written before the revision is made, so the revision has it.
     $data = array(
         'post_type'   => 'roci_form',
@@ -415,7 +483,12 @@ function roci_form_save( $post_id, $definition, $status ) {
         ? wp_update_post( wp_slash( array( 'ID' => (int) $post_id ) + $data ), true )
         : wp_insert_post( wp_slash( $data ), true );
 
-    return is_wp_error( $saved ) ? 0 : (int) $saved;
+    if ( ! $saved || is_wp_error( $saved ) ) {
+        return 0;
+    }
+    roci_form_keep_version( (int) $saved );
+
+    return (int) $saved;
 }
 
 /**

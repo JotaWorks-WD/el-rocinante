@@ -53,8 +53,9 @@
  *   - no message, no link and no long text of the visitor's is ever echoed:
  *     only {name}, filtered as above, and, when the form opts in, the answers
  *     under the rules above; the copy is the site's own;
- *   - at most ONE per email address per form per 24 hours (a transient keyed
- *     on a hash of the address — the address itself is not stored there).
+ *   - at most ONE per email address per form per 24 hours: read from the
+ *     submissions (_roci_autoreply_at), with a transient keyed on a hash of the
+ *     address in front of it (roci_form_autoreply_recent()).
  *
  * SENDING: wp_mail() (so the mail module's SMTP and site sender apply), From
  * the site, Reply-To the form's notification recipient (so a reply reaches the
@@ -63,7 +64,8 @@
  *
  * STORED on the submission: _roci_autoreply_status sent | failed | skipped,
  * _roci_autoreply_reason (the error, or why it was skipped),
- * _roci_autoreply_variant (-1 = the default). Shown in Submissions → Mail.
+ * _roci_autoreply_variant (-1 = the default), _roci_autoreply_at (when it was
+ * sent, a Unix time). Shown in Submissions → Mail.
  *
  * PREVIEW: Theme Settings → Mail lists each form's auto-replies (read-only;
  * edited in Theme Settings → Forms, or in code) with "Send me a preview": every variant plus the
@@ -85,8 +87,12 @@
  * (roci_form_autoreply_log_empty()). Subjects lose every control character. The
  * preview also takes a form that is not live (the form editor's link).
  *
+ * 1.4.1 (8.37.1) — the 24-hour limit no longer lives in a transient alone: with a
+ * persistent object cache a transient is lost at every flush, and Breeze flushes it
+ * with the page cache, so each form save (and any other full purge) reset the limit.
+ *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.4.0
+ * Version: 1.4.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -448,6 +454,37 @@ function roci_form_autoreply_rate_key( $email, $form_id ) {
 }
 
 /**
+ * roci_form_autoreply_recent()
+ *
+ * (internal, 1.4.1) Whether this form has auto-replied to this address in the last
+ * 24 hours. The transient answers first; the submissions answer when a cache flush
+ * has taken it.
+ *
+ * @param  string $email
+ * @param  string $form_id
+ * @return bool
+ */
+function roci_form_autoreply_recent( $email, $form_id ) {
+    if ( false !== get_transient( roci_form_autoreply_rate_key( $email, $form_id ) ) ) {
+        return true;
+    }
+
+    return (bool) get_posts( array(
+        'post_type'      => 'roci_submission',
+        'post_status'    => array( 'publish', 'trash' ),
+        'posts_per_page' => 1,
+        'fields'         => 'ids',
+        'no_found_rows'  => true,
+        'cache_results'  => false,
+        'meta_query'     => array(
+            array( 'key' => '_roci_form_id', 'value' => (string) $form_id ),
+            array( 'key' => '_roci_form_email', 'value' => trim( (string) $email ) ),
+            array( 'key' => '_roci_autoreply_at', 'value' => time() - ROCI_AUTOREPLY_WINDOW, 'compare' => '>', 'type' => 'NUMERIC' ),
+        ),
+    ) );
+}
+
+/**
  * roci_form_autoreply_deliver()
  *
  * (internal) Send one rendered reply as multipart/alternative through
@@ -526,9 +563,7 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
         return $skip( __( 'no subject or body for this reply', 'rocinante' ) );
     }
 
-    $key = roci_form_autoreply_rate_key( $email, $form['id'] );
-
-    if ( false !== get_transient( $key ) ) {
+    if ( roci_form_autoreply_recent( $email, $form['id'] ) ) {
         return $skip( __( 'already sent to this address in the last 24 hours', 'rocinante' ) );
     }
 
@@ -536,7 +571,7 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
     $result   = roci_form_autoreply_deliver( $email, $rendered, roci_form_recipient_for( $form, $values ) );
 
     if ( $result['ok'] ) {
-        set_transient( $key, 1, ROCI_AUTOREPLY_WINDOW );
+        set_transient( roci_form_autoreply_rate_key( $email, $form['id'] ), 1, ROCI_AUTOREPLY_WINDOW );
         roci_form_record_autoreply( $post_id, 'sent', '', $pick['variant'] );
         return 'sent';
     }
@@ -586,6 +621,9 @@ function roci_form_record_autoreply( $post_id, $status, $reason, $variant ) {
 
     update_post_meta( $post_id, '_roci_autoreply_status', $status );
     update_post_meta( $post_id, '_roci_autoreply_variant', (int) $variant );
+    if ( 'sent' === $status ) {
+        update_post_meta( $post_id, '_roci_autoreply_at', time() ); // 1.4.1: the 24-hour limit
+    }
 
     if ( '' === $reason ) {
         delete_post_meta( $post_id, '_roci_autoreply_reason' );

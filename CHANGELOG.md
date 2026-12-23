@@ -4,6 +4,30 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.37.1] — 2026-12-23
+
+**FIX: the 24-hour auto-reply limit holds, and no version of a form is lost.**
+
+**In plain English (2026-12-23):** Visitors no longer get a second automatic reply within a day after a form is edited, and you can always go back to any earlier version of a form.
+
+**Child action:** None.
+
+PATCH. Only for sites with `roci-forms`.
+
+### For every form, in code too
+
+- **One auto-reply per address, per form, every 24 hours, also after a cache purge.** The limit was a transient. With a persistent object cache a transient is lost when that cache is flushed, and some page-cache plugins flush it with every full purge. Saving a form purges, so it reset the limit; so did any other full purge. The time a reply was sent is now kept on the submission (`_roci_autoreply_at`) and read from there. Replies sent before this update are not known to the new check.
+
+### In the form editor
+
+- **Earlier versions:** the version you replace is always kept, and so is a form's very first one. The list shows each version's name and number of fields, and leaves out the ones that are the same as the form now.
+- **"Send me a preview of the last saved reply"** is there as soon as a subject and a text are saved. It was hidden while the auto-reply was off. Without a saved reply, a note says how to get it.
+- **After Remove,** the panel that gets the focus is moved into the middle of the window and always outlined.
+- **Saving warns** when an auto-reply has a subject and a text but is switched off.
+- The note at the options says which side of "|" visitors see.
+
+---
+
 ## [8.37.0] — 2026-12-23
 
 **FEAT: forms can be made and edited in the dashboard, in Theme Settings → Forms.**

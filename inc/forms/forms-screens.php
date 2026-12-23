@@ -16,8 +16,12 @@
  * dist/js/forms-editor.js copies (row number __n__). Without the script a form can
  * still be edited and saved; adding, removing and moving need it.
  *
+ * 1.0.1 (8.37.1) — the reply preview is offered whenever a reply is saved, and a note
+ * says so otherwise (it was hidden while the auto-reply was off); earlier versions show
+ * their name; what the script gives the focus always has an outline; "|" is explained.
+ *
  * File:    inc/forms/forms-screens.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -163,8 +167,8 @@ function roci_forms_admin_style() {
         .roci-fe-tags { list-style: none; margin: 0; padding: 0; }
         .roci-fe-tags li { margin: 0 0 6px; }
         .roci-fe-save { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff; border: 1px solid #c3c4c7; padding: 12px 20px; }
-        .roci-fe :focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; }
-        .roci-fe input, .roci-fe select, .roci-fe textarea, .roci-fe button, .roci-fe summary { scroll-margin-block: 80px; }
+        .roci-fe :focus-visible, .roci-fe [tabindex="-1"]:focus { outline: 2px solid #2271b1; outline-offset: 2px; }
+        .roci-fe legend, .roci-fe input, .roci-fe select, .roci-fe textarea, .roci-fe button, .roci-fe summary { scroll-margin-block: 80px; }
         .roci-fe table.widefat td, .roci-fe table.widefat th { font-size: 14px; }
     </style>
     <?php
@@ -554,8 +558,11 @@ function roci_form_screen_edit( $post_id ) {
             roci_form_switch( 'autoreply_entries', __( 'Add the visitor\'s answers under the text', 'rocinante' ), $model );
             roci_form_switch( 'autoreply_booked_from', __( 'Include the title of the page it was sent from', 'rocinante' ), $model );
             ?>
-            <?php if ( $saved && ! empty( $saved['autoreply_enabled'] ) ) : ?>
+            <?php if ( $saved && roci_form_has_reply( $saved ) ) : ?>
                 <p><a class="button" href="<?php echo esc_url( add_query_arg( array( 'action' => 'roci_mail_preview', 'roci_form_post' => $post_id, '_roci_mail_preview_nonce' => wp_create_nonce( 'roci_mail_preview' ) ), admin_url( 'admin-post.php' ) ) ); ?>"><?php esc_html_e( 'Send me a preview of the last saved reply', 'rocinante' ); ?></a></p>
+                <p class="roci-fe-note"><?php esc_html_e( 'It goes to your own address, also while the auto-reply is switched off.', 'rocinante' ); ?></p>
+            <?php else : ?>
+                <p class="roci-fe-note"><?php esc_html_e( 'Save the form with a subject and a text here, and a button to email yourself a preview appears.', 'rocinante' ); ?></p>
             <?php endif; ?>
 
             <h3 id="roci-fe-variants-title"><?php esc_html_e( 'Other replies, by answer', 'rocinante' ); ?></h3>
@@ -605,6 +612,19 @@ function roci_form_screen_edit( $post_id ) {
     echo '</template>';
 
     roci_form_screen_versions( $post_id );
+}
+
+/** (internal, 1.0.1) Whether a definition has a reply that could be sent. */
+function roci_form_has_reply( $definition ) {
+    $definition += array( 'autoreply_subject' => '', 'autoreply_body' => '', 'autoreply_variants' => array() );
+
+    foreach ( array_merge( array( array( 'subject' => $definition['autoreply_subject'], 'body' => $definition['autoreply_body'] ) ), $definition['autoreply_variants'] ) as $reply ) {
+        if ( '' !== trim( $reply['subject'] ) && '' !== trim( $reply['body'] ) ) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /** (internal) The attributes that tie a control to its errors and its note. */
@@ -721,8 +741,8 @@ function roci_form_screen_field( $n, $field, $errors, $locked ) {
             roci_form_control( 'options', __( 'Options, one on each line', 'rocinante' ), $field, $errors, $args( 'options', array(
                 'rows' => 5,
                 'note' => 'checkbox' === $type
-                    ? __( 'Write the text, or value | text. The value is what is stored. Leave this empty for a single box, like "I agree".', 'rocinante' )
-                    : __( 'Write the text, or value | text. The value is what is stored.', 'rocinante' ),
+                    ? __( 'Just the text is enough. Visitors see what is after a "|"; what is before it is only stored: snorkel | Snorkel tour shows "Snorkel tour". Leave this empty for a single box, like "I agree".', 'rocinante' )
+                    : __( 'Just the text is enough. Visitors see what is after a "|"; what is before it is only stored: snorkel | Snorkel tour shows "Snorkel tour".', 'rocinante' ),
             ) ) );
         }
         ?>
@@ -868,26 +888,20 @@ function roci_form_screen_tags( $fields ) {
 
 /** (internal) Earlier versions that hold a definition (WordPress 6.4+). */
 function roci_form_screen_versions( $post_id ) {
-    $versions = array();
-    foreach ( $post_id ? wp_get_post_revisions( $post_id ) : array() as $revision ) {
-        if ( get_metadata( 'post', $revision->ID, ROCI_FORM_META, true ) ) {
-            $versions[] = $revision;
-        }
-    }
-
-    // The newest is the form as it is now.
-    $versions = array_slice( $versions, 1 );
+    $versions = roci_form_versions( $post_id );
     if ( ! $versions ) {
         return;
     }
     ?>
     <h2><?php esc_html_e( 'Earlier versions', 'rocinante' ); ?></h2>
+    <p class="roci-fe-note"><?php esc_html_e( 'Using one replaces the form as it is now, which is then kept in this list.', 'rocinante' ); ?></p>
     <ul class="roci-fe-card">
         <?php
-        foreach ( $versions as $revision ) :
-            $when = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) strtotime( $revision->post_modified_gmt . ' UTC' ) );
+        foreach ( $versions as $version ) :
+            /* translators: 1: date and time, 2: the form's name then, 3: number of fields. */
+            $what = sprintf( _n( '%1$s: "%2$s", %3$d field', '%1$s: "%2$s", %3$d fields', $version['fields'], 'rocinante' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $version['time'] ), $version['label'], $version['fields'] );
             ?>
-            <li><?php echo esc_html( $when ); ?> <a href="<?php echo esc_url( roci_form_action_url( 'revert', $post_id, array( 'version' => $revision->ID ) ) ); ?>"><?php esc_html_e( 'Use this version', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $when ); ?></span></a></li>
+            <li><?php echo esc_html( $what ); ?> <a href="<?php echo esc_url( roci_form_action_url( 'revert', $post_id, array( 'version' => $version['id'] ) ) ); ?>"><?php esc_html_e( 'Use this version', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $what ); ?></span></a></li>
         <?php endforeach; ?>
     </ul>
     <?php

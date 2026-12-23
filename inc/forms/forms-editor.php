@@ -20,8 +20,11 @@
  *   without a word. Everything is escaped where it is printed; control characters
  *   are refused or removed.
  *
+ * 1.0.1 (8.37.1) — saving warns about an auto-reply that is written but switched off;
+ * a restored version's warnings survive the cache purge.
+ *
  * File:    inc/forms/forms-editor.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -333,6 +336,10 @@ function roci_form_validate( $model, $post_id = 0 ) {
     }
     if ( $def['autoreply_enabled'] && '' === $def['autoreply_body'] ) {
         $err( 'autoreply_body', __( 'The auto-reply is on, so it needs a text.', 'rocinante' ) );
+    }
+
+    if ( ! $def['autoreply_enabled'] && '' !== $def['autoreply_subject'] && '' !== $def['autoreply_body'] ) {
+        $warnings[] = __( 'The auto-reply has a subject and a text, but it is switched off: visitors don\'t get it.', 'rocinante' ); // 1.0.1
     }
 
     $def['autoreply_variants'] = array();
@@ -859,7 +866,12 @@ function roci_form_revert( $post_id, $revision_id ) {
         return roci_form_edit_url( $post_id, array( 'done' => 'revert-failed' ) );
     }
 
+    if ( ! roci_form_save( $post_id, $result['definition'], get_post_status( $post_id ) ) ) {
+        return '';
+    }
+
+    // After the save: its cache purge can empty the object cache, transients included.
     set_transient( 'roci_form_note_' . get_current_user_id(), array( 'warnings' => $result['warnings'] ), MINUTE_IN_SECONDS );
 
-    return roci_form_save( $post_id, $result['definition'], get_post_status( $post_id ) ) ? roci_form_edit_url( $post_id, array( 'done' => 'revert' ) ) : '';
+    return roci_form_edit_url( $post_id, array( 'done' => 'revert' ) );
 }

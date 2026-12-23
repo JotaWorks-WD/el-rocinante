@@ -33,6 +33,7 @@
  *   _roci_autoreply_status   sent | failed | skipped  (8.2.0)
  *   _roci_autoreply_reason   the error, or why it was skipped
  *   _roci_autoreply_variant  the matched variant index, -1 = the default
+ *   _roci_autoreply_at       when it was sent, a Unix time (8.37.1)
  *   _roci_form_source   the page URL it was sent from
  *
  * ⚠ THE ONE SERIALISED VALUE — A REASONED EXCEPTION to parent CLAUDE.md §12.3
@@ -85,7 +86,7 @@
  * that are not live (draft, trash), so their entries can still be found.
  *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.7.0
+ * Version: 1.7.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante

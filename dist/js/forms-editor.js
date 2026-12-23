@@ -8,10 +8,10 @@
  *
  * FOCUS AND WORDS  a new row takes the focus; a moved one keeps it on the button
  * that moved it (the other one at either end); a removed one gives it to its
- * neighbour. Each is said in #roci-fe-live.
+ * neighbour, scrolled into view (1.0.1). Each is said in #roci-fe-live.
  *
  * File:    dist/js/forms-editor.js
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-23
  */
 ( function () {
@@ -237,7 +237,8 @@
     }
 
     function remove( row ) {
-        var list  = row.parentNode,
+        var target,
+            list  = row.parentNode,
             name  = rowName( row ),
             near  = row.nextElementSibling || row.previousElementSibling,
             saved = row.querySelector( 'input[name$="[orig]"]' );
@@ -249,7 +250,9 @@
         list.removeChild( row );
         dirty = true;
         refresh();
-        ( near ? near.querySelector( 'legend' ) : document.getElementById( list === fields ? 'roci-fe-add' : 'roci-fe-add-variant' ) ).focus();
+        target = near ? near.querySelector( 'legend' ) : document.getElementById( list === fields ? 'roci-fe-add' : 'roci-fe-add-variant' );
+        target.focus( { preventScroll: true } );
+        target.scrollIntoView( { block: 'center' } );
         say( fill( words.removed, [ name ] ) );
     }
 
