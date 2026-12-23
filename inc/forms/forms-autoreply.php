@@ -3,8 +3,8 @@
  * Forms — visitor confirmation emails (auto-replies), v8.2.0
  *
  * After a submission is ACCEPTED and STORED, the visitor can get a short
- * confirmation email. Each form controls it in its declaration on roci_forms
- * (normalised by forms-registry.php):
+ * confirmation email. Each form controls it, in Theme Settings → Forms or, for a
+ * form in code, in its declaration on roci_forms (forms-registry.php):
  *
  *   'autoreply_enabled'  => true,                 // default false
  *   'autoreply_subject'  => 'Thanks, {name}',
@@ -52,7 +52,7 @@
  *     no-JS (unverified) or, since 8.15.0, flagged by a signal;
  *   - no message, no link and no long text of the visitor's is ever echoed:
  *     only {name}, filtered as above, and, when the form opts in, the answers
- *     under the rules above; the copy is the site's, in code;
+ *     under the rules above; the copy is the site's own;
  *   - at most ONE per email address per form per 24 hours (a transient keyed
  *     on a hash of the address — the address itself is not stored there).
  *
@@ -65,8 +65,8 @@
  * _roci_autoreply_reason (the error, or why it was skipped),
  * _roci_autoreply_variant (-1 = the default). Shown in Submissions → Mail.
  *
- * PREVIEW: Theme Settings → Mail lists each form's auto-replies (read-only —
- * the copy lives in code) with "Send me a preview": every variant plus the
+ * PREVIEW: Theme Settings → Mail lists each form's auto-replies (read-only;
+ * edited in Theme Settings → Forms, or in code) with "Send me a preview": every variant plus the
  * default, to the form's notification recipient, "[Preview]" in the subject.
  * Also `wp roci mail-preview <form> [<to>]`.
  *
@@ -80,9 +80,14 @@
  * 1.3.0 (8.35.0) — the entries (roci_form_entries()) and the {field:id} and
  * {booked_from} tags; Reply-To follows a recipient chosen by the values.
  *
+ * 1.4.0 (8.37.0) — a reply that is on but has no subject or body is no longer
+ * skipped silently: once a day per form it goes in Mail failures
+ * (roci_form_autoreply_log_empty()). Subjects lose every control character. The
+ * preview also takes a form that is not live (the form editor's link).
+ *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.3.0
- * Updated: 2026-12-22
+ * Version: 1.4.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -371,7 +376,7 @@ function roci_form_field_tags( $form, $values, $text ) {
 function roci_form_fill_subject( $form, $values, $subject ) {
     $tags = roci_form_field_tags( $form, $values, $subject );
 
-    return $tags ? trim( (string) preg_replace( '/[\x00-\x1F\x7F ]+/', ' ', strtr( $subject, $tags ) ) ) : $subject;
+    return $tags ? trim( (string) preg_replace( '/[\x00-\x1F\x7F ]+/', ' ', strtr( $subject, $tags ) ) ) : roci_forms_one_line( $subject );
 }
 
 /**
@@ -389,7 +394,7 @@ function roci_form_fill_subject( $form, $values, $subject ) {
 function roci_form_autoreply_render( $form, $values, $subject, $body ) {
     // One pass, so a tag typed by the visitor is never filled in.
     $tags    = roci_form_autoreply_tags( $form, $values ) + roci_form_field_tags( $form, $values, $subject . "\n" . $body );
-    $subject = trim( preg_replace( '/[\r\n]+/', ' ', strtr( (string) $subject, $tags ) ) );
+    $subject = roci_forms_one_line( trim( preg_replace( '/[\r\n]+/', ' ', strtr( (string) $subject, $tags ) ) ) );
     $text    = trim( strtr( str_replace( "\r\n", "\n", (string) $body ), $tags ) );
 
     $paras = array_filter( array_map( 'trim', preg_split( "/\n\s*\n/", $text ) ), 'strlen' );
@@ -517,6 +522,7 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
     }
 
     if ( '' === trim( $pick['subject'] ) || '' === trim( $pick['body'] ) ) {
+        roci_form_autoreply_log_empty( $form ); // 1.4.0
         return $skip( __( 'no subject or body for this reply', 'rocinante' ) );
     }
 
@@ -537,6 +543,30 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
 
     roci_form_record_autoreply( $post_id, 'failed', $result['error'], $pick['variant'] );
     return 'failed';
+}
+
+/**
+ * roci_form_autoreply_log_empty()
+ *
+ * (internal, 1.4.0) Put a reply that could not be sent, for want of a subject or
+ * a body, in Mail failures: once a day per form, so it cannot push the real
+ * failures out. The visitor's address is not kept.
+ *
+ * @param array $form
+ */
+function roci_form_autoreply_log_empty( $form ) {
+    $key = 'roci_ar_empty_' . $form['id'];
+
+    if ( ! function_exists( 'roci_mail_failures_record' ) || false !== get_transient( $key ) ) {
+        return;
+    }
+
+    set_transient( $key, 1, DAY_IN_SECONDS );
+    roci_mail_failures_record( new WP_Error( 'roci_autoreply_empty', __( 'The auto-reply is on, but this reply has no subject or no body. Fill it in, or switch the auto-reply off.', 'rocinante' ), array(
+        'to'      => __( 'the visitor', 'rocinante' ),
+        /* translators: %s: form label. */
+        'subject' => sprintf( __( 'Auto-reply of the form "%s"', 'rocinante' ), $form['label'] ),
+    ) ) );
 }
 
 /**
@@ -651,16 +681,16 @@ function roci_form_autoreply_sample_values( $form ) {
  * notification recipient, "[Preview]" in each subject. No 24h limit, nothing
  * stored. Sent whether or not the form's auto-reply is switched on.
  *
- * @param  string $form_id
+ * @param  string|array $form_id A form's id, or (1.4.0) a normalised form.
  * @param  string $to
  * @return array{ok: bool, sent: int, total: int, to: string, message: string}
  */
 function roci_form_send_autoreply_preview( $form_id, $to = '' ) {
-    $form = roci_get_form( $form_id );
+    $form = is_array( $form_id ) ? $form_id : roci_get_form( $form_id );
 
     if ( ! $form ) {
         /* translators: %s: form id. */
-        return array( 'ok' => false, 'sent' => 0, 'total' => 0, 'to' => '', 'message' => sprintf( __( 'No form "%s" is declared.', 'rocinante' ), $form_id ) );
+        return array( 'ok' => false, 'sent' => 0, 'total' => 0, 'to' => '', 'message' => sprintf( __( 'There is no form "%s".', 'rocinante' ), $form_id ) );
     }
 
     $to = sanitize_email( (string) $to );
@@ -708,13 +738,27 @@ function roci_form_send_autoreply_preview( $form_id, $to = '' ) {
 /**
  * admin-post.php?action=roci_mail_preview&roci_form={id} — the Mail tab's
  * "Send me a preview". Nonce + manage_options; the result is shown on the tab.
+ * 1.4.0: with roci_form_post={post ID}, the last saved version of that form, from
+ * its edit screen and back to it; it goes to whoever asks, not to the business.
  */
 function roci_form_autoreply_handle_preview() {
-    if ( ! current_user_can( 'manage_options' ) ) {
+    $post_id = isset( $_GET['roci_form_post'] ) ? absint( $_GET['roci_form_post'] ) : 0;
+
+    if ( ! ( $post_id ? roci_forms_can_edit() : current_user_can( 'manage_options' ) ) ) {
         wp_die( esc_html__( 'You are not allowed to do that.', 'rocinante' ), 403 );
     }
 
     check_admin_referer( 'roci_mail_preview', '_roci_mail_preview_nonce' );
+
+    if ( $post_id ) {
+        $form = roci_form_from_post( $post_id );
+        if ( ! $form ) {
+            wp_die( esc_html__( 'There is no such form.', 'rocinante' ), 404 );
+        }
+        set_transient( 'roci_form_note_' . get_current_user_id(), roci_form_send_autoreply_preview( $form, wp_get_current_user()->user_email ), MINUTE_IN_SECONDS );
+        wp_safe_redirect( roci_form_edit_url( $post_id, array( 'done' => 'reply-preview' ) ) );
+        exit;
+    }
 
     $form_id = isset( $_GET['roci_form'] ) ? sanitize_key( wp_unslash( $_GET['roci_form'] ) ) : '';
     $result  = roci_form_send_autoreply_preview( $form_id );
@@ -740,14 +784,14 @@ function roci_form_autoreply_mail_section() {
     ?>
     <h2 class="roci-section-title"><?php esc_html_e( 'Auto-replies (visitor confirmations)', 'rocinante' ); ?></h2>
     <?php if ( ! $forms ) : ?>
-        <p class="roci-note"><?php esc_html_e( 'No forms are declared.', 'rocinante' ); ?></p>
+        <p class="roci-note"><?php esc_html_e( 'No forms yet. Forms are made in Theme Settings → Forms, or in code.', 'rocinante' ); ?></p>
         <?php return; ?>
     <?php endif; ?>
-    <p class="roci-note"><?php esc_html_e( 'The wording lives in the theme\'s code; this is a read-only preview. {name} is shown as "Ana" here. Auto-replies are sent once per address per form per 24 hours, only for accepted submissions. A form can add the visitor\'s own answers; longer messages and links are never repeated.', 'rocinante' ); ?></p>
+    <p class="roci-note"><?php esc_html_e( 'This is a read-only preview. Forms are made in Theme Settings → Forms, or in code; code wins on a shared id. {name} is shown as "Ana" here. Auto-replies are sent once per address per form per 24 hours, only for accepted submissions. A form can add the visitor\'s own answers; longer messages and links are never repeated.', 'rocinante' ); ?></p>
     <?php wp_nonce_field( 'roci_mail_preview', '_roci_mail_preview_nonce' ); ?>
     <?php foreach ( $forms as $form ) : ?>
         <?php $values = roci_form_autoreply_sample_values( $form ); ?>
-        <h3 style="margin:24px 0 8px;"><?php echo esc_html( $form['label'] ); ?> <code style="font-weight:400;"><?php echo esc_html( $form['id'] ); ?></code></h3>
+        <h3 style="margin:24px 0 8px;"><?php echo esc_html( $form['label'] ); ?> <code style="font-weight:400;"><?php echo esc_html( $form['id'] ); ?></code><?php if ( ! empty( $form['post_id'] ) ) : ?> <a style="font-weight:400;font-size:13px;" href="<?php echo esc_url( roci_form_edit_url( $form['post_id'] ) ); ?>"><?php esc_html_e( 'Edit', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $form['label'] ); ?></span></a><?php endif; ?></h3>
         <p>
             <strong><?php echo $form['autoreply_enabled'] ? esc_html__( 'Auto-reply: on', 'rocinante' ) : esc_html__( 'Auto-reply: off', 'rocinante' ); ?></strong>
             · <?php

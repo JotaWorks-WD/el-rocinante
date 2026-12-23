@@ -1,8 +1,11 @@
 <?php
 /**
- * Forms — the registry: forms are declared in code by the child
+ * Forms — the registry: every form of the site, from code and from wp-admin
  *
- * A child declares its forms on the roci_forms filter, at FILE SCOPE in its
+ * Forms are made in Theme Settings → Forms (forms-store.php, 1.5.0), or in code;
+ * code wins on a shared id. Both go through roci_forms_normalise_form().
+ *
+ * IN CODE: a child declares its forms on the roci_forms filter, at FILE SCOPE in its
  * functions.php (the result is memoised per request — a filter added after
  * the first read is ignored, the same trap as the post-type providers):
  *
@@ -92,9 +95,15 @@
  * autoreply_entries, autoreply_booked_from, held_alert; a notice for a tag that
  * names no field of the form.
  *
+ * 1.5.0 (8.37.0) — published admin forms are merged after the filter; the
+ * cleaning of one form is roci_forms_normalise_form(), shared by both. More
+ * WP_DEBUG notices, nothing else, for a form in code: a line break in a label or
+ * a subject, the email role on another type, a variant value that is not an
+ * option, an auto-reply without a subject or a body.
+ *
  * File:    inc/forms/forms-registry.php
- * Version: 1.4.0
- * Updated: 2026-12-22
+ * Version: 1.5.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -115,11 +124,13 @@ function roci_forms_field_types() {
 /**
  * roci_get_forms()
  *
- * Every form the child declared, normalised. Memoised per request; array()
- * when the module is off.
+ * Every usable form, normalised: the child's (roci_forms), then the published
+ * ones from wp-admin whose id is not taken. Memoised per request; array() when
+ * the module is off.
  *
  * Each form: label, fields (normalised), submit_label, success_message,
- * recipient, subject, notices (WP_DEBUG messages about dropped fields).
+ * recipient, subject, notices (WP_DEBUG messages about dropped fields), origin
+ * ('code' | 'admin') and post_id (an admin form's post, else 0).
  *
  * @return array<string, array>
  */
@@ -151,103 +162,254 @@ function roci_get_forms() {
             continue;
         }
 
-        $notices = array();
-        $fields  = array();
-        $roles   = array();
+        $made = roci_forms_normalise_form( $id, $form );
 
-        foreach ( isset( $form['fields'] ) && is_array( $form['fields'] ) ? $form['fields'] : array() as $field ) {
-            $field = roci_forms_normalise_field( $field, $notices );
-
-            if ( ! $field ) {
-                continue;
-            }
-            if ( isset( $fields[ $field['id'] ] ) ) {
-                $notices[] = sprintf( 'roci_forms: field "%s" in form "%s" is declared twice; the second was dropped.', $field['id'], $id );
-                continue;
-            }
-            if ( '' !== $field['role'] ) {
-                if ( isset( $roles[ $field['role'] ] ) ) {
-                    $notices[] = sprintf( 'roci_forms: role "%s" in form "%s" is already on "%s"; dropped from "%s".', $field['role'], $id, $roles[ $field['role'] ], $field['id'] );
-                    $field['role'] = '';
-                } else {
-                    $roles[ $field['role'] ] = $field['id'];
-                }
-            }
-
-            $fields[ $field['id'] ] = $field;
+        if ( $made ) {
+            $forms[ $id ] = $made;
         }
+    }
 
-        if ( ! $fields ) {
-            continue;
-        }
+    // 1.5.0: the forms made in wp-admin. Code wins on a shared id.
+    if ( function_exists( 'roci_forms_admin_definitions' ) ) {
+        foreach ( roci_forms_admin_definitions() as $id => $form ) {
+            $made = isset( $forms[ $id ] ) ? null : roci_forms_normalise_form( $id, $form );
 
-        // 1.3.0: without a required email field a reply to the notification
-        // can go to the site's own address instead of the visitor.
-        if ( ! isset( $roles['email'] ) || ! $fields[ $roles['email'] ]['required'] ) {
-            $notices[] = sprintf( 'roci_forms: form "%s" has no required field with role "email": its notification may have no Reply-To, and the visitor may get no confirmation.', $id );
-        }
-
-        $label = isset( $form['label'] ) && '' !== trim( (string) $form['label'] ) ? trim( (string) $form['label'] ) : $id;
-
-        // Auto-reply variants (8.2.0): each needs a field of THIS form and at
-        // least one value; anything else is dropped with a notice.
-        $variants = array();
-        foreach ( isset( $form['autoreply_variants'] ) && is_array( $form['autoreply_variants'] ) ? $form['autoreply_variants'] : array() as $variant ) {
-            $field  = is_array( $variant ) && isset( $variant['field'] ) ? sanitize_key( (string) $variant['field'] ) : '';
-            $values = is_array( $variant ) && isset( $variant['values'] ) ? array_values( array_filter( array_map( 'strval', (array) $variant['values'] ), 'strlen' ) ) : array();
-
-            if ( '' === $field || ! isset( $fields[ $field ] ) || ! $values ) {
-                $notices[] = sprintf( 'roci_forms: an auto-reply variant in form "%s" needs a field of the form and at least one value; it was dropped.', $id );
-                continue;
-            }
-
-            $variants[] = array(
-                'field'           => $field,
-                'values'          => $values,
-                'subject'         => isset( $variant['subject'] ) ? trim( (string) $variant['subject'] ) : '',
-                'body'            => isset( $variant['body'] ) ? trim( (string) $variant['body'] ) : '',
-                'success_message' => isset( $variant['success_message'] ) ? trim( (string) $variant['success_message'] ) : '',
-            );
-        }
-
-        // 1.4.0: each address list as "a@…, b@…".
-        $addresses = array();
-        foreach ( array( 'recipient', 'cc', 'bcc' ) as $key ) {
-            $bad               = array();
-            $addresses[ $key ] = implode( ', ', roci_forms_address_list( isset( $form[ $key ] ) ? $form[ $key ] : '', $bad ) );
-            foreach ( $bad as $address ) {
-                $notices[] = sprintf( 'roci_forms: form "%s": "%s" in %s is not a valid email address and was dropped.', $id, $address, $key );
+            if ( $made ) {
+                $forms[ $id ] = array( 'origin' => 'admin', 'post_id' => (int) $form['post_id'] ) + $made;
             }
         }
-
-        foreach ( roci_forms_unknown_tags( $form, $variants, $fields ) as $tag ) {
-            $notices[] = sprintf( 'roci_forms: form "%s" uses the tag %s, but has no field for it.', $id, $tag );
-        }
-
-        $forms[ $id ] = array(
-            'id'              => $id,
-            'label'           => $label,
-            'fields'          => $fields,
-            'roles'           => $roles,
-            'submit_label'    => isset( $form['submit_label'] ) && '' !== trim( (string) $form['submit_label'] ) ? trim( (string) $form['submit_label'] ) : __( 'Send', 'rocinante' ),
-            'success_message' => isset( $form['success_message'] ) && '' !== trim( (string) $form['success_message'] ) ? trim( (string) $form['success_message'] ) : __( 'Thank you — your message has been sent.', 'rocinante' ),
-            'recipient'       => $addresses['recipient'],
-            'cc'              => $addresses['cc'],
-            'bcc'             => $addresses['bcc'],
-            'subject'         => isset( $form['subject'] ) ? trim( (string) $form['subject'] ) : '',
-            'reply_window'    => isset( $form['reply_window'] ) ? trim( (string) $form['reply_window'] ) : '',
-            'autoreply_enabled'  => ! empty( $form['autoreply_enabled'] ),
-            'autoreply_subject'  => isset( $form['autoreply_subject'] ) ? trim( (string) $form['autoreply_subject'] ) : '',
-            'autoreply_body'     => isset( $form['autoreply_body'] ) ? trim( (string) $form['autoreply_body'] ) : '',
-            'autoreply_variants' => $variants,
-            'autoreply_entries'     => ! empty( $form['autoreply_entries'] ),
-            'autoreply_booked_from' => ! empty( $form['autoreply_booked_from'] ),
-            'held_alert'      => ! empty( $form['held_alert'] ),
-            'notices'         => $notices,
-        );
     }
 
     return $forms;
+}
+
+/**
+ * roci_forms_normalise_form()
+ *
+ * (internal, 1.5.0) One form, from code or from wp-admin, cleaned: the shape every
+ * reader uses. null when no field is usable.
+ *
+ * @param  string $id   Already sanitize_key()'d.
+ * @param  array  $form
+ * @return array|null
+ */
+function roci_forms_normalise_form( $id, $form ) {
+    $notices = array();
+    $fields  = array();
+    $roles   = array();
+
+    foreach ( isset( $form['fields'] ) && is_array( $form['fields'] ) ? $form['fields'] : array() as $field ) {
+        $field = roci_forms_normalise_field( $field, $notices );
+
+        if ( ! $field ) {
+            continue;
+        }
+        if ( isset( $fields[ $field['id'] ] ) ) {
+            $notices[] = sprintf( 'roci_forms: field "%s" in form "%s" is declared twice; the second was dropped.', $field['id'], $id );
+            continue;
+        }
+        if ( '' !== $field['role'] ) {
+            if ( isset( $roles[ $field['role'] ] ) ) {
+                $notices[] = sprintf( 'roci_forms: role "%s" in form "%s" is already on "%s"; dropped from "%s".', $field['role'], $id, $roles[ $field['role'] ], $field['id'] );
+                $field['role'] = '';
+            } else {
+                $roles[ $field['role'] ] = $field['id'];
+            }
+        }
+
+        $fields[ $field['id'] ] = $field;
+    }
+
+    if ( ! $fields ) {
+        return null;
+    }
+
+    // 1.3.0: without a required email field a reply to the notification
+    // can go to the site's own address instead of the visitor.
+    if ( ! isset( $roles['email'] ) || ! $fields[ $roles['email'] ]['required'] ) {
+        $notices[] = sprintf( 'roci_forms: form "%s" has no required field with role "email": its notification may have no Reply-To, and the visitor may get no confirmation.', $id );
+    }
+
+    $label = isset( $form['label'] ) && '' !== trim( (string) $form['label'] ) ? trim( (string) $form['label'] ) : $id;
+
+    // Auto-reply variants (8.2.0): each needs a field of THIS form and at
+    // least one value; anything else is dropped with a notice.
+    $variants = array();
+    foreach ( isset( $form['autoreply_variants'] ) && is_array( $form['autoreply_variants'] ) ? $form['autoreply_variants'] : array() as $variant ) {
+        $field  = is_array( $variant ) && isset( $variant['field'] ) ? sanitize_key( (string) $variant['field'] ) : '';
+        $values = is_array( $variant ) && isset( $variant['values'] ) ? array_values( array_filter( array_map( 'strval', (array) $variant['values'] ), 'strlen' ) ) : array();
+
+        if ( '' === $field || ! isset( $fields[ $field ] ) || ! $values ) {
+            $notices[] = sprintf( 'roci_forms: an auto-reply variant in form "%s" needs a field of the form and at least one value; it was dropped.', $id );
+            continue;
+        }
+
+        $variants[] = array(
+            'field'           => $field,
+            'values'          => $values,
+            'subject'         => isset( $variant['subject'] ) ? trim( (string) $variant['subject'] ) : '',
+            'body'            => isset( $variant['body'] ) ? trim( (string) $variant['body'] ) : '',
+            'success_message' => isset( $variant['success_message'] ) ? trim( (string) $variant['success_message'] ) : '',
+        );
+    }
+
+    // 1.4.0: each address list as "a@…, b@…".
+    $addresses = array();
+    foreach ( array( 'recipient', 'cc', 'bcc' ) as $key ) {
+        $bad               = array();
+        $addresses[ $key ] = implode( ', ', roci_forms_address_list( isset( $form[ $key ] ) ? $form[ $key ] : '', $bad ) );
+        foreach ( $bad as $address ) {
+            $notices[] = sprintf( 'roci_forms: form "%s": "%s" in %s is not a valid email address and was dropped.', $id, $address, $key );
+        }
+    }
+
+    foreach ( roci_forms_unknown_tags( $form, $variants, $fields ) as $tag ) {
+        $notices[] = sprintf( 'roci_forms: form "%s" uses the tag %s, but has no field for it.', $id, $tag );
+    }
+
+    foreach ( roci_forms_soft_notices( $form, $fields, $roles, $variants ) as $notice ) {
+        $notices[] = sprintf( 'roci_forms: form "%s": %s', $id, $notice );
+    }
+
+    return array(
+        'id'              => $id,
+        'label'           => $label,
+        'fields'          => $fields,
+        'roles'           => $roles,
+        'submit_label'    => isset( $form['submit_label'] ) && '' !== trim( (string) $form['submit_label'] ) ? trim( (string) $form['submit_label'] ) : __( 'Send', 'rocinante' ),
+        'success_message' => isset( $form['success_message'] ) && '' !== trim( (string) $form['success_message'] ) ? trim( (string) $form['success_message'] ) : __( 'Thank you — your message has been sent.', 'rocinante' ),
+        'recipient'       => $addresses['recipient'],
+        'cc'              => $addresses['cc'],
+        'bcc'             => $addresses['bcc'],
+        'subject'         => isset( $form['subject'] ) ? trim( (string) $form['subject'] ) : '',
+        'reply_window'    => isset( $form['reply_window'] ) ? trim( (string) $form['reply_window'] ) : '',
+        'autoreply_enabled'  => ! empty( $form['autoreply_enabled'] ),
+        'autoreply_subject'  => isset( $form['autoreply_subject'] ) ? trim( (string) $form['autoreply_subject'] ) : '',
+        'autoreply_body'     => isset( $form['autoreply_body'] ) ? trim( (string) $form['autoreply_body'] ) : '',
+        'autoreply_variants' => $variants,
+        'autoreply_entries'     => ! empty( $form['autoreply_entries'] ),
+        'autoreply_booked_from' => ! empty( $form['autoreply_booked_from'] ),
+        'held_alert'      => ! empty( $form['held_alert'] ),
+        'notices'         => $notices,
+        'origin'          => 'code',
+        'post_id'         => 0,
+    );
+}
+
+/**
+ * roci_forms_soft_notices()
+ *
+ * (internal, 1.5.0) What the form editor refuses but a form in code may still do,
+ * for WP_DEBUG only: nothing is changed.
+ *
+ * @param  array $form     The declared form.
+ * @param  array $fields   Normalised.
+ * @param  array $roles
+ * @param  array $variants Normalised.
+ * @return string[]
+ */
+function roci_forms_soft_notices( $form, $fields, $roles, $variants ) {
+    $out   = array();
+    $lines = array();
+
+    foreach ( array( 'label', 'submit_label', 'subject', 'autoreply_subject' ) as $key ) {
+        $lines[ $key ] = isset( $form[ $key ] ) && is_scalar( $form[ $key ] ) ? trim( (string) $form[ $key ] ) : '';
+    }
+    foreach ( $fields as $field_id => $field ) {
+        $lines[ 'the label of "' . $field_id . '"' ] = $field['label'];
+    }
+    foreach ( $variants as $i => $variant ) {
+        $lines[ 'the subject of variant ' . ( $i + 1 ) ] = $variant['subject'];
+    }
+    foreach ( $lines as $where => $text ) {
+        if ( preg_match( '/[\r\n]/', $text ) ) {
+            $out[] = sprintf( '%s contains a line break.', $where );
+        }
+    }
+
+    if ( isset( $roles['email'] ) && 'email' !== $fields[ $roles['email'] ]['type'] ) {
+        $out[] = sprintf( 'the role "email" is on "%s", which is not an email field.', $roles['email'] );
+    }
+
+    foreach ( $variants as $i => $variant ) {
+        $field   = $fields[ $variant['field'] ];
+        $options = $field['options'] ? array_map( 'strval', array_keys( $field['options'] ) ) : ( 'checkbox' === $field['type'] ? array( '1' ) : null );
+        foreach ( null === $options ? array() : array_diff( $variant['values'], $options ) as $value ) {
+            $out[] = sprintf( 'variant %d uses "%s", which is not an option of "%s".', $i + 1, $value, $variant['field'] );
+        }
+    }
+
+    foreach ( roci_forms_empty_replies( $form, $variants ) as $which ) {
+        $out[] = sprintf( 'the auto-reply is on, but %s has no subject or no body, so it is not sent.', $which );
+    }
+
+    return $out;
+}
+
+/**
+ * roci_forms_empty_replies()
+ *
+ * (internal, 1.5.0) The replies of a form with its auto-reply on that cannot be
+ * sent, for want of a subject or a body. array() when it is off.
+ *
+ * @param  array $form
+ * @param  array $variants
+ * @return string[] 'the default reply', 'variant 1' …
+ */
+function roci_forms_empty_replies( $form, $variants ) {
+    if ( empty( $form['autoreply_enabled'] ) ) {
+        return array();
+    }
+
+    $out     = array();
+    $replies = array( 'the default reply' => array(
+        isset( $form['autoreply_subject'] ) ? $form['autoreply_subject'] : '',
+        isset( $form['autoreply_body'] ) ? $form['autoreply_body'] : '',
+    ) );
+    foreach ( $variants as $i => $variant ) {
+        $replies[ 'variant ' . ( $i + 1 ) ] = array( $variant['subject'], $variant['body'] );
+    }
+    foreach ( $replies as $which => $reply ) {
+        if ( '' === trim( (string) $reply[0] ) || '' === trim( (string) $reply[1] ) ) {
+            $out[] = $which;
+        }
+    }
+
+    return $out;
+}
+
+/**
+ * roci_forms_one_line()
+ *
+ * (1.5.0) A text that must stay on one line (a label, an email subject): line
+ * breaks and other control characters become one space. A clean text comes back
+ * unchanged.
+ *
+ * @param  string $text
+ * @return string
+ */
+function roci_forms_one_line( $text ) {
+    $text = (string) $text;
+
+    return preg_match( '/[\x00-\x1F\x7F]/', $text ) ? trim( (string) preg_replace( '/\s*[\x00-\x1F\x7F]+\s*/', ' ', $text ) ) : $text;
+}
+
+/**
+ * roci_forms_reserved_id()
+ *
+ * (internal, 1.5.0) Whether a field id would repeat an id the form prints itself:
+ * 'own' (hp, errors, success, intro, *-help, *-error), 'group' (*--group,
+ * *--{number}), or ''.
+ *
+ * @param  string $id
+ * @return string
+ */
+function roci_forms_reserved_id( $id ) {
+    if ( in_array( $id, array( 'hp', 'errors', 'success', 'intro' ), true ) || preg_match( '/-(help|error)$/', $id ) ) {
+        return 'own';
+    }
+
+    return preg_match( '/--(group|\d+)$/', $id ) ? 'group' : '';
 }
 
 /**
@@ -354,12 +516,12 @@ function roci_forms_normalise_field( $field, &$notices ) {
     // 1.1.2 (8.23.3): a field's control is roci-form-{form}-{id}, so an id
     // that equals one of the form's own (hp, errors, success; intro since
     // 1.2.0) or another field's -help / -error id would render a duplicate id.
-    if ( in_array( $id, array( 'hp', 'errors', 'success', 'intro' ), true ) || preg_match( '/-(help|error)$/', $id ) ) {
+    if ( 'own' === roci_forms_reserved_id( $id ) ) {
         $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (hp, errors, success, intro, or ending in -help / -error) and the field was dropped.', $id );
         return null;
     }
     // 1.3.0: a radio / checkbox group's own ids ({id}--group, {id}--2 …).
-    if ( preg_match( '/--(group|\d+)$/', $id ) ) {
+    if ( 'group' === roci_forms_reserved_id( $id ) ) {
         $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (ending in --group or --{number}) and the field was dropped.', $id );
         return null;
     }

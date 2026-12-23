@@ -62,9 +62,11 @@
  * last, filled last under the cap) and roci_llms_page_order (pages listed
  * first). With neither filter hooked the output is byte-identical to 1.1.0.
  *
+ * 1.2.1 (El Rocinante 8.37.0): roci_form never appears either.
+ *
  * File:    inc/llms-txt.php
- * Version: 1.2.0
- * Updated: 2026-12-15
+ * Version: 1.2.1
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -96,13 +98,13 @@ function roci_llms_txt_enabled() {
 /**
  * roci_llms_txt_excluded_types()
  *
- * Internal. Types never listed: media files and the forms module's private
- * submissions.
+ * Internal. Types never listed: media files, and the forms module's private
+ * submissions and form definitions.
  *
  * @return string[]
  */
 function roci_llms_txt_excluded_types() {
-    return array( 'attachment', 'roci_submission' );
+    return array( 'attachment', 'roci_submission', 'roci_form' );
 }
 
 /**

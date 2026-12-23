@@ -28,13 +28,15 @@
  *   'dark-mode'    the colour mode changed (inc/dark-mode.php)
  *   'llms-txt'     Theme Settings → SEO saved (inc/llms-txt.php)
  *   'redirect'     a redirect added or deleted (inc/404-log/redirects.php, 8.17.0)
+ *   'forms'        a form saved, trashed or deleted (inc/forms/forms-store.php, 8.37.0)
  *   'all'          the default, for a caller with no more specific reason
  *
  * 1.0.1 (8.17.0): the 'redirect' context listed. Code unchanged.
+ * 1.0.3 (8.37.0): the 'forms' context listed. Code unchanged.
  *
  * File:    inc/cache-purge.php
- * Version: 1.0.2
- * Updated: 2026-12-10
+ * Version: 1.0.3
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */

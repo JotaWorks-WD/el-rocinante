@@ -84,7 +84,9 @@ A message the provider accepted and then bounced is not in the list: check the p
 
 ## Forms
 
-A child theme that declares `add_theme_support( 'roci-forms' )` lists its forms on the `roci_forms` filter and places one with `[roci_form id="…"]`. The full contract is in `inc/forms/forms-registry.php`. Field types (the ones below `select` since **8.33.0**):
+A child theme that declares `add_theme_support( 'roci-forms' )` has forms. **Forms are made in Theme Settings → Forms (8.37.0), or in code; code wins on a shared id.** Place one with `[roci_form id="…"]`.
+
+In code, a form is listed on the `roci_forms` filter. The full contract is in `inc/forms/forms-registry.php`. Field types (the ones below `select` since **8.33.0**):
 
 | Type | Extra keys | Notes |
 |---|---|---|

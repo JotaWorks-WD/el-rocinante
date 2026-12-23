@@ -81,9 +81,12 @@
  * value reads (option labels, Yes / No, the site's date format); the details box
  * prints it.
  *
+ * 1.7.0 (8.37.0) — the Form filter and column also know the forms made in wp-admin
+ * that are not live (draft, trash), so their entries can still be found.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.6.0
- * Updated: 2026-12-22
+ * Version: 1.7.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -374,7 +377,8 @@ function roci_submission_column( $column, $post_id ) {
         case 'roci_form':
             $form_id = (string) get_post_meta( $post_id, '_roci_form_id', true );
             $form    = roci_get_form( $form_id );
-            echo esc_html( $form ? $form['label'] : $form_id );
+            $labels  = $form ? array() : roci_forms_admin_labels();
+            echo esc_html( $form ? $form['label'] : ( isset( $labels[ $form_id ] ) ? $labels[ $form_id ] : $form_id ) );
             break;
 
         case 'roci_name':
@@ -468,8 +472,8 @@ function roci_submission_filter_dropdown( $post_type ) {
     <label class="screen-reader-text" for="roci-form-filter"><?php esc_html_e( 'Filter by form', 'rocinante' ); ?></label>
     <select name="roci_form" id="roci-form-filter">
         <option value=""><?php esc_html_e( 'All forms', 'rocinante' ); ?></option>
-        <?php foreach ( roci_get_forms() as $form ) : ?>
-            <option value="<?php echo esc_attr( $form['id'] ); ?>" <?php selected( $current, $form['id'] ); ?>><?php echo esc_html( $form['label'] ); ?></option>
+        <?php foreach ( wp_list_pluck( roci_get_forms(), 'label' ) + roci_forms_admin_labels() as $id => $label ) : ?>
+            <option value="<?php echo esc_attr( $id ); ?>" <?php selected( $current, (string) $id ); ?>><?php echo esc_html( $label ); ?></option>
         <?php endforeach; ?>
     </select>
     <?php

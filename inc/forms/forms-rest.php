@@ -25,7 +25,8 @@
  *        (8.32.1: true = passed and stored) differs, for the conversion event
  *   422  { ok: false, lead: false, form, errors: { field id: message }, notes: [ … ],
  *          summary: "There are 2 problems with your message" }
- *   404  { ok: false, code: "roci_form_unknown" }
+ *   404  { ok: false, code: "roci_form_unknown", … as a 422, the message in notes }
+ *   403  the same, code "roci_form_preview": sent from a form preview
  *
  * PUBLIC AND UNCACHEABLE: no auth (an anonymous contact form; no nonce, like
  * the page POST — decision D4). Every reply sends no-cache headers,
@@ -52,9 +53,12 @@
  *
  * 1.5.1 (8.34.0) — the source page also loses roci_at.
  *
+ * 1.6.0 (8.37.0) — the reply for an unknown form carries a message, in the shape
+ * of a 422, so forms.js shows it in place; a send from a form preview is refused.
+ *
  * File:    inc/forms/forms-rest.php
- * Version: 1.5.1
- * Updated: 2026-12-22
+ * Version: 1.6.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -96,12 +100,23 @@ function roci_forms_rest_submit( $request ) {
 
     $form = roci_get_form( (string) $request['id'] );
 
-    if ( ! $form ) {
-        return roci_forms_rest_response( array( 'ok' => false, 'code' => 'roci_form_unknown' ), 404 );
-    }
-
     // The REST server has already unslashed the body params.
-    $params = (array) $request->get_body_params();
+    $params  = (array) $request->get_body_params();
+    $from    = isset( $params['roci_source'] ) && is_scalar( $params['roci_source'] ) ? (string) $params['roci_source'] : '';
+    $preview = false !== strpos( $from, 'roci_form_preview=' );
+
+    if ( ! $form || $preview ) {
+        return roci_forms_rest_response( array(
+            'ok'      => false,
+            'code'    => $form ? 'roci_form_preview' : 'roci_form_unknown',
+            'lead'    => false,
+            'form'    => sanitize_key( (string) $request['id'] ),
+            'errors'  => (object) array(),
+            'lines'   => (object) array(),
+            'notes'   => array( roci_form_string( $form ? 'preview' : 'unavailable' ) ),
+            'summary' => roci_form_string( 'not_sent_title' ),
+        ), $form ? 403 : 404 );
+    }
 
     $outcome = roci_process_form_submission(
         $form,
@@ -112,7 +127,7 @@ function roci_forms_rest_submit( $request ) {
             'elapsed_ms' => isset( $params['roci_elapsed_ms'] ) ? $params['roci_elapsed_ms'] : null,
         ),
         true,
-        roci_forms_rest_source( isset( $params['roci_source'] ) && is_scalar( $params['roci_source'] ) ? (string) $params['roci_source'] : '' )
+        roci_forms_rest_source( $from )
     );
 
     if ( 'error' === $outcome['status'] ) {

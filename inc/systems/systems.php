@@ -30,9 +30,12 @@
  * roci_systems_site_health_script() makes them headings and adds the lights.
  * wp roci systems prints a deck line before each group instead of a table.
  *
+ * 1.2.0 (8.37.0) — the Forms row: where the forms are made, and what is missing in
+ * one (an address, a required email field, an auto-reply's text).
+ *
  * File:    inc/systems/systems.php
- * Version: 1.1.0
- * Updated: 2026-12-22
+ * Version: 1.2.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -168,7 +171,12 @@ function roci_systems_topbar() {
 
 // ------------------------------------------------------------------- Comms ---
 
-/** (internal) */
+/**
+ * roci_systems_forms()
+ *
+ * (internal) What needs attention first, then the information. Counts only: never
+ * an address.
+ */
 function roci_systems_forms() {
     if ( ! roci_forms_enabled() ) {
         return roci_systems_flag_off();
@@ -176,8 +184,13 @@ function roci_systems_forms() {
 
     $forms = roci_get_forms();
     $lost  = 0;
+    $mute  = 0;
+    $empty = 0;
     foreach ( $forms as $form ) {
-        $lost += roci_form_recipients( $form ) ? 0 : 1;
+        $email  = isset( $form['roles']['email'] ) ? $form['fields'][ $form['roles']['email'] ] : null;
+        $lost  += roci_form_recipients( $form ) ? 0 : 1;
+        $mute  += $email && $email['required'] ? 0 : 1;
+        $empty += roci_forms_empty_replies( $form, $form['autoreply_variants'] ) ? 1 : 0;
     }
 
     $problems = array();
@@ -188,9 +201,70 @@ function roci_systems_forms() {
         /* translators: %d: number of forms. */
         $problems[] = sprintf( _n( '%d form has no valid address to send to.', '%d forms have no valid address to send to.', $lost, 'rocinante' ), $lost );
     }
+    if ( $mute ) {
+        /* translators: %d: number of forms. */
+        $problems[] = sprintf( _n( '%d form has no required email field, so a reply may not reach the visitor.', '%d forms have no required email field, so a reply may not reach the visitor.', $mute, 'rocinante' ), $mute );
+    }
+    if ( $empty ) {
+        /* translators: %d: number of forms. */
+        $problems[] = sprintf( _n( '%d form has its auto-reply on without a subject or a text, so it is not sent.', '%d forms have their auto-reply on without a subject or a text, so it is not sent.', $empty, 'rocinante' ), $empty );
+    }
 
     /* translators: %d: number of forms. */
-    return roci_systems_result( $problems, sprintf( _n( '%d form.', '%d forms.', count( $forms ), 'rocinante' ), count( $forms ) ) );
+    $row     = roci_systems_result( $problems, sprintf( _n( '%d form.', '%d forms.', count( $forms ), 'rocinante' ), count( $forms ) ) );
+    $row[1] .= ' ' . implode( ' ', roci_systems_forms_info( $forms ) );
+
+    return $row;
+}
+
+/**
+ * roci_systems_forms_info()
+ *
+ * (internal) What the Forms row adds for information: none of it is a fault.
+ *
+ * @param  array $forms roci_get_forms().
+ * @return string[]
+ */
+function roci_systems_forms_info( $forms ) {
+    $made    = array( 'code' => 0, 'admin' => 0 );
+    $default = 0;
+    $drafts  = 0;
+    $waiting = 0;
+    $quiet   = 0;
+    $stats   = roci_forms_entry_stats();
+    $since   = time() - 90 * DAY_IN_SECONDS;
+    $keeps   = roci_forms_retention_days(); // Deleted sooner, a submission proves nothing.
+
+    foreach ( roci_forms_admin_posts( array( 'publish', 'draft' ) ) as $post ) {
+        $definition = roci_form_definition( $post->ID );
+        if ( $definition ) {
+            $drafts  += 'draft' === $post->post_status ? 1 : 0;
+            $waiting += 'publish' === $post->post_status && roci_form_in_code( $definition['id'] ) ? 1 : 0;
+        }
+    }
+    foreach ( $forms as $id => $form ) {
+        $made[ $form['origin'] ]++;
+        $default += '' === $form['recipient'] ? 1 : 0;
+        $new      = $form['post_id'] && (int) get_post_time( 'U', true, $form['post_id'] ) > $since;
+        $quiet   += $new || ( isset( $stats[ $id ] ) && $stats[ $id ]['last'] > $since ) ? 0 : 1;
+    }
+
+    /* translators: 1: forms in code, 2: forms made in wp-admin, 3: drafts. */
+    $lines = array( sprintf( __( 'In code: %1$d. In Theme Settings → Forms: %2$d live, %3$d draft.', 'rocinante' ), $made['code'], $made['admin'], $drafts ) );
+    if ( $default ) {
+        /* translators: %d: number of forms. */
+        $lines[] = sprintf( _n( '%d form sends to the site\'s default address.', '%d forms send to the site\'s default address.', $default, 'rocinante' ), $default );
+    }
+    if ( $waiting ) {
+        /* translators: %d: number of forms. */
+        $lines[] = sprintf( _n( '%d copy is inactive, because the form is set in code.', '%d copies are inactive, because the forms are set in code.', $waiting, 'rocinante' ), $waiting );
+    }
+    if ( $quiet && ( ! $keeps || $keeps >= 90 ) ) {
+        /* translators: %d: number of forms. */
+        $lines[] = sprintf( _n( '%d form had no submission in 90 days.', '%d forms had no submission in 90 days.', $quiet, 'rocinante' ), $quiet );
+    }
+
+    return $lines;
 }
 
 /** (internal) SMTP, with the failure log as a sub-line. */

@@ -22,7 +22,14 @@
  *   antibot/            the bot-check providers (8.14.0): antibot.php
  *                       (ROCI_ANTIBOT_PROVIDER, roci_antibot(), the interface)
  *                       and one class each for turnstile, recaptcha_v3, none
- *   forms-registry.php  the roci_forms filter → roci_get_forms() / roci_get_form()
+ *   forms-registry.php  the roci_forms filter, then the forms made in wp-admin →
+ *                       roci_get_forms() / roci_get_form(); one cleaner for both
+ *   forms-store.php     (8.37.0) the roci_form post type: a form made in wp-admin,
+ *                       its ids, its trash, the page-cache purge
+ *   forms-editor.php    (8.37.0) the editor's rules: posted form → definition or
+ *                       errors, saving, duplicate / trash / delete
+ *   forms-screens.php   (8.37.0) Theme Settings → Forms and the edit screen
+ *   forms-preview.php   (8.37.0) ?roci_form_preview={post ID}: nothing is sent
  *   forms-render.php    [roci_form id="…"], the part's args, roci_form_classes
  *   forms-handler.php   the POST: honeypot, rate limit, Turnstile, validation,
  *                       store, mail, redirect — roci_process_form_submission(),
@@ -42,7 +49,8 @@
  *
  * A CHILD:
  *   1. add_theme_support( 'roci-forms' );            (after_setup_theme)
- *   2. add_filter( 'roci_forms', … );                (file scope — see forms-registry.php)
+ *   2. makes its forms in Theme Settings → Forms, or in code:
+ *      add_filter( 'roci_forms', … )                 (file scope — see forms-registry.php)
  *   3. [roci_form id="contact"] where the form goes  (content, or do_shortcode())
  *   4. styles the .roci-form BEM classes; may add its button class through
  *      roci_form_classes
@@ -76,9 +84,12 @@
  *
  * 1.6.0 (8.35.0) — requires forms-held-alert.php (the held-booking alert).
  *
+ * 1.7.0 (8.37.0) — requires the forms made in wp-admin: forms-store.php,
+ * forms-preview.php and, in wp-admin only, forms-editor.php and forms-screens.php.
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.6.0
- * Updated: 2026-12-22
+ * Version: 1.7.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -266,6 +277,8 @@ function roci_antibot_keys_hint( $provider ) {
 
 require_once get_template_directory() . '/inc/forms/antibot/antibot.php';
 require_once get_template_directory() . '/inc/forms/forms-registry.php';
+require_once get_template_directory() . '/inc/forms/forms-store.php';
+require_once get_template_directory() . '/inc/forms/forms-preview.php';
 require_once get_template_directory() . '/inc/forms/forms-render.php';
 require_once get_template_directory() . '/inc/forms/forms-handler.php';
 require_once get_template_directory() . '/inc/forms/forms-verdict.php';
@@ -275,3 +288,8 @@ require_once get_template_directory() . '/inc/forms/forms-cpt.php';
 require_once get_template_directory() . '/inc/forms/forms-review.php';
 require_once get_template_directory() . '/inc/forms/forms-held-alert.php';
 require_once get_template_directory() . '/inc/forms/forms-privacy.php';
+
+if ( is_admin() ) {
+    require_once get_template_directory() . '/inc/forms/forms-editor.php';
+    require_once get_template_directory() . '/inc/forms/forms-screens.php';
+}

@@ -15,9 +15,12 @@
  * 1.5.0 (8.36.0) — the SEO, Integrations and Mail tab labels carry their ship
  *                  name (roci_display_label()); the tab keys are unchanged.
  *
+ * 1.6.0 (8.37.0) — roci_settings_tab_saves( true, $tab ): false leaves out the Save
+ *                  button, for a tab with nothing to save (Forms).
+ *
  * File:    inc/theme-settings/settings-page.php
- * Version: 1.5.0
- * Updated: 2026-12-22
+ * Version: 1.6.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -38,6 +41,7 @@ defined( 'ABSPATH' ) || exit;
  * Filters dispatched:
  * - roci_settings_tabs — array of tab_id => label pairs; child themes
  *   may add tabs by appending to this array.
+ * - roci_settings_tab_saves — false for a tab without a Save button.
  */
 function roci_settings_page() {
 
@@ -154,7 +158,9 @@ function roci_settings_page() {
 
                 endswitch;
 
-                submit_button( __( 'Save Settings', 'rocinante' ) );
+                if ( apply_filters( 'roci_settings_tab_saves', true, $active_tab ) ) {
+                    submit_button( __( 'Save Settings', 'rocinante' ) );
+                }
                 ?>
             </form>
         </div>

@@ -14,9 +14,11 @@
  *
  * 1.1.0 (8.2.0) — roci_mail_tab_extra at the foot (the auto-reply previews).
  *
+ * 1.1.2 (8.37.0) — says where forms are made.
+ *
  * File:    inc/theme-settings/tabs/tab-mail.php
- * Version: 1.1.1
- * Updated: 2026-12-10
+ * Version: 1.1.2
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -99,7 +101,7 @@ $status_class = array(
         <th><label for="roci_mail_recipient"><?php esc_html_e( 'Form Notifications To', 'rocinante' ); ?></label></th>
         <td>
             <input type="email" name="roci_mail[recipient]" id="roci_mail_recipient" class="regular-text" value="<?php echo esc_attr( $recipient ); ?>" placeholder="<?php echo esc_attr( (string) get_option( 'admin_email' ) ); ?>">
-            <p class="roci-note"><?php esc_html_e( 'Where form submissions are emailed (unless a form names its own recipient in code). Separate from the From address. Empty → the earlier Forms setting, then Business → Email, then the site admin email.', 'rocinante' ); ?></p>
+            <p class="roci-note"><?php esc_html_e( 'Where form submissions are emailed (unless a form names its own recipient). Forms are made in Theme Settings → Forms, or in code; code wins on a shared id. Separate from the From address. Empty → the earlier Forms setting, then Business → Email, then the site admin email.', 'rocinante' ); ?></p>
             <p class="roci-note">
                 <?php
                 echo esc_html( '' !== $effective

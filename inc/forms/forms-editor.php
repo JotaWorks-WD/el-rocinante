@@ -1,0 +1,865 @@
+<?php
+/**
+ * Forms — the editor's rules: what is typed, what is wrong with it, what is saved
+ *
+ * wp-admin only. The screens are forms-screens.php; the storage forms-store.php.
+ *
+ * THE MODEL is what the edit screen shows: every value a string, fields and
+ * variants under row numbers, options as lines of text. It comes from the stored
+ * definition (roci_form_model()) or from the POST (roci_form_model_from_post()),
+ * so a save that is refused shows exactly what was typed.
+ *
+ * roci_form_validate() turns a model into a definition, or into errors, each with
+ * the control it belongs to. NOTHING IS DROPPED IN SILENCE: what the registry
+ * would leave out is an error here. A save with an error stores nothing, so a
+ * live form keeps working as it was. The result then goes through the registry's
+ * own cleaner, the one the site uses, and anything it still objects to is an error
+ * too.
+ *
+ * ⚠ Text is not run through sanitize_text_field(): it would eat "<" and "%20"
+ *   without a word. Everything is escaped where it is printed; control characters
+ *   are refused or removed.
+ *
+ * File:    inc/forms/forms-editor.php
+ * Version: 1.0.0
+ * Updated: 2026-12-23
+ *
+ * @package ElRocinante
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+
+// ============================================================
+// THE FIELD TYPES, AS THE EDITOR OFFERS THEM
+// ============================================================
+
+/**
+ * roci_form_field_kinds()
+ *
+ * The "Add field" list: every type of the registry, and two that are a text field
+ * with a role. Each: label, type, and the values a new one starts with.
+ *
+ * @return array<string, array{label: string, type: string, start: array}>
+ */
+function roci_form_field_kinds() {
+    return array(
+        'text'       => array( 'label' => __( 'Text, one line', 'rocinante' ), 'type' => 'text', 'start' => array() ),
+        'first_name' => array( 'label' => __( 'First name', 'rocinante' ), 'type' => 'text', 'start' => array( 'label' => __( 'First name', 'rocinante' ), 'role' => 'first_name', 'required' => '1', 'width' => 'half' ) ),
+        'last_name'  => array( 'label' => __( 'Last name', 'rocinante' ), 'type' => 'text', 'start' => array( 'label' => __( 'Last name', 'rocinante' ), 'role' => 'last_name', 'required' => '1', 'width' => 'half' ) ),
+        'email'      => array( 'label' => __( 'Email', 'rocinante' ), 'type' => 'email', 'start' => array( 'label' => __( 'Email', 'rocinante' ), 'role' => 'email', 'required' => '1' ) ),
+        'tel'        => array( 'label' => __( 'Phone', 'rocinante' ), 'type' => 'tel', 'start' => array( 'label' => __( 'Phone', 'rocinante' ) ) ),
+        'url'        => array( 'label' => __( 'Web address', 'rocinante' ), 'type' => 'url', 'start' => array( 'label' => __( 'Website', 'rocinante' ) ) ),
+        'textarea'   => array( 'label' => __( 'Text, several lines', 'rocinante' ), 'type' => 'textarea', 'start' => array() ),
+        'select'     => array( 'label' => __( 'Choice from a drop-down list', 'rocinante' ), 'type' => 'select', 'start' => array() ),
+        'radio'      => array( 'label' => __( 'One choice, all shown (radio buttons)', 'rocinante' ), 'type' => 'radio', 'start' => array() ),
+        'checkbox'   => array( 'label' => __( 'Tick boxes, or one box', 'rocinante' ), 'type' => 'checkbox', 'start' => array() ),
+        'date'       => array( 'label' => __( 'Date', 'rocinante' ), 'type' => 'date', 'start' => array() ),
+        'number'     => array( 'label' => __( 'Number', 'rocinante' ), 'type' => 'number', 'start' => array() ),
+        'hidden'     => array( 'label' => __( 'Hidden: the page it was sent from', 'rocinante' ), 'type' => 'hidden', 'start' => array( 'label' => __( 'Sent from', 'rocinante' ), 'source' => 'page_title' ) ),
+    );
+}
+
+/**
+ * roci_form_type_roles()
+ *
+ * The roles a type may have, role => label.
+ *
+ * @param  string $type
+ * @return array<string, string>
+ */
+function roci_form_type_roles( $type ) {
+    $roles = array(
+        'text'  => array(
+            'name'       => __( 'The visitor\'s full name', 'rocinante' ),
+            'first_name' => __( 'First name', 'rocinante' ),
+            'last_name'  => __( 'Last name', 'rocinante' ),
+        ),
+        'email' => array( 'email' => __( 'The visitor\'s email (replies go here)', 'rocinante' ) ),
+        'url'   => array( 'site' => __( 'The visitor\'s website', 'rocinante' ) ),
+    );
+
+    return isset( $roles[ $type ] ) ? $roles[ $type ] : array();
+}
+
+
+// ============================================================
+// THE MODEL
+// ============================================================
+
+/** (internal) A form's own keys: text on one line, text on several, switches. */
+function roci_form_model_keys( $kind ) {
+    $keys = array(
+        'line'   => array( 'id', 'label', 'submit_label', 'recipient', 'cc', 'bcc', 'subject', 'reply_window', 'autoreply_subject' ),
+        'text'   => array( 'success_message', 'autoreply_body' ),
+        'switch' => array( 'autoreply_enabled', 'autoreply_entries', 'autoreply_booked_from', 'held_alert' ),
+    );
+
+    return $keys[ $kind ];
+}
+
+/** (internal) A field's keys. */
+function roci_form_model_field_keys() {
+    return array( 'orig', 'type', 'id', 'label', 'required', 'help', 'options', 'role', 'maxlength', 'min', 'max', 'step', 'source', 'width' );
+}
+
+/** (internal) A posted value as text: \n line ends, no other control characters. */
+function roci_form_model_text( $value ) {
+    $value = is_scalar( $value ) ? wp_check_invalid_utf8( (string) $value ) : '';
+
+    return (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', str_replace( array( "\r\n", "\r" ), "\n", $value ) );
+}
+
+/**
+ * roci_form_model_from_post()
+ *
+ * @param  mixed $raw The posted roci_form_def, unslashed.
+ * @return array The model.
+ */
+function roci_form_model_from_post( $raw ) {
+    $raw   = is_array( $raw ) ? $raw : array();
+    $model = array( 'fields' => array(), 'variants' => array() );
+
+    foreach ( array_merge( roci_form_model_keys( 'line' ), roci_form_model_keys( 'text' ) ) as $key ) {
+        $model[ $key ] = trim( roci_form_model_text( isset( $raw[ $key ] ) ? $raw[ $key ] : '' ) );
+    }
+    foreach ( roci_form_model_keys( 'switch' ) as $key ) {
+        $model[ $key ] = empty( $raw[ $key ] ) ? '' : '1';
+    }
+
+    foreach ( isset( $raw['fields'] ) && is_array( $raw['fields'] ) ? $raw['fields'] : array() as $n => $row ) {
+        foreach ( roci_form_model_field_keys() as $key ) {
+            $model['fields'][ absint( $n ) ][ $key ] = trim( roci_form_model_text( is_array( $row ) && isset( $row[ $key ] ) ? $row[ $key ] : '' ) );
+        }
+    }
+    foreach ( isset( $raw['variants'] ) && is_array( $raw['variants'] ) ? $raw['variants'] : array() as $n => $row ) {
+        $row = is_array( $row ) ? $row : array();
+        foreach ( array( 'field', 'subject', 'body', 'success_message' ) as $key ) {
+            $model['variants'][ absint( $n ) ][ $key ] = trim( roci_form_model_text( isset( $row[ $key ] ) ? $row[ $key ] : '' ) );
+        }
+        $model['variants'][ absint( $n ) ]['values'] = array_values( array_filter( array_map( 'trim', array_map( 'roci_form_model_text', isset( $row['values'] ) ? (array) $row['values'] : array() ) ), 'strlen' ) );
+    }
+
+    return $model;
+}
+
+/**
+ * roci_form_model()
+ *
+ * A stored definition as the edit screen shows it.
+ *
+ * @param  array $definition
+ * @return array The model.
+ */
+function roci_form_model( $definition ) {
+    $raw  = $definition;
+    $rows = array();
+    $n    = 0;
+
+    $raw['fields'] = array();
+    foreach ( $definition['fields'] as $field ) {
+        $lines = array();
+        foreach ( isset( $field['options'] ) ? (array) $field['options'] : array() as $value => $label ) {
+            $lines[] = $value . ' | ' . $label;
+        }
+        $rows[ $field['id'] ] = ++$n;
+        $raw['fields'][ $n ]  = array( 'orig' => $field['id'], 'options' => implode( "\n", $lines ) ) + $field;
+    }
+
+    $raw['variants'] = array();
+    foreach ( isset( $definition['autoreply_variants'] ) ? $definition['autoreply_variants'] : array() as $i => $variant ) {
+        $raw['variants'][ $i + 1 ] = array( 'field' => isset( $rows[ $variant['field'] ] ) ? $rows[ $variant['field'] ] : '' ) + $variant;
+    }
+
+    return roci_form_model_from_post( $raw );
+}
+
+/**
+ * roci_form_new_definition()
+ *
+ * What a new form starts with: a name, an email and a message.
+ *
+ * @return array
+ */
+function roci_form_new_definition() {
+    return array(
+        'id'     => '',
+        'label'  => '',
+        'fields' => array(
+            array( 'id' => 'name', 'type' => 'text', 'label' => __( 'Your name', 'rocinante' ), 'required' => '1', 'role' => 'name' ),
+            array( 'id' => 'email', 'type' => 'email', 'label' => __( 'Email', 'rocinante' ), 'required' => '1', 'role' => 'email' ),
+            array( 'id' => 'message', 'type' => 'textarea', 'label' => __( 'Message', 'rocinante' ), 'required' => '1' ),
+        ),
+    );
+}
+
+/**
+ * roci_form_parse_options()
+ *
+ * "value | Label" lines, or a label alone (its value is then made from it).
+ *
+ * @param  string $text
+ * @return array[] Each: value, label, typed (whether the value was typed).
+ */
+function roci_form_parse_options( $text ) {
+    $rows = array();
+
+    foreach ( array_filter( array_map( 'trim', explode( "\n", $text ) ), 'strlen' ) as $line ) {
+        $parts = array_map( 'trim', explode( '|', $line, 2 ) );
+        $typed = 2 === count( $parts );
+        $label = $typed ? $parts[1] : $parts[0];
+        $value = $typed ? $parts[0] : trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( remove_accents( $label ) ) ), '-' );
+
+        // A label with no letter or digit WordPress can transliterate.
+        $rows[] = array( 'value' => '' === $value && ! $typed ? 'option-' . ( count( $rows ) + 1 ) : $value, 'label' => $label, 'typed' => $typed );
+    }
+
+    return $rows;
+}
+
+
+// ============================================================
+// THE RULES
+// ============================================================
+
+/**
+ * roci_form_validate()
+ *
+ * @param  array $model
+ * @param  int   $post_id 0 for a new form.
+ * @return array{definition: array, errors: array[], warnings: string[]} Each error:
+ *         at (the control, the end of its id), text.
+ */
+function roci_form_validate( $model, $post_id = 0 ) {
+    $saved    = $post_id ? roci_form_definition( $post_id ) : array();
+    $locked   = isset( $saved['locked'] ) ? (array) $saved['locked'] : array();
+    $errors   = array();
+    $warnings = array();
+    $err      = function ( $at, $text ) use ( &$errors ) {
+        $errors[] = array( 'at' => $at, 'text' => $text );
+    };
+    $line     = function ( $at, $text, $what ) use ( $err ) {
+        if ( false !== strpos( $text, "\n" ) ) {
+            /* translators: %s: which text, e.g. "The subject". */
+            $err( $at, sprintf( __( '%s must be on one line.', 'rocinante' ), $what ) );
+        }
+    };
+
+    // ---- the form
+    $def = array();
+    foreach ( array_merge( roci_form_model_keys( 'line' ), roci_form_model_keys( 'text' ) ) as $key ) {
+        $def[ $key ] = $model[ $key ];
+    }
+    foreach ( roci_form_model_keys( 'switch' ) as $key ) {
+        $def[ $key ] = '1' === $model[ $key ];
+    }
+
+    if ( '' === $def['label'] ) {
+        $err( 'label', __( 'Give the form a name.', 'rocinante' ) );
+    }
+    $line( 'label', $def['label'], __( 'The form\'s name', 'rocinante' ) );
+    $line( 'submit_label', $def['submit_label'], __( 'The button\'s text', 'rocinante' ) );
+    $line( 'subject', $def['subject'], __( 'The subject', 'rocinante' ) );
+    $line( 'reply_window', $def['reply_window'], __( 'The reply time', 'rocinante' ) );
+    $line( 'autoreply_subject', $def['autoreply_subject'], __( 'The auto-reply\'s subject', 'rocinante' ) );
+
+    if ( ! empty( $saved['live'] ) ) {
+        if ( '' !== $def['id'] && $def['id'] !== $saved['id'] ) {
+            /* translators: %s: the form's id. */
+            $err( 'id', sprintf( __( 'The form\'s id stays "%s": it has been published.', 'rocinante' ), $saved['id'] ) );
+        }
+        $def['id'] = $saved['id'];
+    } elseif ( '' === $def['id'] ) {
+        $def['id'] = roci_form_free_id( $def['label'], $post_id );
+    } else {
+        $problems = array(
+            'shape'   => __( 'The form\'s id takes small letters, digits, - and _, starts with a letter, and has 40 characters at most.', 'rocinante' ),
+            /* translators: %s: the form's id. */
+            'taken'   => __( 'Another form, or one in the trash, already has the id "%s".', 'rocinante' ),
+            /* translators: %s: the form's id. */
+            'entries' => __( 'The id "%s" has submissions from an earlier form, so it can\'t be used again.', 'rocinante' ),
+        );
+        $problem  = roci_form_id_problem( $def['id'], $post_id );
+        if ( '' !== $problem ) {
+            $err( 'id', sprintf( $problems[ $problem ], $def['id'] ) );
+        }
+    }
+
+    foreach ( array( 'recipient', 'cc', 'bcc' ) as $key ) {
+        $bad = array();
+        roci_forms_address_list( $def[ $key ], $bad );
+        foreach ( $bad as $address ) {
+            /* translators: %s: what was typed. */
+            $err( $key, sprintf( __( '"%s" is not a valid email address.', 'rocinante' ), $address ) );
+        }
+    }
+
+    // ---- the fields
+    $def['fields'] = roci_form_validate_fields( $model['fields'], $saved, $locked, $err, $line, $warnings );
+    if ( ! $model['fields'] ) {
+        $err( 'add', __( 'Add at least one field.', 'rocinante' ) );
+    }
+
+    // What the tags and the variants can name.
+    $known = array();
+    foreach ( $def['fields'] as $n => $field ) {
+        $known[ $field['id'] ] = $field + array( 'source' => '' );
+    }
+    $tags = function ( $at, $text ) use ( $err, $known ) {
+        foreach ( roci_forms_unknown_tags( array( 'subject' => $text ), array(), $known ) as $tag ) {
+            $err( $at, '{booked_from}' === $tag
+                ? __( '{booked_from} needs a hidden field that holds the page\'s title.', 'rocinante' )
+                /* translators: %s: a tag such as {field:date}. */
+                : sprintf( __( 'No field of this form has the id in %s.', 'rocinante' ), $tag ) );
+        }
+        foreach ( $known as $id => $field ) {
+            if ( false !== strpos( $text, '{field:' . $id . '}' ) && ! roci_form_field_in_tags( $field ) ) {
+                /* translators: 1: a tag such as {field:message}, 2: the field's label. */
+                $err( $at, sprintf( __( '%1$s can\'t be used: long texts, web addresses and page addresses are never put in a subject or a reply ("%2$s").', 'rocinante' ), '{field:' . $id . '}', $field['label'] ) );
+            }
+        }
+    };
+    if ( preg_match( '/\{(?:name|site_name|form_title|reply_window)\}/', $def['subject'], $found ) ) {
+        /* translators: %s: a tag such as {name}. */
+        $err( 'subject', sprintf( __( '%s works in the auto-reply only. Here, use {field:…} or {booked_from}.', 'rocinante' ), $found[0] ) );
+    }
+    $tags( 'subject', $def['subject'] );
+    $tags( 'autoreply_subject', $def['autoreply_subject'] );
+    $tags( 'autoreply_body', $def['autoreply_body'] );
+
+    // ---- the auto-reply
+    if ( $def['autoreply_enabled'] && '' === $def['autoreply_subject'] ) {
+        $err( 'autoreply_subject', __( 'The auto-reply is on, so it needs a subject.', 'rocinante' ) );
+    }
+    if ( $def['autoreply_enabled'] && '' === $def['autoreply_body'] ) {
+        $err( 'autoreply_body', __( 'The auto-reply is on, so it needs a text.', 'rocinante' ) );
+    }
+
+    $def['autoreply_variants'] = array();
+    $i                         = 0;
+    foreach ( $model['variants'] as $n => $row ) {
+        $at    = 'v' . $n . '-';
+        $field = isset( $def['fields'][ $row['field'] ] ) ? $def['fields'][ $row['field'] ] : null;
+        $i++;
+
+        if ( ! $field || ! in_array( $field['type'], array( 'select', 'radio', 'checkbox' ), true ) ) {
+            /* translators: %d: the variant's number. */
+            $err( $at . 'field', sprintf( __( 'Variant %d: choose the field that decides.', 'rocinante' ), $i ) );
+        }
+
+        // A box is posted as its value, or as its label while the value is still
+        // made from that label.
+        $options = $field && ! empty( $field['options'] ) ? $field['options'] : ( $field && 'checkbox' === $field['type'] ? array( '1' => '' ) : array() );
+        $values  = array();
+        foreach ( $row['values'] as $value ) {
+            $key = array_key_exists( $value, $options ) ? $value : array_search( $value, $options, true );
+            if ( false !== $key ) {
+                $values[] = (string) $key;
+            } elseif ( $field ) {
+                /* translators: 1: the variant's number, 2: an answer, 3: the field's label. */
+                $err( $at . 'values', sprintf( __( 'Variant %1$d: "%2$s" is not an option of "%3$s".', 'rocinante' ), $i, $value, $field['label'] ) );
+            }
+        }
+        if ( ! $row['values'] ) {
+            /* translators: %d: the variant's number. */
+            $err( $at . 'values', sprintf( __( 'Variant %d: choose at least one answer.', 'rocinante' ), $i ) );
+        }
+        if ( $def['autoreply_enabled'] && '' === $row['subject'] ) {
+            /* translators: %d: the variant's number. */
+            $err( $at . 'subject', sprintf( __( 'Variant %d: the auto-reply is on, so it needs a subject.', 'rocinante' ), $i ) );
+        }
+        if ( $def['autoreply_enabled'] && '' === $row['body'] ) {
+            /* translators: %d: the variant's number. */
+            $err( $at . 'body', sprintf( __( 'Variant %d: the auto-reply is on, so it needs a text.', 'rocinante' ), $i ) );
+        }
+        /* translators: %d: the variant's number. */
+        $line( $at . 'subject', $row['subject'], sprintf( __( 'The subject of variant %d', 'rocinante' ), $i ) );
+        $tags( $at . 'subject', $row['subject'] );
+        $tags( $at . 'body', $row['body'] );
+
+        $def['autoreply_variants'][] = array(
+            'field'           => $field ? $field['id'] : '',
+            'values'          => array_values( array_unique( $values ) ),
+            'subject'         => $row['subject'],
+            'body'            => $row['body'],
+            'success_message' => $row['success_message'],
+        );
+    }
+
+    if ( $def['autoreply_booked_from'] && ! in_array( 'page_title', wp_list_pluck( $known, 'source' ), true ) ) {
+        $warnings[] = __( 'The auto-reply is set to show the page\'s title, but no hidden field holds it.', 'rocinante' );
+    }
+
+    $def['fields'] = array_values( $def['fields'] );
+
+    // ---- the site's own cleaner has the last word
+    if ( ! $errors ) {
+        $made = roci_forms_normalise_form( $def['id'], $def );
+        foreach ( $made ? $made['notices'] : array( __( 'The form has no usable field.', 'rocinante' ) ) as $notice ) {
+            if ( false !== strpos( $notice, 'no required field with role "email"' ) ) {
+                $warnings[] = __( 'No required field holds the visitor\'s email. Replies may not reach them, and they get no auto-reply.', 'rocinante' );
+            } else {
+                $err( 'label', $notice );
+            }
+        }
+    }
+
+    return array( 'definition' => $def, 'errors' => $errors, 'warnings' => $warnings );
+}
+
+/**
+ * roci_form_field_in_tags()
+ *
+ * (internal) Whether a field's answer can be used through {field:id}: the rule of
+ * roci_form_field_tags().
+ *
+ * @param  array $field
+ * @return bool
+ */
+function roci_form_field_in_tags( $field ) {
+    return ! in_array( $field['type'], array( 'textarea', 'url' ), true ) && ( 'hidden' !== $field['type'] || 'page_title' === $field['source'] );
+}
+
+/**
+ * roci_form_validate_fields()
+ *
+ * (internal) The fields' half of roci_form_validate().
+ *
+ * @param  array    $rows     The model's fields.
+ * @param  array    $saved    The stored definition, or array().
+ * @param  string[] $locked   Ids that have been published.
+ * @param  callable $err      ( $at, $text )
+ * @param  callable $line     ( $at, $text, $what )
+ * @param  string[] $warnings By reference.
+ * @return array[] Row number => the field's definition.
+ */
+function roci_form_validate_fields( $rows, $saved, $locked, $err, $line, &$warnings ) {
+    $fields = array();
+    $before = array();
+    $roles  = array();
+    $ids    = array_filter( wp_list_pluck( $rows, 'id' ), 'strlen' ); // The typed ones come first.
+    $seen   = array();
+
+    foreach ( isset( $saved['fields'] ) ? $saved['fields'] : array() as $field ) {
+        $before[ $field['id'] ] = $field;
+    }
+
+    foreach ( $rows as $n => $row ) {
+        $at   = 'f' . $n . '-';
+        $id   = $row['id'];
+        $type = $row['type'];
+        $name = '' !== $row['label'] ? $row['label'] : $id;
+
+        if ( ! in_array( $type, roci_forms_field_types(), true ) ) {
+            $err( 'add', __( 'One field has a type this version doesn\'t know. Remove it and add it again.', 'rocinante' ) );
+            continue;
+        }
+
+        // Label.
+        if ( '' === $row['label'] ) {
+            $err( $at . 'label', '' !== $id
+                /* translators: %s: the field's id. */
+                ? sprintf( __( 'Give the field "%s" a label.', 'rocinante' ), $id )
+                : __( 'Give the new field a label.', 'rocinante' ) );
+        }
+        /* translators: %s: the field's label. */
+        $line( $at . 'label', $row['label'], sprintf( __( 'The label "%s"', 'rocinante' ), strtok( $row['label'], "\n" ) ) );
+
+        // Id: fixed once published, else typed, else made from the label.
+        if ( '' !== $row['orig'] && in_array( $row['orig'], $locked, true ) ) {
+            if ( $id !== $row['orig'] ) {
+                /* translators: 1: the field's label, 2: its id. */
+                $err( $at . 'id', sprintf( __( '"%1$s" keeps the id "%2$s": it has been published, and submissions are kept under it.', 'rocinante' ), $name, $row['orig'] ) );
+            }
+        } elseif ( '' === $id ) {
+            $id    = roci_form_field_id( $row['label'], $ids );
+            $ids[] = $id;
+        } elseif ( '' !== roci_forms_reserved_id( $id ) ) {
+            /* translators: %s: the field's id. */
+            $err( $at . 'id', sprintf( __( 'The id "%s" is reserved. hp, errors, success, intro and ids ending in -help, -error, --group or --{number} belong to the form itself.', 'rocinante' ), $id ) );
+        } elseif ( ! roci_forms_id_shape( $id ) ) {
+            /* translators: %s: the field's id. */
+            $err( $at . 'id', sprintf( __( 'The id "%s" can\'t be used: small letters, digits, - and _, a letter first, 40 characters at most.', 'rocinante' ), $id ) );
+        }
+        if ( isset( $seen[ $id ] ) ) {
+            /* translators: 1: an id, 2: the label of the field that has it. */
+            $err( $at . 'id', sprintf( __( 'The id "%1$s" is already used by "%2$s". Each field needs its own.', 'rocinante' ), $id, $seen[ $id ] ) );
+        }
+        $seen[ $id ] = $name;
+
+        $field = array( 'id' => $id, 'type' => $type, 'label' => $row['label'] );
+
+        // Role: one field each, on a type that can have it.
+        if ( '' !== $row['role'] ) {
+            if ( ! array_key_exists( $row['role'], roci_form_type_roles( $type ) ) ) {
+                $err( $at . ( roci_form_type_roles( $type ) ? 'role' : 'label' ), 'email' === $row['role']
+                    /* translators: %s: the field's label. */
+                    ? sprintf( __( '"%s" can\'t hold the visitor\'s email: only an Email field can.', 'rocinante' ), $name )
+                    /* translators: %s: the field's label. */
+                    : sprintf( __( '"%s" can\'t have that role.', 'rocinante' ), $name ) );
+            } elseif ( isset( $roles[ $row['role'] ] ) ) {
+                /* translators: 1: the field's label, 2: the other field's label. */
+                $err( $at . 'role', sprintf( __( '"%1$s" has the same role as "%2$s". Only one field can have it.', 'rocinante' ), $name, $roles[ $row['role'] ] ) );
+            } else {
+                $roles[ $row['role'] ] = $name;
+            }
+            $field['role'] = $row['role'];
+        }
+
+        if ( 'hidden' === $type ) {
+            $field['source'] = $row['source'];
+            if ( ! in_array( $row['source'], array( 'page_title', 'page_url' ), true ) ) {
+                /* translators: %s: the field's label. */
+                $err( $at . 'source', sprintf( __( 'Choose what "%s" holds.', 'rocinante' ), $name ) );
+            }
+        } else {
+            $field['required'] = '' !== $row['required'];
+            $field['help']     = $row['help'];
+            $field['width']    = in_array( $row['width'], array( 'half', 'third' ), true ) ? $row['width'] : 'full';
+        }
+
+        // Options.
+        if ( in_array( $type, array( 'select', 'radio', 'checkbox' ), true ) ) {
+            $options = roci_form_validate_options( $row, $name, $at . 'options', $err );
+            if ( $options ) {
+                $field['options'] = $options;
+            }
+            $gone = isset( $before[ $id ]['options'] ) && ! empty( $saved['live'] ) ? array_diff_key( $before[ $id ]['options'], $options ) : array();
+            if ( $gone ) {
+                /* translators: 1: the field's label, 2: the options taken out. */
+                $warnings[] = sprintf( __( '"%1$s" no longer has: %2$s. Older submissions with that answer may show its stored value instead of its text.', 'rocinante' ), $name, implode( ', ', $gone ) );
+            }
+        }
+
+        // Limits.
+        if ( '' !== $row['maxlength'] && in_array( $type, array( 'text', 'email', 'url', 'tel', 'textarea' ), true ) ) {
+            $field['maxlength'] = absint( $row['maxlength'] );
+            if ( ! ctype_digit( $row['maxlength'] ) || ! $field['maxlength'] ) {
+                /* translators: %s: the field's label. */
+                $err( $at . 'maxlength', sprintf( __( 'The longest answer of "%s" is a whole number, 1 or more.', 'rocinante' ), $name ) );
+            }
+        }
+        if ( in_array( $type, array( 'number', 'date' ), true ) ) {
+            $field = roci_form_validate_limits( $field, $row, $name, $at, $err );
+        }
+
+        // Reserved for conditional logic: kept as it is.
+        $field['show_if'] = isset( $before[ $row['orig'] ]['show_if'] ) ? (array) $before[ $row['orig'] ]['show_if'] : array();
+
+        $fields[ $n ] = $field;
+    }
+
+    return $fields;
+}
+
+/**
+ * roci_form_field_id()
+ *
+ * (internal) A field's id from its label, not among $taken.
+ *
+ * @param  string   $label
+ * @param  string[] $taken
+ * @return string
+ */
+function roci_form_field_id( $label, $taken ) {
+    $id = trim( preg_replace( '/[^a-z0-9]+/', '_', strtolower( remove_accents( $label ) ) ), '_' );
+    $id = rtrim( substr( preg_match( '/\A[a-z]/', $id ) ? $id : rtrim( 'field_' . $id, '_' ), 0, 34 ), '_' );
+    $id = '' !== roci_forms_reserved_id( $id ) ? $id . '_field' : $id;
+
+    for ( $n = 1; ; $n++ ) {
+        $try = 1 === $n ? $id : $id . '_' . $n;
+        if ( ! in_array( $try, $taken, true ) ) {
+            return $try;
+        }
+    }
+}
+
+/**
+ * roci_form_validate_options()
+ *
+ * (internal) A choice's options, value => label.
+ *
+ * @param  array    $row
+ * @param  string   $name
+ * @param  string   $at
+ * @param  callable $err
+ * @return array<string, string>
+ */
+function roci_form_validate_options( $row, $name, $at, $err ) {
+    $options = array();
+
+    foreach ( roci_form_parse_options( $row['options'] ) as $option ) {
+        $value = $option['value'];
+
+        if ( '' === $value || '' === $option['label'] ) {
+            /* translators: 1: the field's label, 2: the option as typed. */
+            $err( $at, sprintf( __( '"%1$s": the option "%2$s" needs a value and a text, like: red | Red.', 'rocinante' ), $name, $value . ' | ' . $option['label'] ) );
+        } elseif ( array_key_exists( $value, $options ) ) {
+            /* translators: 1: the field's label, 2: an option's value. */
+            $err( $at, sprintf( __( '"%1$s" has two options with the value "%2$s".', 'rocinante' ), $name, $value ) );
+        } elseif ( 'checkbox' === $row['type'] && false !== strpos( $value, ',' ) ) {
+            /* translators: 1: the field's label, 2: an option's value. */
+            $err( $at, sprintf( __( '"%1$s": the value "%2$s" can\'t have a comma.', 'rocinante' ), $name, $value ) );
+        } elseif ( sanitize_text_field( $value ) !== $value ) {
+            // The visitor's answer is sanitised before it is compared.
+            /* translators: 1: the field's label, 2: an option's value. */
+            $err( $at, sprintf( __( '"%1$s": the value "%2$s" has characters that can\'t be used. Letters, digits and - are safe.', 'rocinante' ), $name, $value ) );
+        } else {
+            $options[ $value ] = $option['label'];
+        }
+    }
+
+    if ( ! $options && 'checkbox' !== $row['type'] && '' === $row['options'] ) {
+        /* translators: %s: the field's label. */
+        $err( $at, sprintf( __( '"%s" needs at least one option.', 'rocinante' ), $name ) );
+    }
+
+    return $options;
+}
+
+/**
+ * roci_form_validate_limits()
+ *
+ * (internal) A number's or a date's lowest, highest and step.
+ *
+ * @param  array    $field
+ * @param  array    $row
+ * @param  string   $name
+ * @param  string   $at
+ * @param  callable $err
+ * @return array The field, with them.
+ */
+function roci_form_validate_limits( $field, $row, $name, $at, $err ) {
+    $number = 'number' === $field['type'];
+
+    foreach ( array( 'min', 'max' ) as $key ) {
+        if ( '' === $row[ $key ] ) {
+            continue;
+        }
+        $field[ $key ] = $row[ $key ];
+        if ( $number ? ! is_numeric( $row[ $key ] ) : ( 'today' !== $row[ $key ] && ! roci_form_is_date( $row[ $key ] ) ) ) {
+            $err( $at . $key, $number
+                /* translators: %s: the field's label. */
+                ? sprintf( __( 'The limits of "%s" are numbers.', 'rocinante' ), $name )
+                /* translators: %s: the field's label. */
+                : sprintf( __( 'The limits of "%s" are dates like 2027-01-31, or the word today.', 'rocinante' ), $name ) );
+            return $field;
+        }
+    }
+
+    if ( isset( $field['min'], $field['max'] ) && ( $number ? (float) $field['min'] > (float) $field['max'] : ( 'today' !== $field['min'] && 'today' !== $field['max'] && $field['min'] > $field['max'] ) ) ) {
+        /* translators: %s: the field's label. */
+        $err( $at . 'min', sprintf( __( 'The lowest value of "%s" is above its highest.', 'rocinante' ), $name ) );
+    }
+
+    if ( $number && '' !== $row['step'] ) {
+        $field['step'] = $row['step'];
+        if ( 'any' !== $row['step'] && ! ( is_numeric( $row['step'] ) && (float) $row['step'] > 0 ) ) {
+            /* translators: %s: the field's label. */
+            $err( $at . 'step', sprintf( __( 'The step of "%s" is a number above 0, or the word any.', 'rocinante' ), $name ) );
+        }
+    }
+
+    return $field;
+}
+
+
+// ============================================================
+// SAVING, AND THE LIST'S ACTIONS
+// ============================================================
+
+/**
+ * roci_form_editor_state()
+ *
+ * (internal) What the load step leaves for the screen: post_id, model, errors,
+ * warnings.
+ *
+ * @param  array|null $set
+ * @return array|null
+ */
+function roci_form_editor_state( $set = null ) {
+    static $state = null;
+
+    if ( null !== $set ) {
+        $state = $set;
+    }
+
+    return $state;
+}
+
+/** (internal) Stop anyone who may not edit forms. */
+function roci_form_require_access() {
+    if ( ! roci_forms_can_edit() ) {
+        wp_die( esc_html__( 'You are not allowed to edit forms.', 'rocinante' ), 403 );
+    }
+}
+
+/**
+ * roci_form_editor_load()
+ *
+ * On the edit screen's load hook: save a POST and redirect, or keep what was typed
+ * and the errors for the screen.
+ */
+function roci_form_editor_load() {
+    roci_form_require_access();
+
+    $GLOBALS['title'] = __( 'Edit form', 'rocinante' ); // A page without a menu entry has none.
+    $post_id          = isset( $_GET['form'] ) ? absint( $_GET['form'] ) : 0;
+
+    if ( $post_id && ( 'roci_form' !== get_post_type( $post_id ) || ! roci_form_definition( $post_id ) ) ) {
+        wp_die( esc_html__( 'There is no such form.', 'rocinante' ), 404 );
+    }
+
+    if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) {
+        return;
+    }
+
+    check_admin_referer( 'roci_form_save_' . $post_id, '_roci_form_nonce' );
+
+    if ( $post_id && 'trash' === get_post_status( $post_id ) ) {
+        wp_die( esc_html__( 'This form is in the trash. Restore it first.', 'rocinante' ), 409 );
+    }
+
+    $model  = roci_form_model_from_post( isset( $_POST['roci_form_def'] ) ? wp_unslash( $_POST['roci_form_def'] ) : array() );
+    $status = isset( $_POST['roci_form_status'] ) && 'publish' === $_POST['roci_form_status'] ? 'publish' : 'draft';
+    $result = roci_form_validate( $model, $post_id );
+
+    // PHP drops what is over max_input_vars; the last input tells.
+    if ( empty( $_POST['roci_form_end'] ) ) {
+        $result['errors'][] = array( 'at' => 'add', 'text' => __( 'The server cut this form short (PHP\'s max_input_vars), so nothing was saved. Remove some fields, or ask for a higher limit.', 'rocinante' ) );
+    }
+
+    if ( ! $result['errors'] ) {
+        $saved = roci_form_save( $post_id, $result['definition'], $status );
+        if ( $saved ) {
+            set_transient( 'roci_form_note_' . get_current_user_id(), array( 'warnings' => $result['warnings'] ), MINUTE_IN_SECONDS );
+            wp_safe_redirect( roci_form_edit_url( $saved, array( 'done' => $status ) ) );
+            exit;
+        }
+        $result['errors'][] = array( 'at' => 'label', 'text' => __( 'WordPress could not save the form. Try again.', 'rocinante' ) );
+    }
+
+    roci_form_editor_state( array( 'post_id' => $post_id, 'model' => $model, 'errors' => $result['errors'] ) );
+}
+
+/**
+ * roci_form_action_url()
+ *
+ * A nonced link for one of the actions below.
+ *
+ * @param  string $do
+ * @param  int    $post_id
+ * @param  array  $args
+ * @return string Unescaped.
+ */
+function roci_form_action_url( $do, $post_id, $args = array() ) {
+    return add_query_arg( array(
+        'action'   => 'roci_form_action',
+        'do'       => $do,
+        'form'     => (int) $post_id,
+        '_wpnonce' => wp_create_nonce( 'roci_form_' . $do . '_' . (int) $post_id ),
+    ) + $args, admin_url( 'admin-post.php' ) );
+}
+
+/**
+ * roci_form_handle_action()
+ *
+ * admin-post.php?action=roci_form_action&do=…: duplicate | trash | restore |
+ * revert (an earlier version) | delete (a POST, from the screen that asks).
+ */
+function roci_form_handle_action() {
+    roci_form_require_access();
+
+    $do      = isset( $_REQUEST['do'] ) ? sanitize_key( wp_unslash( $_REQUEST['do'] ) ) : '';
+    $post_id = isset( $_REQUEST['form'] ) ? absint( $_REQUEST['form'] ) : 0;
+
+    check_admin_referer( 'roci_form_' . $do . '_' . $post_id );
+
+    $definition = 'roci_form' === get_post_type( $post_id ) ? roci_form_definition( $post_id ) : array();
+    $status     = $definition ? get_post_status( $post_id ) : '';
+    $to         = '';
+
+    if ( ! $definition ) {
+        wp_die( esc_html__( 'There is no such form.', 'rocinante' ), 404 );
+    }
+
+    switch ( $do ) {
+        case 'duplicate':
+            $new = roci_form_save( 0, roci_form_copy_of( $definition ), 'draft' );
+            $to  = $new ? roci_form_edit_url( $new, array( 'done' => 'copy' ) ) : '';
+            break;
+
+        case 'trash':
+            $to = 'trash' !== $status && roci_form_set_status( $post_id, 'trash' ) ? roci_forms_tab_url( 'trash' ) : '';
+            break;
+
+        case 'restore':
+            $to = 'trash' === $status && roci_form_set_status( $post_id, 'draft' ) ? roci_forms_tab_url( 'restore' ) : '';
+            break;
+
+        case 'revert':
+            $to = roci_form_revert( $post_id, isset( $_REQUEST['version'] ) ? absint( $_REQUEST['version'] ) : 0 );
+            break;
+
+        case 'delete':
+            $sure = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] && ! empty( $_POST['roci_form_sure'] );
+            if ( ! $sure ) {
+                $to = roci_form_edit_url( $post_id, array( 'view' => 'delete', 'done' => 'unsure' ) );
+            } elseif ( 'trash' === $status && wp_delete_post( $post_id, true ) ) {
+                $to = roci_forms_tab_url( 'delete' );
+            }
+            break;
+    }
+
+    wp_safe_redirect( '' !== $to ? $to : roci_forms_tab_url( 'failed' ) );
+    exit;
+}
+add_action( 'admin_post_roci_form_action', 'roci_form_handle_action' );
+
+/**
+ * roci_form_copy_of()
+ *
+ * (internal) A definition as a new form: its own name and id, nothing fixed yet.
+ *
+ * @param  array $definition
+ * @return array
+ */
+function roci_form_copy_of( $definition ) {
+    unset( $definition['live'], $definition['locked'] );
+
+    /* translators: %s: the form's name. */
+    $definition['label'] = sprintf( __( '%s (copy)', 'rocinante' ), $definition['label'] );
+    $definition['id']    = roci_form_free_id( $definition['id'] . '-copy' );
+
+    return $definition;
+}
+
+/**
+ * roci_form_revert()
+ *
+ * (internal) Save an earlier version again, under the same rules as a save. It
+ * cannot bring back an old id.
+ *
+ * @param  int $post_id
+ * @param  int $revision_id
+ * @return string Where to go, '' when there is no such version.
+ */
+function roci_form_revert( $post_id, $revision_id ) {
+    $revision = $revision_id ? wp_get_post_revision( $revision_id ) : null;
+    $old      = $revision && (int) $revision->post_parent === (int) $post_id ? roci_form_definition( $revision_id ) : array();
+
+    if ( ! $old || 'trash' === get_post_status( $post_id ) ) {
+        return '';
+    }
+
+    $old['id'] = roci_form_definition( $post_id )['id'];
+    $result    = roci_form_validate( roci_form_model( $old ), $post_id );
+
+    if ( $result['errors'] ) {
+        return roci_form_edit_url( $post_id, array( 'done' => 'revert-failed' ) );
+    }
+
+    set_transient( 'roci_form_note_' . get_current_user_id(), array( 'warnings' => $result['warnings'] ), MINUTE_IN_SECONDS );
+
+    return roci_form_save( $post_id, $result['definition'], get_post_status( $post_id ) ) ? roci_form_edit_url( $post_id, array( 'done' => 'revert' ) ) : '';
+}

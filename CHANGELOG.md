@@ -4,6 +4,47 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.37.0] — 2026-12-23
+
+**FEAT: forms can be made and edited in the dashboard, in Theme Settings → Forms.**
+
+**In plain English (2026-12-23):** You can now create and edit your website's forms from the dashboard, with a preview before publishing.
+
+**Child action:** None. Forms can now be made and edited in Theme Settings → Forms; code-registered forms keep working and win on a shared id.
+
+MINOR. Only for sites with `roci-forms`. Forms in code render and send byte-identical to 8.36.1.
+
+### The Forms tab
+
+- **A list of every form**, from the dashboard and from code: shortcode with a copy button, where it is made, status, number of submissions. Add form and Duplicate.
+- **One screen per form:** its texts, addresses and subject; the auto-reply with variants by answer; and every field type, with options, limits, role, help text and width. Fields are sorted with Move up and Move down buttons, which work with the keyboard and are announced.
+- **Drafts and preview.** A draft is not on the site. The preview shows the last saved version inside the site; nothing can be sent from it, and it is not cached or indexed. The auto-reply can be sent to yourself. On WordPress 6.4 or later, earlier versions can be used again.
+- **Administrators only.** The filter `roci_forms_editor_capability` changes that. Editors place forms with the shortcode, as before.
+- **Code wins on a shared id.** The dashboard copy can still be edited; it takes over when the code version is removed.
+
+### Rules on saving
+
+- Nothing is dropped in silence: every problem is listed at the top, linked to its control, and nothing is saved until it is fixed. Checked: reserved and duplicate ids, one field per role, options, variant answers, addresses, line breaks, limits, tags, and an auto-reply without a subject or a text.
+- **Ids are fixed once a form is published**, because submissions are kept under them. An id that has submissions is never used again, even after its form is deleted.
+- **Trash switches a form off** and keeps its submissions; it is never emptied by itself. Deleting for good shows the number of submissions and asks first.
+- Saving, trashing or deleting a form clears the page cache.
+
+### For every form
+
+- **A send to a form that no longer exists** now tells the visitor that the message was not sent. Before, the page reloaded as if nothing had happened.
+- **Email subjects are always on one line**, with or without tags.
+- **An auto-reply that is on but has no subject or text** is noted in Mail failures, once a day per form. It used to be skipped without a word.
+- **Systems Check** counts forms in code, in the dashboard and drafts, forms that use the default address, inactive copies and forms without a submission in 90 days. A form with no valid address, no required email field or an empty auto-reply needs attention. No address is shown.
+- With `WP_DEBUG` on, a form in code gets a note for what the editor would refuse. Its behaviour does not change.
+
+### For developers
+
+- Private post type `roci_form`; the form is one meta row, `_roci_form_definition`. No REST, no public URL, not in search, the sitemap, llms.txt or IndexNow.
+- New filters: `roci_forms_editor_capability`, `roci_settings_tab_saves`. New keys in `roci_form_strings`: `unavailable`, `not_sent_title`, `preview`.
+- A field has a reserved `show_if` key for conditional logic; nothing reads it yet.
+
+---
+
 ## [8.36.1] — 2026-12-22
 
 **Systems Check is grouped by deck, with a light beside each state.**

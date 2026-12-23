@@ -9,7 +9,7 @@
  * forms-rest.php); BOTH paths run roci_process_form_submission(), the steps
  * below, so they cannot drift.
  *
- *   1. form id known?                       no  → ignore (WordPress renders the page)
+ *   1. form id known?                       no  → an error page, nothing stored (1.11.0)
  *   2. honeypot (roci_website) filled?      yes → silent fake success: nothing stored or
  *                                                 mailed; counted (roci_forms_blocked)
  *   3. fields valid?                        no  → errors
@@ -148,9 +148,14 @@
  * values); its subject can use {field:id} and {booked_from}; a held submission
  * of a form with held_alert sends a short alert (forms-held-alert.php).
  *
+ * 1.11.0 (8.37.0) — a page POST to a form that does not exist (any more) tells the
+ * visitor their message was not sent, instead of rendering the page as if nothing
+ * happened; the notification's subject always goes out on one line
+ * (roci_forms_one_line()); a POST from a form preview is refused.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.10.0
- * Updated: 2026-12-22
+ * Version: 1.11.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -169,13 +174,19 @@ function roci_handle_form_post() {
 
     $form = roci_get_form( sanitize_key( wp_unslash( $_POST['roci_form_id'] ) ) );
 
-    if ( ! $form ) {
-        return;
-    }
-
     // Never cache this response, whatever happens next.
     nocache_headers();
     do_action( 'litespeed_control_set_nocache', 'roci-forms: form submission' );
+
+    // 1.11.0: a form in the trash or renamed can still be on a cached page. The
+    // page itself may no longer print it, so the answer is a page of its own.
+    if ( ! $form || isset( $_GET['roci_form_preview'] ) ) {
+        wp_die(
+            esc_html( roci_form_string( $form ? 'preview' : 'unavailable' ) ),
+            esc_html( roci_form_string( 'not_sent_title' ) ),
+            array( 'response' => $form ? 403 : 404, 'back_link' => true )
+        );
+    }
 
     $outcome = roci_process_form_submission(
         $form,
@@ -1017,6 +1028,8 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
     } elseif ( $flagged ) {
         $subject = __( '[Flagged]', 'rocinante' ) . ' ' . $subject;
     }
+
+    $subject = roci_forms_one_line( $subject ); // 1.11.0: with tags or not, whatever the filter returned.
 
     $lines = array();
     foreach ( $form['fields'] as $id => $field ) {

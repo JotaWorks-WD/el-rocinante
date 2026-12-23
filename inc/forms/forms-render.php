@@ -59,9 +59,12 @@
  * 1.7.0 (8.35.0) — the string entries_title: the heading of the entries in the
  * customer email.
  *
+ * 1.8.0 (8.37.0) — the strings unavailable, not_sent_title and preview, for a
+ * send that has no form to go to.
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.7.0
- * Updated: 2026-12-22
+ * Version: 1.8.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -83,7 +86,7 @@ add_action( 'init', 'roci_forms_register_shortcode' );
 /**
  * roci_form_shortcode()
  *
- * @param  array|string $atts id — a form declared on roci_forms.
+ * @param  array|string $atts id — a form made in wp-admin or in code.
  * @return string
  */
 function roci_form_shortcode( $atts ) {
@@ -252,6 +255,9 @@ function roci_forms_current_url() {
  *   select_prompt    the empty first option of every select
  *   sending          the button and status line while sending (forms.js)
  *   honeypot         the hidden honeypot's label (never seen by people)
+ *   unavailable      sent to a form that does not exist (any more) (1.8.0)
+ *   not_sent_title   the title of the page that says so, without JavaScript
+ *   preview          sent from a form preview, which sends nothing
  *
  * A key the filter drops, or sets to a non-string, gets its default back;
  * unknown keys are ignored. The bot-check providers' own messages
@@ -300,6 +306,9 @@ function roci_form_strings() {
         'select_prompt'   => __( 'Choose…', 'rocinante' ),
         'sending'         => __( 'Sending…', 'rocinante' ),
         'honeypot'        => __( 'Leave this field empty', 'rocinante' ),
+        'unavailable'     => __( 'This form is no longer available, so your message was not sent. Reload the page and try again, or contact us another way.', 'rocinante' ),
+        'not_sent_title'  => __( 'Your message was not sent', 'rocinante' ),
+        'preview'         => __( 'This is a preview, so nothing was sent.', 'rocinante' ),
     );
 
     $filtered = apply_filters( 'roci_form_strings', $defaults );
@@ -576,7 +585,7 @@ function roci_render_form( $id ) {
     $form = roci_get_form( $id );
 
     if ( ! $form ) {
-        return jw_debug_comment( sprintf( '[roci_form] no form "%s" is declared on roci_forms (or roci-forms is not enabled).', $id ) );
+        return jw_debug_comment( sprintf( '[roci_form] no form "%s" is published in Theme Settings → Forms or declared on roci_forms (or roci-forms is not enabled).', $id ) );
     }
 
     $at     = roci_form_copy( $form['id'] );
