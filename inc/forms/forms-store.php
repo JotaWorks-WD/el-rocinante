@@ -12,7 +12,8 @@
  * must hold all of it or none.
  *
  * THE DEFINITION is the array a form in code declares (forms-registry.php), plus
- *   id      the form's id. The post's slug is not used
+ *   id      the form's id. The post's slug is not used. Empty only in a duplicate
+ *   ask_id  (1.3.0) true for a duplicate: a person types its id, it is never made
  *   live    true once it has been published: the id is then fixed
  *   locked  the field ids that have been published: fixed too, because stored
  *           submissions are kept under them
@@ -21,7 +22,7 @@
  * and each field's show_if, reserved for conditional logic (nothing reads it yet).
  *
  * WHO WINS  a form in code, when both have the same id. The one here can still be
- *           edited, and takes over when the code version is gone.
+ *           edited, and is not in use while the one in code is there.
  *
  * NOT REACHABLE FROM OUTSIDE  not public, no query var, no REST route, not
  * searchable, so not in the sitemap, llms.txt or IndexNow either.
@@ -41,11 +42,14 @@
  * 1.1.0 (8.38.0) — option_names; a new form needs an author: WP-CLI without --user
  * would make one that belongs to nobody.
  *
- * 1.2.0 (8.38.2) — a new form may bring its fixed ids and option names (a copy of a
- * form in code); ROCI_FORM_GF_META.
+ * 1.2.0 (8.38.2) — ROCI_FORM_GF_META.
+ *
+ * 1.3.0 (8.38.3) — a draft without an id (a duplicate, ask_id), which cannot be
+ * published; an id a form in code has is a problem for any form that does not hold it
+ * already, and is not retired when a form made here is deleted.
  *
  * File:    inc/forms/forms-store.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -165,7 +169,8 @@ add_filter( 'wp_roci_form_revisions_to_keep', 'roci_form_revisions_to_keep' );
 /**
  * roci_form_definition()
  *
- * A roci_form post's (or its revision's) stored definition, or array().
+ * A roci_form post's (or its revision's) stored definition, or array(). Its id can be
+ * '' (1.3.0: a duplicate nobody has given one yet).
  *
  * @param  int $post_id
  * @return array
@@ -173,7 +178,7 @@ add_filter( 'wp_roci_form_revisions_to_keep', 'roci_form_revisions_to_keep' );
 function roci_form_definition( $post_id ) {
     $definition = get_post_meta( (int) $post_id, ROCI_FORM_META, true );
 
-    return is_array( $definition ) && ! empty( $definition['id'] ) ? $definition : array();
+    return is_array( $definition ) && isset( $definition['id'], $definition['fields'] ) ? $definition : array();
 }
 
 /**
@@ -221,7 +226,7 @@ function roci_forms_admin_definitions() {
 /**
  * roci_forms_admin_labels()
  *
- * (internal) Every form made here, live or not: id => label.
+ * (internal) Every form made here that has an id, live or not: id => label.
  *
  * @return array<string, string>
  */
@@ -230,7 +235,7 @@ function roci_forms_admin_labels() {
 
     foreach ( roci_forms_admin_posts() as $post ) {
         $definition = roci_form_definition( $post->ID );
-        if ( $definition ) {
+        if ( $definition && '' !== $definition['id'] ) {
             $out += array( (string) $definition['id'] => (string) $definition['label'] );
         }
     }
@@ -242,14 +247,16 @@ function roci_forms_admin_labels() {
  * roci_form_from_post()
  *
  * One form made here as readers use it, whatever its status, or null: for the
- * preview and the editor, never for a visitor.
+ * preview and the editor, never for a visitor. Without an id yet, it gets one for the
+ * HTML of the preview only.
  *
  * @param  int $post_id
  * @return array|null
  */
 function roci_form_from_post( $post_id ) {
     $definition = 'roci_form' === get_post_type( $post_id ) ? roci_form_definition( $post_id ) : array();
-    $form       = $definition ? roci_forms_normalise_form( sanitize_key( (string) $definition['id'] ), $definition ) : null;
+    $id         = $definition ? sanitize_key( (string) $definition['id'] ) : '';
+    $form       = $definition ? roci_forms_normalise_form( '' !== $id ? $id : 'preview-' . (int) $post_id, $definition ) : null;
 
     return $form ? array( 'origin' => 'admin', 'post_id' => (int) $post_id ) + $form : null;
 }
@@ -298,7 +305,7 @@ function roci_forms_entry_stats() {
  * @return int
  */
 function roci_form_entry_count( $id ) {
-    $stats = roci_forms_entry_stats();
+    $stats = '' !== $id ? roci_forms_entry_stats() : array();
 
     return isset( $stats[ $id ] ) ? $stats[ $id ]['count'] : 0;
 }
@@ -325,8 +332,9 @@ function roci_forms_id_shape( $id ) {
  * roci_form_id_problem()
  *
  * Why a form cannot take an id: 'shape', 'taken' (another form made here, the
- * trash too), 'entries' (it has, or had, submissions of a form that is gone), or
- * ''. A form in code is no problem: it wins, and the copy waits.
+ * trash too), 'code' (1.3.0: a form in the theme's code), 'entries' (it has, or had,
+ * submissions of a form that is gone), or ''. An id the form already holds is no
+ * problem, also when the code has it: the code may have come later.
  *
  * @param  string $id
  * @param  int    $post_id The form asking, 0 for a new one.
@@ -348,8 +356,11 @@ function roci_form_id_problem( $id, $post_id = 0 ) {
         }
     }
 
-    if ( $mine || roci_form_in_code( $id ) ) {
+    if ( $mine ) {
         return '';
+    }
+    if ( roci_form_in_code( $id ) ) {
+        return 'code';
     }
 
     return in_array( $id, (array) get_option( 'roci_forms_retired_ids', array() ), true ) || roci_form_entry_count( $id ) ? 'entries' : '';
@@ -358,8 +369,8 @@ function roci_form_id_problem( $id, $post_id = 0 ) {
 /**
  * roci_form_free_id()
  *
- * (internal) An id for a new form from a wish: {wish}, {wish}-2 … Never one a
- * form in code has.
+ * (internal) An id for a new form from a wish: {wish}, {wish}-2 … Not for a
+ * duplicate, whose id a person types.
  *
  * @param  string $wish
  * @param  int    $post_id
@@ -372,7 +383,7 @@ function roci_form_free_id( $wish, $post_id = 0 ) {
 
     for ( $n = 1; ; $n++ ) {
         $id = 1 === $n ? $wish : $wish . '-' . $n;
-        if ( ! roci_form_in_code( $id ) && '' === roci_form_id_problem( $id, $post_id ) ) {
+        if ( '' === roci_form_id_problem( $id, $post_id ) ) {
             return $id;
         }
     }
@@ -479,7 +490,8 @@ function roci_form_versions( $post_id ) {
  * @param  array  $definition
  * @param  string $status     publish | draft
  * @return int The post ID, 0 when it was not stored (1.1.0: a new form without a
- *             current user is not; WP-CLI needs --user).
+ *             current user is not; WP-CLI needs --user. 1.3.0: nor is a form
+ *             published without an id).
  */
 function roci_form_save( $post_id, $definition, $status ) {
     if ( ! $post_id && ! get_current_user_id() ) {
@@ -488,6 +500,13 @@ function roci_form_save( $post_id, $definition, $status ) {
 
     $before = $post_id ? roci_form_definition( $post_id ) : array();
     $status = 'publish' === $status ? 'publish' : 'draft';
+
+    if ( 'publish' === $status && ( ! isset( $definition['id'] ) || '' === $definition['id'] ) && empty( $before['live'] ) ) {
+        return 0;
+    }
+    if ( ! empty( $before['ask_id'] ) ) {
+        $definition['ask_id'] = true;
+    }
 
     foreach ( array( 'label', 'submit_label', 'subject', 'reply_window', 'autoreply_subject' ) as $key ) {
         $definition[ $key ] = roci_forms_one_line( isset( $definition[ $key ] ) ? $definition[ $key ] : '' );
@@ -501,9 +520,7 @@ function roci_form_save( $post_id, $definition, $status ) {
 
     $live                 = ! empty( $before['live'] );
     $definition['live']   = $live || 'publish' === $status;
-    // 1.2.0: a new form's own, when it copies one that is live in code.
-    $fixed                = $before ? $before : $definition;
-    $definition['locked'] = isset( $fixed['locked'] ) ? (array) $fixed['locked'] : array();
+    $definition['locked'] = isset( $before['locked'] ) ? (array) $before['locked'] : array();
     if ( $live ) {
         $definition['id'] = $before['id'];
     }
@@ -511,7 +528,7 @@ function roci_form_save( $post_id, $definition, $status ) {
         $definition['locked'] = array_values( array_unique( array_merge( $definition['locked'], wp_list_pluck( $definition['fields'], 'id' ) ) ) );
     }
 
-    $definition['option_names'] = roci_form_option_names( $before ? $before : array_diff_key( $definition, array( 'live' => 1 ) ) );
+    $definition['option_names'] = roci_form_option_names( $before );
     foreach ( 'publish' === $status ? $definition['fields'] : array() as $field ) {
         foreach ( isset( $field['options'] ) ? (array) $field['options'] : array() as $name => $text ) {
             $definition['option_names'][ $field['id'] ][ $name ] = $text;
@@ -560,7 +577,7 @@ function roci_form_set_status( $post_id, $status ) {
  * roci_form_retire_id()
  *
  * On before_delete_post, whoever deletes the form: an id with submissions stays
- * taken for good.
+ * taken for good. Not one a form in code has (1.3.0): that form goes on using it.
  *
  * @param int          $post_id
  * @param WP_Post|null $post
@@ -569,7 +586,7 @@ function roci_form_retire_id( $post_id, $post = null ) {
     $post       = $post ? $post : get_post( $post_id );
     $definition = $post && 'roci_form' === $post->post_type ? roci_form_definition( $post_id ) : array();
 
-    if ( $definition && roci_form_entry_count( $definition['id'] ) ) {
+    if ( $definition && ! roci_form_in_code( $definition['id'] ) && roci_form_entry_count( $definition['id'] ) ) {
         $ids   = (array) get_option( 'roci_forms_retired_ids', array() );
         $ids[] = (string) $definition['id'];
         update_option( 'roci_forms_retired_ids', array_values( array_unique( $ids ) ), false );

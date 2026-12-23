@@ -84,7 +84,7 @@ A message the provider accepted and then bounced is not in the list: check the p
 
 ## Forms
 
-A child theme that declares `add_theme_support( 'roci-forms' )` has forms. **Forms are made in wp-admin under Forms → All forms (8.37.0; the menu since 8.38.2), or in code; code wins on a shared id.** On the screen of a form in code, **Copy to admin** makes an editable draft with the same id; it takes over when the one in code is removed. Place one with `[roci_form id="…"]`.
+A child theme that declares `add_theme_support( 'roci-forms' )` has forms. **Forms are made in wp-admin under Forms → All forms (8.37.0; the menu since 8.38.2), or in code; code wins on a shared id.** **Duplicate** (8.38.3), on every form, makes a separate draft with the same fields and settings; its id starts empty, and someone has to type one before it can be published. An id that a form in code uses can't be given to a form made in wp-admin. Place one with `[roci_form id="…"]`.
 
 In code, a form is listed on the `roci_forms` filter. The full contract is in `inc/forms/forms-registry.php`. Field types (the ones below `select` since **8.33.0**):
 

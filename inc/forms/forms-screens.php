@@ -25,11 +25,14 @@
  * 1.1.0 (8.38.0) — a box per option (roci_form_screen_option()), and Paste a list;
  * the options' names are never shown.
  *
- * 1.2.0 (8.38.2) — one Forms menu for everyone who may edit forms; Copy to admin on
- * the screen of a form in code.
+ * 1.2.0 (8.38.2) — one Forms menu for everyone who may edit forms.
+ *
+ * 1.3.0 (8.38.3) — Duplicate on every form, those in code included, instead of Copy to
+ * admin; a duplicate's Id is required and starts empty; a form whose id the code has
+ * too says that it is not in use.
  *
  * File:    inc/forms/forms-screens.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -213,8 +216,7 @@ function roci_forms_done_messages() {
     return array(
         'publish'       => array( 'success', __( 'Saved. The form is live wherever its shortcode is.', 'rocinante' ) ),
         'draft'         => array( 'success', __( 'Saved as a draft. Visitors don\'t see it.', 'rocinante' ) ),
-        'copy'          => array( 'success', __( 'This is the copy, as a draft with its own id.', 'rocinante' ) ),
-        'from-code'     => array( 'success', __( 'This is your copy of the form in the theme\'s code, as a draft with the same id.', 'rocinante' ) ),
+        'copy'          => array( 'success', __( 'This is the copy, as a draft. Type an id for it before you publish it.', 'rocinante' ) ),
         'trash'         => array( 'success', __( 'The form is in the trash and switched off. Its submissions are kept.', 'rocinante' ) ),
         'restore'       => array( 'success', __( 'The form is back, as a draft. Publish it to switch it on.', 'rocinante' ) ),
         'delete'        => array( 'success', __( 'The form is deleted. Its submissions are kept.', 'rocinante' ) ),
@@ -331,7 +333,7 @@ function roci_forms_list() {
                     }
                     ?>
                     <li>
-                        <?php echo esc_html( $label ); ?> (<code><?php echo esc_html( $definition['id'] ); ?></code>)
+                        <?php echo esc_html( $label ); ?> <?php echo '' !== $definition['id'] ? '(<code>' . esc_html( $definition['id'] ) . '</code>)' : ''; ?>
                         <a href="<?php echo esc_url( roci_form_action_url( 'restore', $post->ID ) ); ?>"><?php esc_html_e( 'Restore', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a> |
                         <a href="<?php echo esc_url( roci_form_edit_url( $post->ID, array( 'view' => 'delete' ) ) ); ?>"><?php esc_html_e( 'Delete for good…', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a>
                     </li>
@@ -348,31 +350,32 @@ add_action( 'roci_settings_tab_forms', 'roci_forms_list' );
  *
  * (internal)
  *
- * @param string $id
+ * @param string $id      '' for a duplicate without one yet.
  * @param string $label
  * @param int    $post_id 0 for a form in code.
  * @param string $status
  * @param array  $stats   roci_forms_entry_stats().
  */
 function roci_forms_list_row( $id, $label, $post_id, $status, $stats ) {
-    $copy  = $post_id && roci_form_in_code( $id );
-    $count = isset( $stats[ $id ] ) ? $stats[ $id ]['count'] : 0;
+    $idle  = $post_id && roci_form_in_code( $id );
+    $count = '' !== $id && isset( $stats[ $id ] ) ? $stats[ $id ]['count'] : 0;
     $url   = $post_id ? roci_form_edit_url( $post_id ) : roci_form_edit_url( 0, array( 'code' => $id ) );
     ?>
     <tr>
         <th scope="row">
             <a href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $label ); ?></a>
-            <?php if ( $post_id ) : ?>
-                <p class="roci-fe-note">
-                    <a href="<?php echo esc_url( roci_form_action_url( 'duplicate', $post_id ) ); ?>"><?php esc_html_e( 'Duplicate', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a> |
+            <p class="roci-fe-note">
+                <a href="<?php echo esc_url( roci_form_action_url( 'duplicate', $post_id ? $post_id : $id ) ); ?>"><?php esc_html_e( 'Duplicate', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a>
+                <?php if ( $post_id ) : ?>
+                    |
                     <a href="<?php echo esc_url( roci_form_preview_url( $post_id ) ); ?>"><?php esc_html_e( 'Preview', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a> |
                     <a href="<?php echo esc_url( roci_form_action_url( 'trash', $post_id ) ); ?>"><?php esc_html_e( 'Trash', 'rocinante' ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a>
-                </p>
-            <?php endif; ?>
+                <?php endif; ?>
+            </p>
         </th>
-        <td><?php echo roci_forms_copy_button( '[roci_form id="' . $id . '"]' ); // Escaped there. ?></td>
-        <td><?php echo esc_html( $copy ? __( 'Here (inactive copy)', 'rocinante' ) : ( $post_id ? __( 'Here', 'rocinante' ) : __( 'The theme\'s code', 'rocinante' ) ) ); ?></td>
-        <td><?php echo esc_html( 'publish' !== $status ? __( 'Draft', 'rocinante' ) : ( $copy ? __( 'Inactive', 'rocinante' ) : __( 'Live', 'rocinante' ) ) ); ?></td>
+        <td><?php echo '' !== $id ? roci_forms_copy_button( '[roci_form id="' . $id . '"]' ) : esc_html__( 'No id yet', 'rocinante' ); // Escaped there. ?></td>
+        <td><?php echo esc_html( $post_id ? __( 'Here', 'rocinante' ) : __( 'The theme\'s code', 'rocinante' ) ); ?></td>
+        <td><?php echo esc_html( 'publish' !== $status ? __( 'Draft', 'rocinante' ) : ( $idle ? __( 'Not in use', 'rocinante' ) : __( 'Live', 'rocinante' ) ) ); ?></td>
         <td>
             <?php if ( $count && current_user_can( 'manage_options' ) ) : ?>
                 <a href="<?php echo esc_url( admin_url( 'edit.php?post_type=roci_submission&roci_form=' . rawurlencode( $id ) ) ); ?>"><?php echo esc_html( number_format_i18n( $count ) ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a>
@@ -419,16 +422,11 @@ function roci_form_screen() {
 /** (internal) A form in code: what it has, nothing to change. */
 function roci_form_screen_code( $form ) {
     $kinds = wp_list_pluck( roci_form_field_kinds(), 'label', 'type' );
-    $copy  = roci_form_post_of( $form['id'] );
     ?>
     <h1><?php echo esc_html( $form['label'] ); ?></h1>
     <p><?php esc_html_e( 'This form is set in the theme\'s code, so it is changed there.', 'rocinante' ); ?></p>
-    <?php if ( $copy ) : ?>
-        <p><a class="button" href="<?php echo esc_url( roci_form_edit_url( $copy ) ); ?>"><?php echo esc_html( 'trash' === get_post_status( $copy ) ? __( 'Your copy is in the trash', 'rocinante' ) : __( 'Open your copy', 'rocinante' ) ); ?></a></p>
-    <?php else : ?>
-        <p><a class="button" href="<?php echo esc_url( add_query_arg( array( 'action' => 'roci_form_from_code', 'code' => $form['id'], '_wpnonce' => wp_create_nonce( 'roci_form_from_code_' . $form['id'] ) ), admin_url( 'admin-post.php' ) ) ); ?>"><?php esc_html_e( 'Copy to admin', 'rocinante' ); ?></a></p>
-        <p class="roci-fe-note"><?php esc_html_e( 'Makes a draft here with the same id. The form in code stays in use until it is removed there.', 'rocinante' ); ?></p>
-    <?php endif; ?>
+    <p><a class="button" href="<?php echo esc_url( roci_form_action_url( 'duplicate', $form['id'] ) ); ?>"><?php esc_html_e( 'Duplicate', 'rocinante' ); ?></a></p>
+    <p class="roci-fe-note"><?php esc_html_e( 'Makes a separate draft with the same fields and settings. This form stays as it is.', 'rocinante' ); ?></p>
     <p><?php echo roci_forms_copy_button( '[roci_form id="' . $form['id'] . '"]' ); // Escaped there. ?></p>
     <table class="widefat striped">
         <caption class="screen-reader-text"><?php esc_html_e( 'Fields', 'rocinante' ); ?></caption>
@@ -456,6 +454,7 @@ function roci_form_screen_code( $form ) {
 function roci_form_screen_delete( $post_id ) {
     $definition = roci_form_definition( $post_id );
     $count      = roci_form_entry_count( $definition['id'] );
+    $in_code    = roci_form_in_code( $definition['id'] );
     ?>
     <h1>
         <?php
@@ -466,10 +465,10 @@ function roci_form_screen_delete( $post_id ) {
     <?php roci_forms_done_notice(); ?>
     <p>
         <?php
-        echo esc_html( $count
+        echo esc_html( $in_code ? __( 'The theme\'s code has a form with this id. That form, its id and its submissions stay.', 'rocinante' ) : ( $count
             /* translators: 1: number of submissions, 2: the form's id. */
             ? sprintf( _n( 'It has %1$d submission. That is kept, but the id "%2$s" can never be used again.', 'It has %1$d submissions. They are kept, but the id "%2$s" can never be used again.', $count, 'rocinante' ), $count, $definition['id'] )
-            : __( 'It has no submissions.', 'rocinante' ) );
+            : __( 'It has no submissions.', 'rocinante' ) ) );
         ?>
     </p>
     <p><a class="button" href="<?php echo esc_url( roci_form_action_url( 'restore', $post_id ) ); ?>"><?php esc_html_e( 'Restore it instead', 'rocinante' ); ?></a></p>
@@ -493,6 +492,14 @@ function roci_form_screen_edit( $post_id ) {
     $live   = $post_id && 'publish' === get_post_status( $post_id );
     $locked = isset( $saved['locked'] ) ? (array) $saved['locked'] : array();
     $n      = 0;
+
+    if ( ! empty( $saved['live'] ) ) {
+        $id_note = __( 'Fixed, because the form has been published.', 'rocinante' );
+    } elseif ( ! empty( $saved['ask_id'] ) ) {
+        $id_note = __( 'This form is a duplicate, and two forms can\'t have the same id, so it starts empty: type a new one. Used in the shortcode. Fixed once the form is published.', 'rocinante' );
+    } else {
+        $id_note = __( 'Used in the shortcode. Leave it empty to make it from the name. Fixed once the form is published.', 'rocinante' );
+    }
 
     if ( ! $saved && ! $state ) {
         foreach ( $model['fields'] as $row => $field ) {
@@ -520,13 +527,13 @@ function roci_form_screen_edit( $post_id ) {
 
     if ( $saved && roci_form_in_code( $saved['id'] ) ) :
         ?>
-        <div class="notice notice-info inline"><p><?php esc_html_e( 'This form is set in the theme\'s code. Your copy takes over when the code version is removed.', 'rocinante' ); ?></p></div>
+        <div class="notice notice-info inline"><p><?php esc_html_e( 'Not in use: the theme\'s code has a form with this id.', 'rocinante' ); ?></p></div>
     <?php endif; ?>
     <noscript><div class="notice notice-warning inline"><p><?php esc_html_e( 'Adding, removing and moving fields needs JavaScript. Everything else works without it.', 'rocinante' ); ?></p></div></noscript>
 
     <?php if ( $saved ) : ?>
         <p>
-            <?php echo roci_forms_copy_button( '[roci_form id="' . $saved['id'] . '"]' ); // Escaped there. ?>
+            <?php echo '' !== $saved['id'] ? roci_forms_copy_button( '[roci_form id="' . $saved['id'] . '"]' ) : esc_html__( 'The shortcode is shown here once the form has an id.', 'rocinante' ); // Escaped there. ?>
             <a class="button button-small" href="<?php echo esc_url( roci_form_preview_url( $post_id ) ); ?>"><?php esc_html_e( 'Preview the last saved version', 'rocinante' ); ?></a>
         </p>
     <?php endif; ?>
@@ -541,7 +548,8 @@ function roci_form_screen_edit( $post_id ) {
                 roci_form_control( 'label', __( 'Name', 'rocinante' ), $model, $errors, array( 'note' => __( 'Used in emails and in the list. Visitors don\'t see it on the page.', 'rocinante' ) ) );
                 roci_form_control( 'id', __( 'Id', 'rocinante' ), $model, $errors, array(
                     'readonly' => ! empty( $saved['live'] ),
-                    'note'     => ! empty( $saved['live'] ) ? __( 'Fixed, because the form has been published.', 'rocinante' ) : __( 'Used in the shortcode. Leave it empty to make it from the name. Fixed once the form is published.', 'rocinante' ),
+                    'required' => ! empty( $saved['ask_id'] ) && empty( $saved['live'] ),
+                    'note'     => $id_note,
                 ) );
                 roci_form_control( 'submit_label', __( 'Text of the button', 'rocinante' ), $model, $errors, array( 'note' => __( 'Empty: "Send".', 'rocinante' ) ) );
                 ?>
@@ -691,15 +699,16 @@ function roci_form_control_errors( $at, $errors ) {
  * @param array  $values
  * @param array  $errors at => texts.
  * @param array  $args   at (default $key), name (default the form's own), rows
- *                       (a textarea), options (a select), note, readonly.
+ *                       (a textarea), options (a select), note, readonly,
+ *                       required (1.3.0).
  */
 function roci_form_control( $key, $label, $values, $errors, $args = array() ) {
-    $args += array( 'at' => $key, 'name' => 'roci_form_def[' . $key . ']', 'rows' => 0, 'options' => null, 'note' => '', 'readonly' => false );
+    $args += array( 'at' => $key, 'name' => 'roci_form_def[' . $key . ']', 'rows' => 0, 'options' => null, 'note' => '', 'readonly' => false, 'required' => false );
     $id    = 'roci-fe-' . $args['at'];
     $value = isset( $values[ $key ] ) ? $values[ $key ] : '';
-    $atts  = ' id="' . esc_attr( $id ) . '" name="' . esc_attr( $args['name'] ) . '" data-key="' . esc_attr( $key ) . '"' . roci_form_control_errors_atts( $args['at'], $errors, '' !== $args['note'] ) . ( $args['readonly'] ? ' readonly' : '' );
+    $atts  = ' id="' . esc_attr( $id ) . '" name="' . esc_attr( $args['name'] ) . '" data-key="' . esc_attr( $key ) . '"' . roci_form_control_errors_atts( $args['at'], $errors, '' !== $args['note'] ) . ( $args['readonly'] ? ' readonly' : '' ) . ( $args['required'] ? ' aria-required="true"' : '' );
 
-    echo '<div class="roci-fe-c"><label for="' . esc_attr( $id ) . '">' . esc_html( $label ) . '</label>';
+    echo '<div class="roci-fe-c"><label for="' . esc_attr( $id ) . '">' . esc_html( $label ) . ( $args['required'] ? ' ' . esc_html__( '(required)', 'rocinante' ) : '' ) . '</label>';
     if ( null !== $args['options'] ) {
         echo '<select' . $atts . '>'; // Escaped above.
         foreach ( $args['options'] as $option => $text ) {

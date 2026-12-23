@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.38.3] — 2026-12-23
+
+**FEAT: any form can be duplicated, and a duplicate gets its id from a person.**
+
+**In plain English (2026-12-23):** Any form can now be duplicated as a separate draft, and you choose the copy's own id before it goes live, so two forms can never be mixed up.
+
+**Child action:** None.
+
+PATCH. Only for sites with `roci-forms`. The pages and emails of forms in code are byte-identical to 8.38.2.
+
+- **Duplicate** is on every form, those in the theme's code included. It makes a separate draft with the same fields and settings. Submissions are not copied, and the original stays as it is.
+- **A duplicate's Id starts empty and is required.** It is never filled in automatically. The draft can be saved without one; publishing asks for it. "(copy)" is added to the name only.
+- **Field ids are copied**, so tags and reply variants keep working. They can be changed until the duplicate is published.
+- **Copy to admin is gone.** Duplicate replaces it.
+- **An id that a form in the theme's code uses** is now an error in the editor. A form that already has such an id can still be saved, and says "Not in use: the theme's code has a form with this id."
+- **Fixed:** deleting a form for good no longer retires an id that a form in the theme's code uses.
+
+---
+
 ## [8.38.2] — 2026-12-23
 
 **FEAT: one Forms menu, and forms can be copied over from Gravity Forms.**

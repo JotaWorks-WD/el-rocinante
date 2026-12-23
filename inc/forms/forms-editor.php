@@ -32,10 +32,12 @@
  * 1.1.0 (8.38.0) — one box per option instead of "value | label" lines; names are
  * fixed at publish and never taken over by a different text.
  *
- * 1.2.0 (8.38.2) — Copy to admin: a form in code as a draft with the same id.
+ * 1.3.0 (8.38.3) — Duplicate, for a form in code too: a draft whose id is empty until
+ * a person types one, and which cannot be published before that. It replaces 1.2.0's
+ * copy of a form in code under the same id. An id used in code is an error.
  *
  * File:    inc/forms/forms-editor.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -229,13 +231,14 @@ function roci_form_new_definition() {
 /**
  * roci_form_validate()
  *
- * @param  array $model
- * @param  int   $post_id 0 for a new form.
- * @param  bool  $restore 1.1.0: an earlier version, whose options keep their names.
+ * @param  array  $model
+ * @param  int    $post_id 0 for a new form.
+ * @param  bool   $restore 1.1.0: an earlier version, whose options keep their names.
+ * @param  string $status 1.3.0: what it is saved as, publish | draft.
  * @return array{definition: array, errors: array[], warnings: string[]} Each error:
  *         at (the control, the end of its id), text.
  */
-function roci_form_validate( $model, $post_id = 0, $restore = false ) {
+function roci_form_validate( $model, $post_id = 0, $restore = false, $status = 'draft' ) {
     $saved    = $post_id ? roci_form_definition( $post_id ) : array();
     $locked   = isset( $saved['locked'] ) ? (array) $saved['locked'] : array();
     $errors   = array();
@@ -274,6 +277,13 @@ function roci_form_validate( $model, $post_id = 0, $restore = false ) {
             $err( 'id', sprintf( __( 'The form\'s id stays "%s": it has been published.', 'rocinante' ), $saved['id'] ) );
         }
         $def['id'] = $saved['id'];
+    } elseif ( '' === $def['id'] && ! empty( $saved['ask_id'] ) ) {
+        // 1.3.0: a duplicate's id is typed, never made.
+        if ( 'publish' === $status ) {
+            $err( 'id', __( 'Type an id for this form. It is a duplicate, so it needs one of its own before it can be published.', 'rocinante' ) );
+        } else {
+            $warnings[] = __( 'This form has no id yet. It needs one before it can be published.', 'rocinante' );
+        }
     } elseif ( '' === $def['id'] ) {
         $def['id'] = roci_form_free_id( $def['label'], $post_id );
     } else {
@@ -281,6 +291,8 @@ function roci_form_validate( $model, $post_id = 0, $restore = false ) {
             'shape'   => __( 'The form\'s id takes small letters, digits, - and _, starts with a letter, and has 40 characters at most.', 'rocinante' ),
             /* translators: %s: the form's id. */
             'taken'   => __( 'Another form, or one in the trash, already has the id "%s".', 'rocinante' ),
+            /* translators: %s: the form's id. */
+            'code'    => __( 'A form in the theme\'s code already has the id "%s".', 'rocinante' ),
             /* translators: %s: the form's id. */
             'entries' => __( 'The id "%s" has submissions from an earlier form, so it can\'t be used again.', 'rocinante' ),
         );
@@ -783,7 +795,7 @@ function roci_form_editor_load() {
 
     $model  = roci_form_model_from_post( isset( $_POST['roci_form_def'] ) ? wp_unslash( $_POST['roci_form_def'] ) : array() );
     $status = isset( $_POST['roci_form_status'] ) && 'publish' === $_POST['roci_form_status'] ? 'publish' : 'draft';
-    $result = roci_form_validate( $model, $post_id );
+    $result = roci_form_validate( $model, $post_id, false, $status );
 
     // PHP drops what is over max_input_vars; the last input tells.
     if ( empty( $_POST['roci_form_end'] ) ) {
@@ -808,33 +820,39 @@ function roci_form_editor_load() {
  *
  * A nonced link for one of the actions below.
  *
- * @param  string $do
- * @param  int    $post_id
- * @param  array  $args
+ * @param  string     $do
+ * @param  int|string $post_id 1.3.0: for duplicate, also the id of a form in code.
+ * @param  array      $args
  * @return string Unescaped.
  */
 function roci_form_action_url( $do, $post_id, $args = array() ) {
     return add_query_arg( array(
         'action'   => 'roci_form_action',
         'do'       => $do,
-        'form'     => (int) $post_id,
-        '_wpnonce' => wp_create_nonce( 'roci_form_' . $do . '_' . (int) $post_id ),
+        is_string( $post_id ) ? 'code' : 'form' => $post_id,
+        '_wpnonce' => wp_create_nonce( 'roci_form_' . $do . '_' . $post_id ),
     ) + $args, admin_url( 'admin-post.php' ) );
 }
 
 /**
  * roci_form_handle_action()
  *
- * admin-post.php?action=roci_form_action&do=…: duplicate | trash | restore |
- * revert (an earlier version) | delete (a POST, from the screen that asks).
+ * admin-post.php?action=roci_form_action&do=…: duplicate (form=, or code= for a form
+ * in code) | trash | restore | revert (an earlier version) | delete (a POST, from the
+ * screen that asks).
  */
 function roci_form_handle_action() {
     roci_form_require_access();
 
     $do      = isset( $_REQUEST['do'] ) ? sanitize_key( wp_unslash( $_REQUEST['do'] ) ) : '';
     $post_id = isset( $_REQUEST['form'] ) ? absint( $_REQUEST['form'] ) : 0;
+    $code    = 'duplicate' === $do && ! $post_id && isset( $_REQUEST['code'] ) ? sanitize_key( wp_unslash( $_REQUEST['code'] ) ) : '';
 
-    check_admin_referer( 'roci_form_' . $do . '_' . $post_id );
+    check_admin_referer( 'roci_form_' . $do . '_' . ( '' !== $code ? $code : $post_id ) );
+
+    if ( '' !== $code ) {
+        roci_form_duplicate_code( $code );
+    }
 
     $definition = 'roci_form' === get_post_type( $post_id ) ? roci_form_definition( $post_id ) : array();
     $status     = $definition ? get_post_status( $post_id ) : '';
@@ -880,7 +898,8 @@ add_action( 'admin_post_roci_form_action', 'roci_form_handle_action' );
 /**
  * roci_form_copy_of()
  *
- * (internal) A definition as a new form: its own name and id, nothing fixed yet.
+ * (internal) A definition as a new form: " (copy)" after its name, no id until someone
+ * types one, nothing fixed yet. Field ids are the form's own business: copied.
  *
  * @param  array $definition
  * @return array
@@ -889,37 +908,19 @@ function roci_form_copy_of( $definition ) {
     unset( $definition['live'], $definition['locked'], $definition['option_names'] );
 
     /* translators: %s: the form's name. */
-    $definition['label'] = sprintf( __( '%s (copy)', 'rocinante' ), $definition['label'] );
-    $definition['id']    = roci_form_free_id( $definition['id'] . '-copy' );
+    $definition['label']  = sprintf( __( '%s (copy)', 'rocinante' ), $definition['label'] );
+    // 1.3.0: an id is unique across all forms, so it is not copied and not made up.
+    $definition['id']     = '';
+    $definition['ask_id'] = true;
 
     return $definition;
 }
 
 /**
- * roci_form_post_of()
- *
- * (internal, 1.2.0) The form made in wp-admin with an id, the trash included.
- *
- * @param  string $id
- * @return int Post ID, or 0.
- */
-function roci_form_post_of( $id ) {
-    foreach ( roci_forms_admin_posts() as $post ) {
-        $definition = roci_form_definition( $post->ID );
-        if ( $definition && $definition['id'] === $id ) {
-            return (int) $post->ID;
-        }
-    }
-
-    return 0;
-}
-
-/**
  * roci_form_from_code()
  *
- * (internal, 1.2.0) A form in code as a definition with the same id. It is live, so
- * its field ids and its options' names are fixed: the copy takes over its submissions.
- * What the editor would refuse comes back as warnings; the draft is made all the same.
+ * (internal, 1.2.0) A form in code as the definition of a duplicate. What the editor
+ * would refuse comes back as warnings; the draft is made all the same.
  *
  * @param  array $form roci_get_form().
  * @return array{definition: array, warnings: string[]}
@@ -934,8 +935,8 @@ function roci_form_from_code( $form ) {
         }
     }
 
-    $result     = roci_form_validate( roci_form_model( $form ), 0, true );
-    $definition = $result['definition'];
+    $result     = roci_form_validate( array( 'id' => '' ) + roci_form_model( $form ), 0, true );
+    $definition = roci_form_copy_of( $result['definition'] );
     $warnings   = $result['warnings'];
     foreach ( $result['errors'] as $error ) {
         /* translators: %s: what is wrong. */
@@ -950,44 +951,30 @@ function roci_form_from_code( $form ) {
         }
     }
 
-    $definition['locked'] = wp_list_pluck( $definition['fields'], 'id' );
-    foreach ( $definition['fields'] as $field ) {
-        if ( ! empty( $field['options'] ) ) {
-            $definition['option_names'][ $field['id'] ] = $field['options'];
-        }
-    }
-
     return array( 'definition' => $definition, 'warnings' => $warnings );
 }
 
-/** On admin-post.php?action=roci_form_from_code: Copy to admin. */
-function roci_form_handle_from_code() {
-    roci_form_require_access();
-
-    $id = isset( $_REQUEST['code'] ) ? sanitize_key( wp_unslash( $_REQUEST['code'] ) ) : '';
-    check_admin_referer( 'roci_form_from_code_' . $id );
-
-    $form = roci_get_form( $id );
-    if ( ! $form || 'code' !== $form['origin'] ) {
+/**
+ * roci_form_duplicate_code()
+ *
+ * (internal, 1.3.0) Duplicate, for a form in code. The user and the nonce are checked.
+ *
+ * @param string $id
+ */
+function roci_form_duplicate_code( $id ) {
+    if ( ! roci_form_in_code( $id ) ) {
         wp_die( esc_html__( 'There is no such form.', 'rocinante' ), 404 );
     }
 
-    $here = roci_form_post_of( $id ); // One copy per id: a second click opens the first.
-    if ( $here ) {
-        wp_safe_redirect( roci_form_edit_url( $here ) );
-        exit;
-    }
-
-    $copy = roci_form_from_code( $form );
+    $copy = roci_form_from_code( roci_get_form( $id ) );
     $new  = roci_form_save( 0, $copy['definition'], 'draft' );
     if ( $new ) {
         set_transient( 'roci_form_note_' . get_current_user_id(), array( 'warnings' => $copy['warnings'] ), MINUTE_IN_SECONDS );
     }
 
-    wp_safe_redirect( $new ? roci_form_edit_url( $new, array( 'done' => 'from-code' ) ) : roci_forms_tab_url( 'failed' ) );
+    wp_safe_redirect( $new ? roci_form_edit_url( $new, array( 'done' => 'copy' ) ) : roci_forms_tab_url( 'failed' ) );
     exit;
 }
-add_action( 'admin_post_roci_form_from_code', 'roci_form_handle_from_code' );
 
 /**
  * roci_form_revert()
@@ -1008,7 +995,7 @@ function roci_form_revert( $post_id, $revision_id ) {
     }
 
     $old['id'] = roci_form_definition( $post_id )['id'];
-    $result    = roci_form_validate( roci_form_model( $old ), $post_id, true );
+    $result    = roci_form_validate( roci_form_model( $old ), $post_id, true, get_post_status( $post_id ) );
 
     if ( $result['errors'] ) {
         return roci_form_edit_url( $post_id, array( 'done' => 'revert-failed' ) );

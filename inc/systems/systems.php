@@ -35,8 +35,10 @@
  *
  * 1.2.1 (8.38.2) — the Forms row counts imported forms that are not published yet.
  *
+ * 1.2.2 (8.38.3) — wording only: a form whose id the theme's code has is "not in use".
+ *
  * File:    inc/systems/systems.php
- * Version: 1.2.1
+ * Version: 1.2.2
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -265,7 +267,7 @@ function roci_systems_forms_info( $forms ) {
     }
     if ( $waiting ) {
         /* translators: %d: number of forms. */
-        $lines[] = sprintf( _n( '%d copy is inactive, because the form is set in code.', '%d copies are inactive, because the forms are set in code.', $waiting, 'rocinante' ), $waiting );
+        $lines[] = sprintf( _n( '%d form made under Forms is not in use: the theme\'s code has a form with its id.', '%d forms made under Forms are not in use: the theme\'s code has forms with their ids.', $waiting, 'rocinante' ), $waiting );
     }
     if ( $quiet && ( ! $keeps || $keeps >= 90 ) ) {
         /* translators: %d: number of forms. */
