@@ -65,7 +65,7 @@
  * 1.9.0 (8.38.0) — roci_form_display_value() gives a stored submission's own text.
  *
  * File:    inc/forms/forms-render.php
- * Version: 1.9.0
+ * Version: 1.9.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -594,7 +594,7 @@ function roci_render_form( $id ) {
     $form = roci_get_form( $id );
 
     if ( ! $form ) {
-        return jw_debug_comment( sprintf( '[roci_form] no form "%s" is published in Theme Settings → Forms or declared on roci_forms (or roci-forms is not enabled).', $id ) );
+        return jw_debug_comment( sprintf( '[roci_form] no form "%s" is published under Forms or declared on roci_forms (or roci-forms is not enabled).', $id ) );
     }
 
     $at     = roci_form_copy( $form['id'] );

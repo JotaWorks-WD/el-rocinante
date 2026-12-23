@@ -1,10 +1,12 @@
 <?php
 /**
- * Forms — the screens: Theme Settings → Forms, and one form's own screen
+ * Forms — the Forms menu, the list, and one form's own screen
  *
- * wp-admin only. The list is a settings tab (roci_settings_tabs); a form's screen
- * is admin.php?page=roci-form-edit, a page without a menu entry, because the
- * settings page is one <form> and a form cannot hold another. What may be saved
+ * wp-admin only. THE MENU (1.2.0): Forms → All forms | Add form | Submissions |
+ * Import from Gravity Forms. Submissions is the post type's own list
+ * (forms-cpt.php), the last one forms-import-gf-screen.php's. Theme Settings →
+ * Forms shows the same list, as a shortcut; every link and action leads to the menu's.
+ * A form's screen is admin.php?page=roci-form-edit, the page of "Add form". What may be saved
  * and why is forms-editor.php; this file only prints.
  *
  * THE CONTROLS' IDS  roci-fe-{at}, where {at} is what roci_form_validate() names
@@ -23,8 +25,11 @@
  * 1.1.0 (8.38.0) — a box per option (roci_form_screen_option()), and Paste a list;
  * the options' names are never shown.
  *
+ * 1.2.0 (8.38.2) — one Forms menu for everyone who may edit forms; Copy to admin on
+ * the screen of a form in code.
+ *
  * File:    inc/forms/forms-screens.php
- * Version: 1.1.0
+ * Version: 1.2.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -37,23 +42,16 @@ defined( 'ABSPATH' ) || exit;
 // WHERE THE SCREENS ARE
 // ============================================================
 
-/** (internal) Whether this user reaches the list through Theme Settings. */
-function roci_forms_in_settings() {
-    return current_user_can( 'manage_options' );
-}
-
 /**
  * roci_forms_tab_url()
  *
- * The list of forms.
+ * The list of forms: Forms → All forms (1.2.0; the settings tab before).
  *
  * @param  string $done A key of roci_forms_done_messages(), or ''.
  * @return string Unescaped.
  */
 function roci_forms_tab_url( $done = '' ) {
-    $args = roci_forms_in_settings() ? array( 'page' => 'roci-theme-settings', 'tab' => 'forms' ) : array( 'page' => 'roci-forms' );
-
-    return add_query_arg( $args + ( '' !== $done ? array( 'done' => $done ) : array() ), admin_url( 'admin.php' ) );
+    return add_query_arg( array( 'page' => 'roci-forms' ) + ( '' !== $done ? array( 'done' => $done ) : array() ), admin_url( 'admin.php' ) );
 }
 
 /** On roci_settings_tabs: Forms, before Mail (last without a Mail tab). */
@@ -84,8 +82,10 @@ add_filter( 'roci_settings_tab_saves', 'roci_forms_settings_tab_saves', 10, 2 );
 /**
  * roci_forms_admin_menu()
  *
- * The edit screen (no menu entry); and, when roci_forms_editor_capability lets in
- * someone who cannot open Theme Settings, a Forms menu of their own.
+ * 1.2.0: the Forms menu. At priority 9, because WordPress adds a post type's list
+ * (Submissions) at 10 and the menu must be there by then; that also gives the order.
+ * Someone let in by roci_forms_editor_capability sees it without Submissions, which
+ * stays for administrators.
  */
 function roci_forms_admin_menu() {
     if ( ! roci_forms_enabled() ) {
@@ -93,24 +93,40 @@ function roci_forms_admin_menu() {
     }
 
     $cap  = roci_forms_editor_capability();
-    $hook = add_submenu_page( '', __( 'Edit form', 'rocinante' ), __( 'Edit form', 'rocinante' ), $cap, 'roci-form-edit', 'roci_form_screen' );
+    $name = __( 'Forms', 'rocinante' );
+
+    add_menu_page( $name, $name, $cap, 'roci-forms', 'roci_forms_list_page', 'dashicons-feedback', 26 );
+    add_submenu_page( 'roci-forms', $name, __( 'All forms', 'rocinante' ), $cap, 'roci-forms', 'roci_forms_list_page' );
+
+    $hook = add_submenu_page( 'roci-forms', __( 'Add form', 'rocinante' ), __( 'Add form', 'rocinante' ), $cap, 'roci-form-edit', 'roci_form_screen' );
     if ( $hook ) {
         add_action( 'load-' . $hook, 'roci_form_editor_load' );
     }
-
-    if ( ! roci_forms_in_settings() ) {
-        add_menu_page( __( 'Forms', 'rocinante' ), __( 'Forms', 'rocinante' ), $cap, 'roci-forms', 'roci_forms_list_page', 'dashicons-feedback', 26 );
-    }
 }
-add_action( 'admin_menu', 'roci_forms_admin_menu' );
+add_action( 'admin_menu', 'roci_forms_admin_menu', 9 );
 
-/** On parent_file: Theme Settings stays the open menu on a form's screen. */
+/** On parent_file: Forms is the open menu on its pages and on the submissions'. */
 function roci_forms_parent_file( $file ) {
-    global $plugin_page;
+    global $plugin_page, $typenow;
 
-    return 'roci-form-edit' === $plugin_page ? ( roci_forms_in_settings() ? 'roci-theme-settings' : 'roci-forms' ) : $file;
+    return in_array( $plugin_page, array( 'roci-forms', 'roci-form-edit', 'roci-forms-import' ), true ) || 'roci_submission' === $typenow ? 'roci-forms' : $file;
 }
 add_filter( 'parent_file', 'roci_forms_parent_file' );
+
+/** On submenu_file: a form that exists belongs to All forms, a new one to Add form. */
+function roci_forms_submenu_file( $file ) {
+    global $plugin_page, $typenow;
+
+    if ( 'roci_submission' === $typenow ) {
+        return 'edit.php?post_type=roci_submission';
+    }
+    if ( 'roci-form-edit' === $plugin_page ) {
+        return ! empty( $_GET['form'] ) || ! empty( $_GET['code'] ) ? 'roci-forms' : 'roci-form-edit';
+    }
+
+    return $file;
+}
+add_filter( 'submenu_file', 'roci_forms_submenu_file' );
 
 /** (internal) The script and the words it says. Printed in the footer. */
 function roci_forms_admin_script() {
@@ -198,6 +214,7 @@ function roci_forms_done_messages() {
         'publish'       => array( 'success', __( 'Saved. The form is live wherever its shortcode is.', 'rocinante' ) ),
         'draft'         => array( 'success', __( 'Saved as a draft. Visitors don\'t see it.', 'rocinante' ) ),
         'copy'          => array( 'success', __( 'This is the copy, as a draft with its own id.', 'rocinante' ) ),
+        'from-code'     => array( 'success', __( 'This is your copy of the form in the theme\'s code, as a draft with the same id.', 'rocinante' ) ),
         'trash'         => array( 'success', __( 'The form is in the trash and switched off. Its submissions are kept.', 'rocinante' ) ),
         'restore'       => array( 'success', __( 'The form is back, as a draft. Publish it to switch it on.', 'rocinante' ) ),
         'delete'        => array( 'success', __( 'The form is deleted. Its submissions are kept.', 'rocinante' ) ),
@@ -236,7 +253,7 @@ function roci_forms_done_notice() {
 // THE LIST
 // ============================================================
 
-/** The list as a page of its own, for someone who cannot open Theme Settings. */
+/** Forms → All forms. */
 function roci_forms_list_page() {
     echo '<div class="wrap"><h1>' . esc_html__( 'Forms', 'rocinante' ) . '</h1>';
     roci_forms_list();
@@ -246,7 +263,8 @@ function roci_forms_list_page() {
 /**
  * roci_forms_list()
  *
- * On roci_settings_tab_forms. Links only: it is printed inside the settings form.
+ * Forms → All forms, and on roci_settings_tab_forms. Links only: there it is printed
+ * inside the settings form.
  */
 function roci_forms_list() {
     if ( ! roci_forms_can_edit() ) {
@@ -401,9 +419,16 @@ function roci_form_screen() {
 /** (internal) A form in code: what it has, nothing to change. */
 function roci_form_screen_code( $form ) {
     $kinds = wp_list_pluck( roci_form_field_kinds(), 'label', 'type' );
+    $copy  = roci_form_post_of( $form['id'] );
     ?>
     <h1><?php echo esc_html( $form['label'] ); ?></h1>
     <p><?php esc_html_e( 'This form is set in the theme\'s code, so it is changed there.', 'rocinante' ); ?></p>
+    <?php if ( $copy ) : ?>
+        <p><a class="button" href="<?php echo esc_url( roci_form_edit_url( $copy ) ); ?>"><?php echo esc_html( 'trash' === get_post_status( $copy ) ? __( 'Your copy is in the trash', 'rocinante' ) : __( 'Open your copy', 'rocinante' ) ); ?></a></p>
+    <?php else : ?>
+        <p><a class="button" href="<?php echo esc_url( add_query_arg( array( 'action' => 'roci_form_from_code', 'code' => $form['id'], '_wpnonce' => wp_create_nonce( 'roci_form_from_code_' . $form['id'] ) ), admin_url( 'admin-post.php' ) ) ); ?>"><?php esc_html_e( 'Copy to admin', 'rocinante' ); ?></a></p>
+        <p class="roci-fe-note"><?php esc_html_e( 'Makes a draft here with the same id. The form in code stays in use until it is removed there.', 'rocinante' ); ?></p>
+    <?php endif; ?>
     <p><?php echo roci_forms_copy_button( '[roci_form id="' . $form['id'] . '"]' ); // Escaped there. ?></p>
     <table class="widefat striped">
         <caption class="screen-reader-text"><?php esc_html_e( 'Fields', 'rocinante' ); ?></caption>

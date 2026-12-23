@@ -2,7 +2,7 @@
 /**
  * Forms — the forms made in wp-admin: where they are kept
  *
- * One post of the private type roci_form per form (Theme Settings → Forms). The
+ * One post of the private type roci_form per form (the Forms menu). The
  * registry reads the published ones (roci_forms_admin_definitions()) and cleans
  * them exactly like a form in code; nothing here needs Meta Box.
  *
@@ -41,8 +41,11 @@
  * 1.1.0 (8.38.0) — option_names; a new form needs an author: WP-CLI without --user
  * would make one that belongs to nobody.
  *
+ * 1.2.0 (8.38.2) — a new form may bring its fixed ids and option names (a copy of a
+ * form in code); ROCI_FORM_GF_META.
+ *
  * File:    inc/forms/forms-store.php
- * Version: 1.1.0
+ * Version: 1.2.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -52,6 +55,9 @@ defined( 'ABSPATH' ) || exit;
 
 /** The one meta row. */
 const ROCI_FORM_META = '_roci_form_definition';
+
+/** The Gravity Forms id a form was imported from (forms-import-gf.php). Not in a copy. */
+const ROCI_FORM_GF_META = '_roci_form_gf_id';
 
 
 // ============================================================
@@ -495,7 +501,9 @@ function roci_form_save( $post_id, $definition, $status ) {
 
     $live                 = ! empty( $before['live'] );
     $definition['live']   = $live || 'publish' === $status;
-    $definition['locked'] = isset( $before['locked'] ) ? (array) $before['locked'] : array();
+    // 1.2.0: a new form's own, when it copies one that is live in code.
+    $fixed                = $before ? $before : $definition;
+    $definition['locked'] = isset( $fixed['locked'] ) ? (array) $fixed['locked'] : array();
     if ( $live ) {
         $definition['id'] = $before['id'];
     }
@@ -503,7 +511,7 @@ function roci_form_save( $post_id, $definition, $status ) {
         $definition['locked'] = array_values( array_unique( array_merge( $definition['locked'], wp_list_pluck( $definition['fields'], 'id' ) ) ) );
     }
 
-    $definition['option_names'] = roci_form_option_names( $before );
+    $definition['option_names'] = roci_form_option_names( $before ? $before : array_diff_key( $definition, array( 'live' => 1 ) ) );
     foreach ( 'publish' === $status ? $definition['fields'] : array() as $field ) {
         foreach ( isset( $field['options'] ) ? (array) $field['options'] : array() as $name => $text ) {
             $definition['option_names'][ $field['id'] ][ $name ] = $text;

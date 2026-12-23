@@ -2,7 +2,7 @@
 /**
  * Forms — the registry: every form of the site, from code and from wp-admin
  *
- * Forms are made in Theme Settings → Forms (forms-store.php, 1.5.0), or in code;
+ * Forms are made in wp-admin → Forms (forms-store.php, 1.5.0), or in code;
  * code wins on a shared id. Both go through roci_forms_normalise_form().
  *
  * IN CODE: a child declares its forms on the roci_forms filter, at FILE SCOPE in its
@@ -102,7 +102,7 @@
  * option, an auto-reply without a subject or a body.
  *
  * File:    inc/forms/forms-registry.php
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante

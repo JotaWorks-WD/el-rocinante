@@ -54,7 +54,7 @@ The From settings replace only WordPress's default `wordpress@…` sender; mail 
 
 - In Theme Settings → Mail, **Send test email** (to the notification address, or type another). It shows "Test email sent to …" or the provider's error.
 - Or on the server: `wp roci mail-test` (or `wp roci mail-test you@example.com`), and `wp roci mail-status` for the status line.
-- Then submit a real form and check **Submissions → Mail**: each submission shows **Sent** or **Failed** with the error. A submission is stored either way.
+- Then submit a real form and check **Forms → Submissions**, the Mail column: each submission shows **Sent** or **Failed** with the error. A submission is stored either way.
 
 **Common errors:** "Could not authenticate" → wrong login or key; "Could not connect to SMTP host" → wrong host / port, or the server blocks outgoing SMTP on that port (try 465 with `ssl`, or ask the host); mail sent but in spam → the From domain is not verified (step 1).
 
@@ -84,7 +84,7 @@ A message the provider accepted and then bounced is not in the list: check the p
 
 ## Forms
 
-A child theme that declares `add_theme_support( 'roci-forms' )` has forms. **Forms are made in Theme Settings → Forms (8.37.0), or in code; code wins on a shared id.** Place one with `[roci_form id="…"]`.
+A child theme that declares `add_theme_support( 'roci-forms' )` has forms. **Forms are made in wp-admin under Forms → All forms (8.37.0; the menu since 8.38.2), or in code; code wins on a shared id.** On the screen of a form in code, **Copy to admin** makes an editable draft with the same id; it takes over when the one in code is removed. Place one with `[roci_form id="…"]`.
 
 In code, a form is listed on the `roci_forms` filter. The full contract is in `inc/forms/forms-registry.php`. Field types (the ones below `select` since **8.33.0**):
 
@@ -119,9 +119,27 @@ add_filter( 'roci_forms', function ( $forms ) {
 
 The same form can be on a page more than once, for instance in the page and in a popup.
 
-**Options in Theme Settings → Forms (8.38.0)** are one box each, with the text visitors see. You can reword an option at any time and it stays the same answer. For a different answer, remove the option and add a new one. In code, `options` stays `value => label`.
+**Options in the form editor (8.38.0)** are one box each, with the text visitors see. You can reword an option at any time and it stays the same answer. For a different answer, remove the option and add a new one. In code, `options` stays `value => label`.
+
+### Importing from Gravity Forms (8.38.2)
+
+**Forms → Import from Gravity Forms** shows what each form would become and imports the ones you tick, as drafts. The menu entry is there while the site has Gravity Forms data; the plugin itself may be off. On the server:
+
+```bash
+wp roci forms import-gf --all --dry-run          # the report only; writes nothing
+wp roci forms import-gf 3 --user=<login>         # one form, as a draft of that user
+```
+
+- **Read the report first.** "Check" is a decision for you: the part was imported in the safest form, or left out. "Left out" is something our forms don't have.
+- **Fix ids and options in the draft, then publish.** Publishing fixes them.
+- A form is imported once. `--force` makes another draft; nothing is ever overwritten.
+- A real run needs `--user`, because a form needs an author.
+- Gravity Forms is only read, and its entries are never read. Popups that hold a form are named, not changed.
+- The text of the business email isn't imported: ours always lists every answer and has no text of its own. The report shows it.
 
 ### Submissions (8.38.0)
+
+Under **Forms → Submissions** since 8.38.2, with the unread number on the menu.
 
 The **Forms** box on the dashboard (administrators) shows unread and total submissions per form, without spam and trash. In the Submissions list, unread rows are bold; opening one marks it as read. "Mark as unread" and "Mark all as read" are there too. Each submission keeps the answers as they read on the day it was sent.
 

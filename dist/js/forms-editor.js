@@ -1,7 +1,7 @@
 /**
  * Forms editor — adding, moving and removing fields and reply variants (admin)
  *
- * Enqueued only by Theme Settings → Forms and a form's own screen
+ * Enqueued only by the list of forms and a form's own screen
  * (inc/forms/forms-screens.php). A new row is a copy of a <template> printed
  * there, with __n__ replaced by the next number. A row keeps its number for good;
  * the order is the order on the page.
@@ -15,7 +15,7 @@
  * neighbour, scrolled into view (1.0.1). Each is said in #roci-fe-live.
  *
  * File:    dist/js/forms-editor.js
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-12-23
  */
 ( function () {

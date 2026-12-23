@@ -44,7 +44,7 @@
  *   queries. Everything that IS queried — form, name, email, site, status —
  *   has its own key above.
  *
- * ADMIN: Submissions menu (dashicons-email-alt). List columns Date · Form ·
+ * ADMIN: Forms → Submissions (8.38.2; a menu of its own before). List columns Date · Form ·
  * Name · Email · Site · Status · Mail (8.1.0: Sent / Failed + the error);
  * a Form filter; Date / Form / Status sortable;
  * "Mark as read" row + bulk actions. Opening one marks it read; its screen is
@@ -93,8 +93,11 @@
  * 1.8.1 (8.38.1) — Mark all as read asks on a page of its own, not in a notice; the
  * single screen hides core's Status and Visibility lines.
  *
+ * 1.8.2 (8.38.2) — the list is under the Forms menu. Its address and screen ids are the
+ * same: they come from the post type, not from the menu.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.8.1
+ * Version: 1.8.2
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -117,7 +120,7 @@ function roci_register_submission_cpt() {
             'name'               => __( 'Form submissions', 'rocinante' ),
             'singular_name'      => __( 'Form submission', 'rocinante' ),
             'menu_name'          => __( 'Submissions', 'rocinante' ),
-            'all_items'          => __( 'All submissions', 'rocinante' ),
+            'all_items'          => __( 'Submissions', 'rocinante' ), // Its entry in the Forms menu.
             'edit_item'          => __( 'Submission', 'rocinante' ),
             'view_item'          => __( 'View submission', 'rocinante' ),
             'search_items'       => __( 'Search submissions', 'rocinante' ),
@@ -128,12 +131,10 @@ function roci_register_submission_cpt() {
         'publicly_queryable'  => false,
         'exclude_from_search' => true,
         'show_ui'             => true,
-        'show_in_menu'        => true,
+        'show_in_menu'        => 'roci-forms', // 1.8.2: roci_forms_admin_menu().
         'show_in_nav_menus'   => false,
         'show_in_admin_bar'   => false,
         'show_in_rest'        => false,
-        'menu_icon'           => 'dashicons-email-alt',
-        'menu_position'       => 26,
         'supports'            => false,
         'has_archive'         => false,
         'rewrite'             => false,

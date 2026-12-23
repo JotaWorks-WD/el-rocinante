@@ -37,8 +37,11 @@
  * dashboard widget (roci_submission_counts()); the Unread view; a released submission
  * is mailed with the answers as they read when it was sent.
  *
+ * 1.3.0 (8.38.2) — the menu bubble counts unread submissions, on Forms and on Forms →
+ * Submissions; it was the held ones.
+ *
  * File:    inc/forms/forms-review.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -563,7 +566,7 @@ function roci_submission_count( $view, $form = null ) {
 /**
  * roci_submissions_waiting()
  *
- * Held submissions waiting for review — the menu bubble.
+ * Held submissions waiting for review.
  *
  * @return int
  */
@@ -617,31 +620,38 @@ function roci_submission_views( $views ) {
 add_filter( 'views_edit-roci_submission', 'roci_submission_views' );
 
 /**
- * The count bubble on Submissions (held waiting; none at 0).
+ * The count of unread submissions on Forms and on Forms → Submissions (none at 0).
+ * 1.3.0: it was the held ones. Those are in the Forms widget and the Flagged view.
  */
 function roci_submission_menu_bubble() {
-    global $menu;
+    global $menu, $submenu;
 
     if ( ! roci_forms_enabled() || ! current_user_can( 'manage_options' ) || ! is_array( $menu ) ) {
         return;
     }
 
-    $n = roci_submissions_waiting();
+    $n = roci_submission_count( 'unread' );
 
     if ( ! $n ) {
         return;
     }
 
+    $bubble = sprintf(
+        ' <span class="awaiting-mod count-%1$d"><span class="pending-count" aria-hidden="true">%2$s</span><span class="screen-reader-text">%3$s</span></span>',
+        $n,
+        esc_html( number_format_i18n( $n ) ),
+        /* translators: %s: number of unread submissions. */
+        esc_html( sprintf( _n( '%s unread submission', '%s unread submissions', $n, 'rocinante' ), number_format_i18n( $n ) ) )
+    );
+
     foreach ( $menu as $i => $item ) {
-        if ( isset( $item[2] ) && 'edit.php?post_type=roci_submission' === $item[2] ) {
-            $menu[ $i ][0] .= sprintf(
-                ' <span class="awaiting-mod count-%1$d"><span class="pending-count" aria-hidden="true">%2$s</span><span class="screen-reader-text">%3$s</span></span>',
-                $n,
-                esc_html( number_format_i18n( $n ) ),
-                /* translators: %s: number of held submissions. */
-                esc_html( sprintf( _n( '%s submission waiting for review', '%s submissions waiting for review', $n, 'rocinante' ), number_format_i18n( $n ) ) )
-            );
-            break;
+        if ( isset( $item[2] ) && 'roci-forms' === $item[2] ) {
+            $menu[ $i ][0] .= $bubble;
+        }
+    }
+    foreach ( isset( $submenu['roci-forms'] ) ? $submenu['roci-forms'] : array() as $i => $item ) {
+        if ( 'edit.php?post_type=roci_submission' === $item[2] ) {
+            $submenu['roci-forms'][ $i ][0] .= $bubble;
         }
     }
 }

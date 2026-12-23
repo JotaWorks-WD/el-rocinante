@@ -4,6 +4,27 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.38.2] — 2026-12-23
+
+**FEAT: one Forms menu, and forms can be copied over from Gravity Forms.**
+
+**In plain English (2026-12-23):** Forms and their submissions now live together under one Forms menu, and forms can be copied over from Gravity Forms in one step, ready to check before they go live.
+
+**Child action:** None.
+
+PATCH. Only for sites with `roci-forms`. The pages and emails of forms in code are byte-identical to 8.38.1.
+
+- **Forms menu:** All forms, Add form, Submissions and Import from Gravity Forms, for administrators. Theme Settings → Forms still shows the same list.
+- **Submissions moved** from a menu of its own to Forms → Submissions. Its address and saved Screen Options stay the same.
+- **The number on the menu** is now the unread submissions, on Forms and on Submissions. It was the ones held for review; those are in the Forms box on the dashboard and in the Flagged view.
+- **Import from Gravity Forms** (shown when there is Gravity Forms data), or `wp roci forms import-gf <id>|--all [--dry-run] [--force] --user=<login>`. A report lists every field and email with what it became, what needs a decision and what was left out. Forms arrive as drafts. Gravity Forms is only read: its forms stay as they are, and entries are never read.
+- **A form is imported once.** A second run says so and changes nothing; `--force` makes another draft.
+- **From the terminal, an import needs `--user`,** because a form needs an author. A dry run works without it.
+- **Copy to admin:** a form in code can be copied to an editable draft with the same id. The one in code stays in use until it is removed.
+- **Systems Check** counts imported forms that are not published yet.
+
+---
+
 ## [8.38.1] — 2026-12-23
 
 **FIX: "Mark all as read" always asks first, on a page of its own.**

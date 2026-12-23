@@ -32,8 +32,10 @@
  * 1.1.0 (8.38.0) — one box per option instead of "value | label" lines; names are
  * fixed at publish and never taken over by a different text.
  *
+ * 1.2.0 (8.38.2) — Copy to admin: a form in code as a draft with the same id.
+ *
  * File:    inc/forms/forms-editor.php
- * Version: 1.1.0
+ * Version: 1.2.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -760,8 +762,10 @@ function roci_form_require_access() {
 function roci_form_editor_load() {
     roci_form_require_access();
 
-    $GLOBALS['title'] = __( 'Edit form', 'rocinante' ); // A page without a menu entry has none.
-    $post_id          = isset( $_GET['form'] ) ? absint( $_GET['form'] ) : 0;
+    $post_id = isset( $_GET['form'] ) ? absint( $_GET['form'] ) : 0;
+    if ( $post_id || ! empty( $_GET['code'] ) ) {
+        $GLOBALS['title'] = __( 'Edit form', 'rocinante' ); // The page is Add form's.
+    }
 
     if ( $post_id && ( 'roci_form' !== get_post_type( $post_id ) || ! roci_form_definition( $post_id ) ) ) {
         wp_die( esc_html__( 'There is no such form.', 'rocinante' ), 404 );
@@ -890,6 +894,100 @@ function roci_form_copy_of( $definition ) {
 
     return $definition;
 }
+
+/**
+ * roci_form_post_of()
+ *
+ * (internal, 1.2.0) The form made in wp-admin with an id, the trash included.
+ *
+ * @param  string $id
+ * @return int Post ID, or 0.
+ */
+function roci_form_post_of( $id ) {
+    foreach ( roci_forms_admin_posts() as $post ) {
+        $definition = roci_form_definition( $post->ID );
+        if ( $definition && $definition['id'] === $id ) {
+            return (int) $post->ID;
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * roci_form_from_code()
+ *
+ * (internal, 1.2.0) A form in code as a definition with the same id. It is live, so
+ * its field ids and its options' names are fixed: the copy takes over its submissions.
+ * What the editor would refuse comes back as warnings; the draft is made all the same.
+ *
+ * @param  array $form roci_get_form().
+ * @return array{definition: array, warnings: string[]}
+ */
+function roci_form_from_code( $form ) {
+    $usual  = array( 'textarea' => 5000, 'tel' => 40 );
+    $unused = array();
+    foreach ( $form['fields'] as $id => $field ) {
+        $limit = isset( $usual[ $field['type'] ] ) ? $usual[ $field['type'] ] : 200;
+        if ( $limit === $field['maxlength'] || ! in_array( $field['type'], array( 'text', 'email', 'url', 'tel', 'textarea' ), true ) ) {
+            $form['fields'][ $id ]['maxlength'] = '';
+        }
+    }
+
+    $result     = roci_form_validate( roci_form_model( $form ), 0, true );
+    $definition = $result['definition'];
+    $warnings   = $result['warnings'];
+    foreach ( $result['errors'] as $error ) {
+        /* translators: %s: what is wrong. */
+        $warnings[] = sprintf( __( 'To fix before you can save: %s', 'rocinante' ), $error['text'] );
+    }
+
+    foreach ( $form['fields'] as $field ) {
+        $again = roci_forms_normalise_field( array_diff_key( $field, array( 'autocomplete' => 1 ) ), $unused );
+        if ( $again && $again['autocomplete'] !== $field['autocomplete'] ) {
+            /* translators: 1: a field's label, 2: an autocomplete token. */
+            $warnings[] = sprintf( __( '"%1$s" has autocomplete="%2$s" in code, which a form made here can\'t set.', 'rocinante' ), $field['label'], $field['autocomplete'] );
+        }
+    }
+
+    $definition['locked'] = wp_list_pluck( $definition['fields'], 'id' );
+    foreach ( $definition['fields'] as $field ) {
+        if ( ! empty( $field['options'] ) ) {
+            $definition['option_names'][ $field['id'] ] = $field['options'];
+        }
+    }
+
+    return array( 'definition' => $definition, 'warnings' => $warnings );
+}
+
+/** On admin-post.php?action=roci_form_from_code: Copy to admin. */
+function roci_form_handle_from_code() {
+    roci_form_require_access();
+
+    $id = isset( $_REQUEST['code'] ) ? sanitize_key( wp_unslash( $_REQUEST['code'] ) ) : '';
+    check_admin_referer( 'roci_form_from_code_' . $id );
+
+    $form = roci_get_form( $id );
+    if ( ! $form || 'code' !== $form['origin'] ) {
+        wp_die( esc_html__( 'There is no such form.', 'rocinante' ), 404 );
+    }
+
+    $here = roci_form_post_of( $id ); // One copy per id: a second click opens the first.
+    if ( $here ) {
+        wp_safe_redirect( roci_form_edit_url( $here ) );
+        exit;
+    }
+
+    $copy = roci_form_from_code( $form );
+    $new  = roci_form_save( 0, $copy['definition'], 'draft' );
+    if ( $new ) {
+        set_transient( 'roci_form_note_' . get_current_user_id(), array( 'warnings' => $copy['warnings'] ), MINUTE_IN_SECONDS );
+    }
+
+    wp_safe_redirect( $new ? roci_form_edit_url( $new, array( 'done' => 'from-code' ) ) : roci_forms_tab_url( 'failed' ) );
+    exit;
+}
+add_action( 'admin_post_roci_form_from_code', 'roci_form_handle_from_code' );
 
 /**
  * roci_form_revert()

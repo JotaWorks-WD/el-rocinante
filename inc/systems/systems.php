@@ -33,8 +33,10 @@
  * 1.2.0 (8.37.0) — the Forms row: where the forms are made, and what is missing in
  * one (an address, a required email field, an auto-reply's text).
  *
+ * 1.2.1 (8.38.2) — the Forms row counts imported forms that are not published yet.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -230,6 +232,7 @@ function roci_systems_forms_info( $forms ) {
     $default = 0;
     $drafts  = 0;
     $waiting = 0;
+    $from_gf = 0;
     $quiet   = 0;
     $stats   = roci_forms_entry_stats();
     $since   = time() - 90 * DAY_IN_SECONDS;
@@ -239,6 +242,7 @@ function roci_systems_forms_info( $forms ) {
         $definition = roci_form_definition( $post->ID );
         if ( $definition ) {
             $drafts  += 'draft' === $post->post_status ? 1 : 0;
+            $from_gf += 'draft' === $post->post_status && empty( $definition['live'] ) && get_post_meta( $post->ID, ROCI_FORM_GF_META, true ) ? 1 : 0;
             $waiting += 'publish' === $post->post_status && roci_form_in_code( $definition['id'] ) ? 1 : 0;
         }
     }
@@ -250,7 +254,11 @@ function roci_systems_forms_info( $forms ) {
     }
 
     /* translators: 1: forms in code, 2: forms made in wp-admin, 3: drafts. */
-    $lines = array( sprintf( __( 'In code: %1$d. In Theme Settings → Forms: %2$d live, %3$d draft.', 'rocinante' ), $made['code'], $made['admin'], $drafts ) );
+    $lines = array( sprintf( __( 'In code: %1$d. Made under Forms: %2$d live, %3$d draft.', 'rocinante' ), $made['code'], $made['admin'], $drafts ) );
+    if ( $from_gf ) {
+        /* translators: %d: number of forms. */
+        $lines[] = sprintf( _n( '%d form imported from Gravity Forms is a draft, not published yet.', '%d forms imported from Gravity Forms are drafts, not published yet.', $from_gf, 'rocinante' ), $from_gf );
+    }
     if ( $default ) {
         /* translators: %d: number of forms. */
         $lines[] = sprintf( _n( '%d form sends to the site\'s default address.', '%d forms send to the site\'s default address.', $default, 'rocinante' ), $default );

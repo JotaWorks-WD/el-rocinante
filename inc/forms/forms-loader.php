@@ -28,8 +28,10 @@
  *                       its ids, its trash, the page-cache purge
  *   forms-editor.php    (8.37.0) the editor's rules: posted form → definition or
  *                       errors, saving, duplicate / trash / delete
- *   forms-screens.php   (8.37.0) Theme Settings → Forms and the edit screen
+ *   forms-screens.php   (8.37.0) the Forms menu (8.38.2), the list and the edit screen
  *   forms-dashboard.php (8.38.0) the Forms widget on the dashboard
+ *   forms-import-gf.php (8.38.2) Gravity Forms → drafts, with a report; its command
+ *                       is forms-import-gf-cli.php, its page forms-import-gf-screen.php
  *   forms-preview.php   (8.37.0) ?roci_form_preview={post ID}: nothing is sent
  *   forms-render.php    [roci_form id="…"], the part's args, roci_form_classes
  *   forms-handler.php   the POST: honeypot, rate limit, Turnstile, validation,
@@ -50,7 +52,7 @@
  *
  * A CHILD:
  *   1. add_theme_support( 'roci-forms' );            (after_setup_theme)
- *   2. makes its forms in Theme Settings → Forms, or in code:
+ *   2. makes its forms in wp-admin → Forms, or in code:
  *      add_filter( 'roci_forms', … )                 (file scope — see forms-registry.php)
  *   3. [roci_form id="contact"] where the form goes  (content, or do_shortcode())
  *   4. styles the .roci-form BEM classes; may add its button class through
@@ -90,8 +92,10 @@
  *
  * 1.8.0 (8.38.0) — in wp-admin, requires forms-dashboard.php (the Forms widget).
  *
+ * 1.9.0 (8.38.2) — the Gravity Forms importer; under WP-CLI the editor's rules load too.
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.8.0
+ * Version: 1.9.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -292,8 +296,15 @@ require_once get_template_directory() . '/inc/forms/forms-review.php';
 require_once get_template_directory() . '/inc/forms/forms-held-alert.php';
 require_once get_template_directory() . '/inc/forms/forms-privacy.php';
 
-if ( is_admin() ) {
+// 1.9.0: the importer makes forms by the editor's rules, from WP-CLI too.
+if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
     require_once get_template_directory() . '/inc/forms/forms-editor.php';
+    require_once get_template_directory() . '/inc/forms/forms-import-gf.php';
+    require_once get_template_directory() . '/inc/forms/forms-import-gf-cli.php';
+}
+
+if ( is_admin() ) {
     require_once get_template_directory() . '/inc/forms/forms-screens.php';
     require_once get_template_directory() . '/inc/forms/forms-dashboard.php';
+    require_once get_template_directory() . '/inc/forms/forms-import-gf-screen.php';
 }

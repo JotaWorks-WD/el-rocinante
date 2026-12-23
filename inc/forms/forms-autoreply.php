@@ -3,7 +3,7 @@
  * Forms — visitor confirmation emails (auto-replies), v8.2.0
  *
  * After a submission is ACCEPTED and STORED, the visitor can get a short
- * confirmation email. Each form controls it, in Theme Settings → Forms or, for a
+ * confirmation email. Each form controls it, under Forms or, for a
  * form in code, in its declaration on roci_forms (forms-registry.php):
  *
  *   'autoreply_enabled'  => true,                 // default false
@@ -68,7 +68,7 @@
  * sent, a Unix time). Shown in Submissions → Mail.
  *
  * PREVIEW: Theme Settings → Mail lists each form's auto-replies (read-only;
- * edited in Theme Settings → Forms, or in code) with "Send me a preview": every variant plus the
+ * edited under Forms, or in code) with "Send me a preview": every variant plus the
  * default, to the form's notification recipient, "[Preview]" in the subject.
  * Also `wp roci mail-preview <form> [<to>]`.
  *
@@ -91,8 +91,10 @@
  * persistent object cache a transient is lost at every flush, and Breeze flushes it
  * with the page cache, so each form save (and any other full purge) reset the limit.
  *
+ * 1.4.2 (8.38.2) — its notes name the Forms menu.
+ *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.4.1
+ * Version: 1.4.2
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -822,10 +824,10 @@ function roci_form_autoreply_mail_section() {
     ?>
     <h2 class="roci-section-title"><?php esc_html_e( 'Auto-replies (visitor confirmations)', 'rocinante' ); ?></h2>
     <?php if ( ! $forms ) : ?>
-        <p class="roci-note"><?php esc_html_e( 'No forms yet. Forms are made in Theme Settings → Forms, or in code.', 'rocinante' ); ?></p>
+        <p class="roci-note"><?php esc_html_e( 'No forms yet. Forms are made under Forms → All forms, or in code.', 'rocinante' ); ?></p>
         <?php return; ?>
     <?php endif; ?>
-    <p class="roci-note"><?php esc_html_e( 'This is a read-only preview. Forms are made in Theme Settings → Forms, or in code; code wins on a shared id. {name} is shown as "Ana" here. Auto-replies are sent once per address per form per 24 hours, only for accepted submissions. A form can add the visitor\'s own answers; longer messages and links are never repeated.', 'rocinante' ); ?></p>
+    <p class="roci-note"><?php esc_html_e( 'This is a read-only preview. Forms are made under Forms → All forms, or in code; code wins on a shared id. {name} is shown as "Ana" here. Auto-replies are sent once per address per form per 24 hours, only for accepted submissions. A form can add the visitor\'s own answers; longer messages and links are never repeated.', 'rocinante' ); ?></p>
     <?php wp_nonce_field( 'roci_mail_preview', '_roci_mail_preview_nonce' ); ?>
     <?php foreach ( $forms as $form ) : ?>
         <?php $values = roci_form_autoreply_sample_values( $form ); ?>

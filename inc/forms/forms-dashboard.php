@@ -13,8 +13,10 @@
  * menu bubble. "Total" is the list's All view: no spam, no trash. A form that is
  * switched off has no row; its submissions are under "All submissions".
  *
+ * 1.0.1 (8.38.2) — the empty state names the Forms menu.
+ *
  * File:    inc/forms/forms-dashboard.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -105,7 +107,7 @@ function roci_forms_widget() {
             </tbody>
         </table>
     <?php else : ?>
-        <p><?php esc_html_e( 'No form is on the site yet.', 'rocinante' ); ?> <a href="<?php echo esc_url( roci_forms_tab_url() ); ?>"><?php esc_html_e( 'Make one in Theme Settings → Forms', 'rocinante' ); ?></a></p>
+        <p><?php esc_html_e( 'No form is on the site yet.', 'rocinante' ); ?> <a href="<?php echo esc_url( roci_forms_tab_url() ); ?>"><?php esc_html_e( 'Make one under Forms', 'rocinante' ); ?></a></p>
     <?php endif; ?>
     <?php if ( $held ) : ?>
         <p><a href="<?php echo esc_url( admin_url( 'edit.php?post_type=roci_submission&roci_view=flagged' ) ); ?>">
