@@ -4,6 +4,21 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.38.1] — 2026-12-23
+
+**FIX: "Mark all as read" always asks first, on a page of its own.**
+
+**In plain English (2026-12-23):** Marking all form submissions as read now opens a clear yes-or-no page, and a submission no longer says "Public", which it never was.
+
+**Child action:** None.
+
+PATCH. Only for sites with `roci-forms`.
+
+- **"Mark all as read"** opens a page with the question, the number of submissions and the form's name. It was a notice above the list, which was easy to miss and which a plugin can hide.
+- **A submission's screen** no longer shows WordPress's "Status: Published" and "Visibility: Public" lines. Submissions have no public address, and are not in search, the REST API or the sitemap.
+
+---
+
 ## [8.38.0] — 2026-12-23
 
 **FEAT: form choices are edited as simple lines of text, and a Forms box on the dashboard.**

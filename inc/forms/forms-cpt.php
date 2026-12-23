@@ -90,8 +90,11 @@
  * form (roci_submission_answer()). Mark as unread (row and bulk), Mark all as read
  * (asks first), unread rows in bold.
  *
+ * 1.8.1 (8.38.1) — Mark all as read asks on a page of its own, not in a notice; the
+ * single screen hides core's Status and Visibility lines.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.8.0
+ * Version: 1.8.1
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -683,7 +686,7 @@ function roci_submission_list_form() {
 
 /**
  * (1.8.0) "Mark all as read" beside the filters, while something is unread. It opens
- * the question below, so it works, and asks, without JavaScript too.
+ * the question on a page of its own (1.8.1), so it works, and asks, without JavaScript.
  *
  * @param string $which top | bottom
  */
@@ -692,7 +695,7 @@ function roci_submission_read_all_button( $which ) {
     $form   = roci_submission_list_form();
 
     if ( 'top' === $which && $screen && 'edit-roci_submission' === $screen->id && roci_submission_count( 'unread', '' !== $form ? $form : null ) ) {
-        echo '<div class="alignleft actions"><a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=roci_submission&roci_ask=read-all' . ( '' !== $form ? '&roci_form=' . $form : '' ) ) ) . '">' . esc_html__( 'Mark all as read', 'rocinante' ) . '</a></div>';
+        echo '<div class="alignleft actions"><a class="button" href="' . esc_url( admin_url( 'admin-post.php?action=roci_submissions_read_all' . ( '' !== $form ? '&roci_form=' . $form : '' ) ) ) . '">' . esc_html__( 'Mark all as read', 'rocinante' ) . '</a></div>';
     }
 }
 add_action( 'manage_posts_extra_tablenav', 'roci_submission_read_all_button' );
@@ -721,69 +724,68 @@ function roci_submission_unread_ids( $form ) {
     ) ) );
 }
 
-/** (1.8.0) The question, as a notice above the list. */
-function roci_submission_read_all_question() {
-    $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-
-    if ( ! $screen || 'edit-roci_submission' !== $screen->id || ! isset( $_GET['roci_ask'] ) || 'read-all' !== $_GET['roci_ask'] || ! current_user_can( 'manage_options' ) ) {
-        return;
-    }
-
-    $form  = roci_submission_list_form();
-    $ids   = roci_submission_unread_ids( $form );
+/**
+ * roci_submission_read_all_question()
+ *
+ * (internal, 1.8.1) The question, a page of its own, as core asks before logging out.
+ * It was a notice above the list, which is easy to miss and which a plugin may hide.
+ *
+ * @param string $form '' for every form.
+ * @param int[]  $ids  The unread ones, newest first.
+ * @param string $back The list.
+ */
+function roci_submission_read_all_question( $form, $ids, $back ) {
     $known = '' !== $form ? roci_submission_known_form( $form ) : null;
-    $back  = admin_url( 'edit.php?post_type=roci_submission' . ( '' !== $form ? '&roci_form=' . $form : '' ) );
+    $n     = count( $ids );
+    $ask   = '' !== $form
+        /* translators: 1: number of submissions, 2: the form's name. */
+        ? sprintf( _n( 'Mark %1$s unread submission of "%2$s" as read?', 'Mark all %1$s unread submissions of "%2$s" as read?', $n, 'rocinante' ), number_format_i18n( $n ), $known ? $known['label'] : $form )
+        /* translators: %s: number of submissions. */
+        : sprintf( _n( 'Mark %s unread submission as read?', 'Mark all %s unread submissions, of every form, as read?', $n, 'rocinante' ), number_format_i18n( $n ) );
 
-    if ( ! $ids ) {
-        return;
-    }
+    ob_start();
     ?>
-    <div class="notice notice-warning">
-        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-            <p>
-                <?php
-                echo esc_html( '' !== $form
-                    /* translators: 1: number of submissions, 2: the form's name. */
-                    ? sprintf( _n( 'Mark %1$s unread submission of "%2$s" as read?', 'Mark all %1$s unread submissions of "%2$s" as read?', count( $ids ), 'rocinante' ), number_format_i18n( count( $ids ) ), $known ? $known['label'] : $form )
-                    /* translators: %s: number of submissions. */
-                    : sprintf( _n( 'Mark %s unread submission as read?', 'Mark all %s unread submissions, of every form, as read?', count( $ids ), 'rocinante' ), number_format_i18n( count( $ids ) ) ) );
-                ?>
-                <?php esc_html_e( 'Held ones stay as they are.', 'rocinante' ); ?>
-            </p>
-            <p>
-                <input type="hidden" name="action" value="roci_submissions_read_all">
-                <input type="hidden" name="roci_form" value="<?php echo esc_attr( $form ); ?>">
-                <input type="hidden" name="upto" value="<?php echo esc_attr( $ids[0] ); ?>">
-                <?php wp_nonce_field( 'roci_submissions_read_all' ); ?>
-                <button type="submit" class="button button-primary"><?php esc_html_e( 'Yes, mark all as read', 'rocinante' ); ?></button>
-                <a class="button" href="<?php echo esc_url( $back ); ?>"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></a>
-            </p>
-        </form>
-    </div>
+    <h1><?php echo esc_html( $ask ); ?></h1>
+    <p><?php esc_html_e( 'Held ones stay as they are.', 'rocinante' ); ?></p>
+    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+        <input type="hidden" name="action" value="roci_submissions_read_all">
+        <input type="hidden" name="roci_form" value="<?php echo esc_attr( $form ); ?>">
+        <input type="hidden" name="upto" value="<?php echo esc_attr( $ids[0] ); ?>">
+        <?php wp_nonce_field( 'roci_submissions_read_all' ); ?>
+        <button type="submit" class="button"><?php esc_html_e( 'Yes, mark all as read', 'rocinante' ); ?></button>
+        <a class="button" href="<?php echo esc_url( $back ); ?>"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></a>
+    </form>
     <?php
+    wp_die( ob_get_clean(), esc_html__( 'Mark all as read', 'rocinante' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above.
 }
-add_action( 'admin_notices', 'roci_submission_read_all_question' );
 
 /**
- * (1.8.0) The answer (a nonced POST, admins only). One that arrived after the
- * question was asked ("upto") stays unread: nobody has seen it.
+ * (1.8.0) Mark all as read (admin-post.php, admins only). The button's link (a GET)
+ * asks; only the nonced POST from that page changes anything. One that arrived after
+ * the question was asked ("upto") stays unread: nobody has seen it.
  */
 function roci_submission_read_all_action() {
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_die( esc_html__( 'You cannot change submissions.', 'rocinante' ), 403 );
     }
-    check_admin_referer( 'roci_submissions_read_all' );
 
     $form = roci_submission_list_form();
-    $upto = isset( $_POST['upto'] ) ? absint( $_POST['upto'] ) : 0;
+    $back = admin_url( 'edit.php?post_type=roci_submission' . ( '' !== $form ? '&roci_form=' . $form : '' ) );
+    $ids  = roci_submission_unread_ids( $form );
 
-    foreach ( roci_submission_unread_ids( $form ) as $id ) {
-        if ( $id <= $upto ) {
-            roci_submission_mark( $id, true );
+    if ( isset( $_POST['upto'] ) ) {
+        check_admin_referer( 'roci_submissions_read_all' );
+
+        foreach ( $ids as $id ) {
+            if ( $id <= absint( $_POST['upto'] ) ) {
+                roci_submission_mark( $id, true );
+            }
         }
+    } elseif ( $ids ) {
+        roci_submission_read_all_question( $form, $ids, $back );
     }
 
-    wp_safe_redirect( admin_url( 'edit.php?post_type=roci_submission' . ( '' !== $form ? '&roci_form=' . $form : '' ) ) );
+    wp_safe_redirect( $back );
     exit;
 }
 add_action( 'admin_post_roci_submissions_read_all', 'roci_submission_read_all_action' );
@@ -807,6 +809,20 @@ function roci_submission_list_style() {
     }
 }
 add_action( 'admin_head-edit.php', 'roci_submission_list_style' );
+
+/**
+ * (1.8.1) On admin_head-post.php: core's Publish box without its Status and Visibility
+ * lines. "Published" and "Public" are only how core stores the row; the type has no
+ * front end, so they say something that is not true.
+ */
+function roci_submission_single_style() {
+    $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+    if ( $screen && 'roci_submission' === $screen->post_type ) {
+        echo '<style>#submitdiv .misc-pub-post-status,#submitdiv .misc-pub-visibility{display:none}</style>';
+    }
+}
+add_action( 'admin_head-post.php', 'roci_submission_single_style' );
 
 
 // ------------------------------------------------------------
