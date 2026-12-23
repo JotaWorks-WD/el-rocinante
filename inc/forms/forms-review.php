@@ -33,9 +33,13 @@
  * 1.1.0 (8.33.0) — roci_submission_form() keeps `display` values and a joined first
  * and last name for a form that is no longer declared.
  *
+ * 1.2.0 (8.38.0) — one cached, grouped count for the menu bubble, the views and the
+ * dashboard widget (roci_submission_counts()); the Unread view; a released submission
+ * is mailed with the answers as they read when it was sent.
+ *
  * File:    inc/forms/forms-review.php
- * Version: 1.1.0
- * Updated: 2026-12-22
+ * Version: 1.2.0
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -106,6 +110,14 @@ function roci_submission_form( $post_id ) {
     $form    = roci_get_form( $form_id );
 
     if ( $form ) {
+        // 1.2.0: the answers as they read when they were sent, not as today's form
+        // words them.
+        foreach ( (array) get_post_meta( $post_id, '_roci_form_values', true ) as $id => $row ) {
+            if ( isset( $form['fields'][ $id ] ) && is_array( $row ) && isset( $row['display'] ) ) {
+                $form['fields'][ $id ]['shown'] = (string) $row['display'];
+            }
+        }
+
         return $form;
     }
 
@@ -443,7 +455,7 @@ add_action( 'admin_notices', 'roci_submission_review_notice' );
  * roci_submission_view_meta_query()
  *
  * The meta_query clause for a view: all (everything but spam), flagged
- * (held), passed (new | read), spam.
+ * (held), passed (new | read), spam; 1.2.0: unread (new).
  *
  * @param  string $view
  * @return array
@@ -452,6 +464,8 @@ function roci_submission_view_meta_query( $view ) {
     switch ( $view ) {
         case 'flagged':
             return array( 'key' => '_roci_form_status', 'value' => 'held' );
+        case 'unread':
+            return array( 'key' => '_roci_form_status', 'value' => 'new' );
         case 'passed':
             return array( 'key' => '_roci_form_status', 'value' => array( 'new', 'read' ), 'compare' => 'IN' );
         case 'spam':
@@ -462,23 +476,88 @@ function roci_submission_view_meta_query( $view ) {
 }
 
 /**
+ * roci_submission_counts()
+ *
+ * (1.2.0) How many submissions each form has in each status, not trashed: ONE
+ * grouped query for the menu bubble, the views and the dashboard widget, kept in a
+ * transient until something changes (roci_submission_counts_clear()). A cache flush
+ * only means counting again.
+ *
+ * @return array<string, array<string, int>> Form id => status => number.
+ */
+function roci_submission_counts() {
+    global $wpdb;
+
+    $counts = get_transient( 'roci_submission_counts' );
+
+    if ( ! is_array( $counts ) ) {
+        $counts = array();
+        foreach ( (array) $wpdb->get_results( "SELECT f.meta_value AS form, s.meta_value AS status, COUNT(DISTINCT p.ID) AS n FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} f ON f.post_id = p.ID AND f.meta_key = '_roci_form_id' INNER JOIN {$wpdb->postmeta} s ON s.post_id = p.ID AND s.meta_key = '_roci_form_status' WHERE p.post_type = 'roci_submission' AND p.post_status = 'publish' GROUP BY f.meta_value, s.meta_value" ) as $row ) {
+            $counts[ (string) $row->form ][ (string) $row->status ] = (int) $row->n;
+        }
+        set_transient( 'roci_submission_counts', $counts, HOUR_IN_SECONDS );
+    }
+
+    return $counts;
+}
+
+/** (1.2.0) Count again next time. */
+function roci_submission_counts_clear() {
+    delete_transient( 'roci_submission_counts' );
+}
+
+/** (internal, 1.2.0) On added / updated / deleted_post_meta: a status changed. */
+function roci_submission_counts_on_meta( $meta_id, $post_id, $key ) {
+    if ( '_roci_form_status' === $key || '_roci_form_id' === $key ) {
+        roci_submission_counts_clear();
+    }
+}
+add_action( 'added_post_meta', 'roci_submission_counts_on_meta', 10, 3 );
+add_action( 'updated_post_meta', 'roci_submission_counts_on_meta', 10, 3 );
+add_action( 'deleted_post_meta', 'roci_submission_counts_on_meta', 10, 3 );
+
+/** (internal, 1.2.0) On transition_post_status: one arrived, trashed or restored. */
+function roci_submission_counts_on_status( $new, $old, $post ) {
+    if ( 'roci_submission' === $post->post_type ) {
+        roci_submission_counts_clear();
+    }
+}
+add_action( 'transition_post_status', 'roci_submission_counts_on_status', 10, 3 );
+
+/** (internal, 1.2.0) On deleted_post. */
+function roci_submission_counts_on_delete( $post_id, $post = null ) {
+    if ( $post && 'roci_submission' === $post->post_type ) {
+        roci_submission_counts_clear();
+    }
+}
+add_action( 'deleted_post', 'roci_submission_counts_on_delete', 10, 2 );
+
+/**
  * roci_submission_count()
  *
  * Submissions in a view (not trashed).
  *
- * @param  string $view all | flagged | passed | spam
+ * @param  string      $view all | unread | flagged | passed | spam
+ * @param  string|null $form 1.2.0: of one form only.
  * @return int
  */
-function roci_submission_count( $view ) {
-    return count( get_posts( array(
-        'post_type'        => 'roci_submission',
-        'post_status'      => 'publish',
-        'numberposts'      => -1,
-        'fields'           => 'ids',
-        'no_found_rows'    => true,
-        'suppress_filters' => true,
-        'meta_query'       => array( roci_submission_view_meta_query( $view ) ),
-    ) ) );
+function roci_submission_count( $view, $form = null ) {
+    $in     = array( 'unread' => array( 'new' ), 'flagged' => array( 'held' ), 'passed' => array( 'new', 'read' ), 'spam' => array( 'spam' ) );
+    $counts = roci_submission_counts();
+    $total  = 0;
+
+    if ( null !== $form ) {
+        $counts = isset( $counts[ $form ] ) ? array( $counts[ $form ] ) : array();
+    }
+    foreach ( $counts as $statuses ) {
+        foreach ( $statuses as $status => $n ) {
+            if ( isset( $in[ $view ] ) ? in_array( $status, $in[ $view ], true ) : 'spam' !== $status ) {
+                $total += $n;
+            }
+        }
+    }
+
+    return $total;
 }
 
 /**
@@ -495,16 +574,16 @@ function roci_submissions_waiting() {
 /**
  * roci_submission_current_view()
  *
- * @return string all | flagged | passed | spam
+ * @return string all | unread | flagged | passed | spam
  */
 function roci_submission_current_view() {
     $view = isset( $_GET['roci_view'] ) ? sanitize_key( wp_unslash( $_GET['roci_view'] ) ) : 'all';
 
-    return in_array( $view, array( 'flagged', 'passed', 'spam' ), true ) ? $view : 'all';
+    return in_array( $view, array( 'unread', 'flagged', 'passed', 'spam' ), true ) ? $view : 'all';
 }
 
 /**
- * The views above the list: All | Flagged (held) | Passed | Spam (+ core's
+ * The views above the list: All | Unread (1.2.0) | Flagged (held) | Passed | Spam (+ core's
  * Trash link when there is one).
  *
  * @param  array $views
@@ -515,6 +594,7 @@ function roci_submission_views( $views ) {
     $current = isset( $_GET['post_status'] ) && 'trash' === $_GET['post_status'] ? '' : roci_submission_current_view();
     $labels  = array(
         'all'     => __( 'All', 'rocinante' ),
+        'unread'  => __( 'Unread', 'rocinante' ),
         'flagged' => __( 'Flagged (held)', 'rocinante' ),
         'passed'  => __( 'Passed', 'rocinante' ),
         'spam'    => __( 'Spam', 'rocinante' ),

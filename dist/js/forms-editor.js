@@ -6,12 +6,16 @@
  * there, with __n__ replaced by the next number. A row keeps its number for good;
  * the order is the order on the page.
  *
+ * OPTIONS (1.1.0) are rows too, one box each, inside their field. A variant names an
+ * answer by its box ("o3"), so it follows the box while its text changes; "x:Text"
+ * is an answer whose box is gone.
+ *
  * FOCUS AND WORDS  a new row takes the focus; a moved one keeps it on the button
  * that moved it (the other one at either end); a removed one gives it to its
  * neighbour, scrolled into view (1.0.1). Each is said in #roci-fe-live.
  *
  * File:    dist/js/forms-editor.js
- * Version: 1.0.1
+ * Version: 1.1.0
  * Updated: 2026-12-23
  */
 ( function () {
@@ -88,20 +92,18 @@
         } );
     }
 
-    /** The rules of roci_form_parse_options(): a value typed, or the text itself. */
+    function optionText( option ) {
+        return control( option, 'option' ).value.trim();
+    }
+
+    /** Each option's box, as roci_form_validate() expects it. */
     function answers( row ) {
-        var box  = control( row, 'options' ),
-            list = [];
+        var list = [];
 
-        ( box ? box.value : '' ).split( '\n' ).forEach( function ( line ) {
-            var at = line.indexOf( '|' ),
-                text;
-
-            if ( ! line.trim() ) {
-                return;
+        rows( row.querySelector( '[data-roci-options]' ) || document.createElement( 'div' ) ).forEach( function ( option ) {
+            if ( optionText( option ) ) {
+                list.push( { value: 'o' + option.dataset.rociOption, label: optionText( option ) } );
             }
-            text = ( at < 0 ? line : line.slice( at + 1 ) ).trim();
-            list.push( { value: at < 0 ? text : line.slice( 0, at ).trim(), label: text } );
         } );
 
         if ( ! list.length && 'checkbox' === row.dataset.type ) {
@@ -114,8 +116,12 @@
         var select = control( row, 'field' ),
             chosen = select.value,
             box    = row.querySelector( '[data-roci-answers]' ),
-            ticked = [].map.call( box.querySelectorAll( 'input:checked' ), function ( input ) { return input.value; } ),
+            ticked = [].map.call( box.querySelectorAll( 'input:checked' ), function ( input ) {
+                return { value: input.value, label: input.dataset.text || input.parentNode.textContent.trim() };
+            } ),
             list   = [],
+            picked = [],
+            other  = 'decider' in box.dataset && box.dataset.decider !== chosen,
             field;
 
         select.textContent = '';
@@ -131,11 +137,20 @@
         field = choices.filter( function ( choice ) { return choice.dataset.rociField === select.value; } )[ 0 ];
         list  = field ? answers( field ) : [];
 
+        box.dataset.decider = select.value;
+
         // A ticked answer that is gone stays, so that it is taken out on purpose.
-        ticked.forEach( function ( value ) {
-            if ( ! list.some( function ( item ) { return item.value === value; } ) ) {
-                list.push( { value: value, label: fill( words.gone, [ value ] ) } );
+        // Another field's boxes have the same numbers, so there only the text counts.
+        ticked.forEach( function ( old ) {
+            var text = 0 === old.value.indexOf( 'x:' ) ? old.value.slice( 2 ) : old.label,
+                same = list.filter( function ( item ) { return ! other && item.value === old.value; } )[ 0 ]
+                    || list.filter( function ( item ) { return item.label === text; } )[ 0 ];
+
+            if ( ! same ) {
+                same = { value: 'x:' + text, label: fill( words.gone, [ text ] ), text: text };
+                list.push( same );
             }
+            picked.push( same.value );
         } );
 
         box.textContent = '';
@@ -150,7 +165,8 @@
             input.type    = 'checkbox';
             input.name    = box.dataset.name;
             input.value   = item.value;
-            input.checked = ticked.indexOf( item.value ) >= 0;
+            input.checked = picked.indexOf( item.value ) >= 0;
+            input.dataset.text = item.text || item.label;
             label.appendChild( input );
             label.appendChild( document.createTextNode( ' ' + item.label ) );
             box.appendChild( label );
@@ -211,7 +227,66 @@
         return row;
     }
 
+    function addOption( field, text ) {
+        var list   = field.querySelector( '[data-roci-options]' ),
+            holder = document.createElement( 'div' ),
+            number = rows( list ).reduce( function ( top, option ) { return Math.max( top, +option.dataset.rociOption ); }, +list.dataset.top || 0 ) + 1,
+            option;
+
+        // A number is never used twice, or a variant could follow the wrong box.
+        list.dataset.top = number;
+        holder.innerHTML = document.getElementById( 'roci-fe-tpl-option' ).innerHTML.split( '__n__' ).join( field.dataset.rociField ).split( '__o__' ).join( number );
+        option = holder.firstElementChild;
+        control( option, 'option' ).value = text;
+        list.appendChild( option );
+        nameOption( option );
+        dirty = true;
+        return option;
+    }
+
+    function nameOption( option ) {
+        option.querySelectorAll( '[data-roci-option-name]' ).forEach( function ( el ) {
+            el.textContent = optionText( option ) || words.option;
+        } );
+    }
+
+    function paste( field, open ) {
+        var button = field.querySelector( '[data-roci-do="paste"]' ),
+            panel  = field.querySelector( '.roci-fe-paste' );
+
+        panel.hidden = ! open;
+        button.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+        ( open ? panel.querySelector( 'textarea' ) : button ).focus();
+    }
+
+    function pasteAdd( field ) {
+        var box   = field.querySelector( '.roci-fe-paste textarea' ),
+            lines = box.value.split( /\r\n|\r|\n/ ).map( function ( line ) { return line.trim(); } ).filter( Boolean ),
+            added;
+
+        if ( ! lines.length ) {
+            box.focus();
+            return;
+        }
+        // The empty boxes a new field starts with make room.
+        rows( field.querySelector( '[data-roci-options]' ) ).forEach( function ( option ) {
+            if ( ! optionText( option ) && ! option.querySelector( 'input[name$="[name]"]' ).value ) {
+                field.querySelector( '[data-roci-options]' ).dataset.top = Math.max( +field.querySelector( '[data-roci-options]' ).dataset.top || 0, +option.dataset.rociOption );
+                option.remove();
+            }
+        } );
+        added = lines.map( function ( line ) { return addOption( field, line ); } );
+        box.value = '';
+        paste( field, false );
+        refresh();
+        control( added[ 0 ], 'option' ).focus();
+        say( 1 === added.length ? words.pasted1 : fill( words.pasted, [ added.length ] ) );
+    }
+
     function rowName( row ) {
+        if ( row.dataset.rociOption ) {
+            return optionText( row ) || words.option;
+        }
         return row.dataset.rociField ? fieldName( row ) : row.querySelector( '[data-roci-name]' ).textContent.trim();
     }
 
@@ -247,10 +322,15 @@
             return;
         }
 
+        if ( row.dataset.rociOption ) {
+            list.dataset.top = Math.max( +list.dataset.top || 0, +row.dataset.rociOption );
+        }
         list.removeChild( row );
         dirty = true;
         refresh();
-        target = near ? near.querySelector( 'legend' ) : document.getElementById( list === fields ? 'roci-fe-add' : 'roci-fe-add-variant' );
+        target = row.dataset.rociOption
+            ? ( near ? control( near, 'option' ) : list.parentNode.querySelector( '[data-roci-do="add-option"]' ) )
+            : near ? near.querySelector( 'legend' ) : document.getElementById( list === fields ? 'roci-fe-add' : 'roci-fe-add-variant' );
         target.focus( { preventScroll: true } );
         target.scrollIntoView( { block: 'center' } );
         say( fill( words.removed, [ name ] ) );
@@ -273,14 +353,32 @@
 
     form.addEventListener( 'click', function ( event ) {
         var button = event.target.closest( '[data-roci-do]' ),
-            row    = button && button.closest( '.roci-fe-row' );
+            row    = button && button.closest( '.roci-fe-opt, .roci-fe-row' ),
+            option;
 
-        if ( row ) {
-            if ( 'remove' === button.dataset.rociDo ) {
+        if ( ! row ) {
+            return;
+        }
+        switch ( button.dataset.rociDo ) {
+            case 'remove':
                 remove( row );
-            } else {
+                break;
+            case 'add-option':
+                option = addOption( row, '' );
+                control( option, 'option' ).focus();
+                say( fill( words.added, [ words.option ] ) );
+                break;
+            case 'paste':
+                paste( row, 'true' !== button.getAttribute( 'aria-expanded' ) );
+                break;
+            case 'paste-add':
+                pasteAdd( row );
+                break;
+            case 'paste-cancel':
+                paste( row, false );
+                break;
+            default:
                 move( row, 'up' === button.dataset.rociDo, button );
-            }
         }
     } );
 
@@ -291,10 +389,13 @@
         if ( row && 'label' === event.target.dataset.key ) {
             setName( row, fieldName( row ) );
         }
+        if ( 'option' === event.target.dataset.key ) {
+            nameOption( event.target.closest( '.roci-fe-opt' ) );
+        }
     } );
 
     form.addEventListener( 'change', function ( event ) {
-        if ( [ 'label', 'options', 'id', 'source', 'field' ].indexOf( event.target.dataset.key ) >= 0 ) {
+        if ( [ 'label', 'option', 'id', 'source', 'field' ].indexOf( event.target.dataset.key ) >= 0 ) {
             refresh();
         }
     } );

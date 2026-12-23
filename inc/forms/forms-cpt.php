@@ -85,8 +85,13 @@
  * 1.7.0 (8.37.0) — the Form filter and column also know the forms made in wp-admin
  * that are not live (draft, trash), so their entries can still be found.
  *
+ * 1.8.0 (8.38.0) — a drop-down row stores `display` too, always, even when it equals
+ * the value: a row without one is older, and only that one may be read with today's
+ * form (roci_submission_answer()). Mark as unread (row and bulk), Mark all as read
+ * (asks first), unread rows in bold.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.7.1
+ * Version: 1.8.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -181,10 +186,10 @@ function roci_store_submission( $form, $values, $held, $source, $verdict = null 
         );
 
         // 8.33.0: a choice or a date also keeps how it read that day, for the
-        // admin and the privacy export. (A select's row is as it always was.)
-        if ( in_array( $field['type'], array( 'radio', 'checkbox', 'date' ), true ) ) {
+        // admin and the privacy export. 1.8.0: a select too, whenever it is answered.
+        if ( in_array( $field['type'], array( 'select', 'radio', 'checkbox', 'date' ), true ) ) {
             $shown = roci_form_display_value( $field, $list[ $id ]['value'] );
-            if ( $shown !== $list[ $id ]['value'] ) {
+            if ( 'select' === $field['type'] ? '' !== $shown : $shown !== $list[ $id ]['value'] ) {
                 $list[ $id ]['display'] = $shown;
             }
         }
@@ -221,6 +226,53 @@ function roci_store_submission( $form, $values, $held, $source, $verdict = null 
     ) ), true );
 
     return is_wp_error( $post_id ) ? 0 : (int) $post_id;
+}
+
+/**
+ * roci_submission_known_form()
+ *
+ * (1.8.0) The form with this id, on the site or not (switched off, in the trash),
+ * or null: to read an old submission with, never for a visitor.
+ *
+ * @param  string $id
+ * @return array|null
+ */
+function roci_submission_known_form( $id ) {
+    static $known = array();
+
+    if ( ! array_key_exists( $id, $known ) ) {
+        $known[ $id ] = roci_get_form( $id );
+        foreach ( $known[ $id ] || ! roci_forms_enabled() ? array() : roci_forms_admin_posts() as $post ) {
+            $definition = roci_form_definition( $post->ID );
+            if ( $definition && $id === (string) $definition['id'] ) {
+                $known[ $id ] = roci_form_from_post( $post->ID );
+                break;
+            }
+        }
+    }
+
+    return $known[ $id ];
+}
+
+/**
+ * roci_submission_answer()
+ *
+ * (1.8.0) A stored answer as people read it: the text of the day it was sent. An
+ * older drop-down answer has none: then the form's present text for that option,
+ * else the stored value.
+ *
+ * @param  mixed      $row   One row of _roci_form_values.
+ * @param  array|null $field The form's field, when it still has it.
+ * @return string
+ */
+function roci_submission_answer( $row, $field = null ) {
+    $value = is_array( $row ) && isset( $row['value'] ) ? (string) $row['value'] : '';
+
+    if ( is_array( $row ) && isset( $row['display'] ) ) {
+        return (string) $row['display'];
+    }
+
+    return $field && 'select' === $field['type'] && isset( $field['options'][ $value ] ) ? (string) $field['options'][ $value ] : $value;
 }
 
 /**
@@ -520,7 +572,7 @@ function roci_submission_list_query( $query ) {
 add_action( 'pre_get_posts', 'roci_submission_list_query' );
 
 /**
- * Row actions: drop Quick Edit and View; add Mark as read.
+ * Row actions: drop Quick Edit and View; add Mark as read / unread.
  */
 function roci_submission_row_actions( $actions, $post ) {
     if ( 'roci_submission' !== $post->post_type ) {
@@ -535,6 +587,9 @@ function roci_submission_row_actions( $actions, $post ) {
     if ( 'new' === $status ) {
         $url = wp_nonce_url( admin_url( 'admin-post.php?action=roci_submission_read&post=' . $post->ID ), 'roci_submission_read_' . $post->ID );
         $actions['roci_read'] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Mark as read', 'rocinante' ) . '</a>';
+    } elseif ( 'read' === $status ) {
+        $url = wp_nonce_url( admin_url( 'admin-post.php?action=roci_submission_read&unread=1&post=' . $post->ID ), 'roci_submission_read_' . $post->ID );
+        $actions['roci_unread'] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Mark as unread', 'rocinante' ) . '</a>';
     }
 
     // 8.16.0: Release / Mark as spam on held rows, Not spam on spam rows.
@@ -549,7 +604,26 @@ function roci_submission_row_actions( $actions, $post ) {
 add_filter( 'post_row_actions', 'roci_submission_row_actions', 10, 2 );
 
 /**
- * The Mark as read row action (admin-post.php, nonced, admins only).
+ * roci_submission_mark()
+ *
+ * (1.8.0) New → read, or read → new. A held or spam row keeps its status: it is
+ * reviewed, not read.
+ *
+ * @param  int  $post_id
+ * @param  bool $read
+ * @return bool Whether it changed.
+ */
+function roci_submission_mark( $post_id, $read ) {
+    if ( ( $read ? 'new' : 'read' ) !== get_post_meta( $post_id, '_roci_form_status', true ) ) {
+        return false;
+    }
+    update_post_meta( $post_id, '_roci_form_status', $read ? 'read' : 'new' );
+
+    return true;
+}
+
+/**
+ * The Mark as read / unread row action (admin-post.php, nonced, admins only).
  */
 function roci_submission_mark_read_action() {
     $post_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
@@ -560,10 +634,7 @@ function roci_submission_mark_read_action() {
         wp_die( esc_html__( 'You cannot change this submission.', 'rocinante' ) );
     }
 
-    // 8.16.0: a held or spam row keeps its status (reviewed, not "read").
-    if ( 'new' === get_post_meta( $post_id, '_roci_form_status', true ) ) {
-        update_post_meta( $post_id, '_roci_form_status', 'read' );
-    }
+    roci_submission_mark( $post_id, empty( $_GET['unread'] ) );
 
     wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'edit.php?post_type=roci_submission' ) );
     exit;
@@ -571,11 +642,12 @@ function roci_submission_mark_read_action() {
 add_action( 'admin_post_roci_submission_read', 'roci_submission_mark_read_action' );
 
 /**
- * Bulk actions: drop Edit; add Mark as read (Move to Trash stays).
+ * Bulk actions: drop Edit; add Mark as read / unread (Move to Trash stays).
  */
 function roci_submission_bulk_actions( $actions ) {
     unset( $actions['edit'] );
     $actions['roci_mark_read'] = __( 'Mark as read', 'rocinante' );
+    $actions['roci_mark_unread'] = __( 'Mark as unread', 'rocinante' ); // 1.8.0
 
     // 8.16.0 (handled in forms-review.php; each skips rows it does not apply to).
     $actions['roci_release'] = __( 'Release', 'rocinante' );
@@ -587,24 +659,154 @@ function roci_submission_bulk_actions( $actions ) {
 add_filter( 'bulk_actions-edit-roci_submission', 'roci_submission_bulk_actions' );
 
 /**
- * Handle the Mark as read bulk action (core has checked the nonce).
+ * Handle the Mark as read / unread bulk actions (core has checked the nonce).
  */
 function roci_submission_handle_bulk( $redirect, $action, $ids ) {
-    if ( 'roci_mark_read' !== $action ) {
+    if ( 'roci_mark_read' !== $action && 'roci_mark_unread' !== $action ) {
         return $redirect;
     }
 
     foreach ( (array) $ids as $id ) {
-        // 8.16.0: only a new row becomes read — a held or spam row keeps its
-        // status (it is reviewed with Release / Mark as spam / Not spam).
-        if ( current_user_can( 'edit_post', $id ) && 'new' === get_post_meta( (int) $id, '_roci_form_status', true ) ) {
-            update_post_meta( (int) $id, '_roci_form_status', 'read' );
+        if ( current_user_can( 'edit_post', $id ) ) {
+            roci_submission_mark( (int) $id, 'roci_mark_read' === $action );
         }
     }
 
     return $redirect;
 }
 add_filter( 'handle_bulk_actions-edit-roci_submission', 'roci_submission_handle_bulk', 10, 3 );
+
+/** (internal, 1.8.0) The form the list is filtered to, '' for all. */
+function roci_submission_list_form() {
+    return isset( $_REQUEST['roci_form'] ) ? sanitize_key( wp_unslash( $_REQUEST['roci_form'] ) ) : '';
+}
+
+/**
+ * (1.8.0) "Mark all as read" beside the filters, while something is unread. It opens
+ * the question below, so it works, and asks, without JavaScript too.
+ *
+ * @param string $which top | bottom
+ */
+function roci_submission_read_all_button( $which ) {
+    $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+    $form   = roci_submission_list_form();
+
+    if ( 'top' === $which && $screen && 'edit-roci_submission' === $screen->id && roci_submission_count( 'unread', '' !== $form ? $form : null ) ) {
+        echo '<div class="alignleft actions"><a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=roci_submission&roci_ask=read-all' . ( '' !== $form ? '&roci_form=' . $form : '' ) ) ) . '">' . esc_html__( 'Mark all as read', 'rocinante' ) . '</a></div>';
+    }
+}
+add_action( 'manage_posts_extra_tablenav', 'roci_submission_read_all_button' );
+
+/**
+ * roci_submission_unread_ids()
+ *
+ * (internal, 1.8.0) Unread submissions, newest first.
+ *
+ * @param  string $form '' for every form.
+ * @return int[]
+ */
+function roci_submission_unread_ids( $form ) {
+    return array_map( 'intval', get_posts( array(
+        'post_type'        => 'roci_submission',
+        'post_status'      => 'publish',
+        'numberposts'      => -1,
+        'orderby'          => 'ID',
+        'order'            => 'DESC',
+        'fields'           => 'ids',
+        'suppress_filters' => true,
+        'meta_query'       => array_merge(
+            array( roci_submission_view_meta_query( 'unread' ) ),
+            '' !== $form ? array( array( 'key' => '_roci_form_id', 'value' => $form ) ) : array()
+        ),
+    ) ) );
+}
+
+/** (1.8.0) The question, as a notice above the list. */
+function roci_submission_read_all_question() {
+    $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+    if ( ! $screen || 'edit-roci_submission' !== $screen->id || ! isset( $_GET['roci_ask'] ) || 'read-all' !== $_GET['roci_ask'] || ! current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    $form  = roci_submission_list_form();
+    $ids   = roci_submission_unread_ids( $form );
+    $known = '' !== $form ? roci_submission_known_form( $form ) : null;
+    $back  = admin_url( 'edit.php?post_type=roci_submission' . ( '' !== $form ? '&roci_form=' . $form : '' ) );
+
+    if ( ! $ids ) {
+        return;
+    }
+    ?>
+    <div class="notice notice-warning">
+        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+            <p>
+                <?php
+                echo esc_html( '' !== $form
+                    /* translators: 1: number of submissions, 2: the form's name. */
+                    ? sprintf( _n( 'Mark %1$s unread submission of "%2$s" as read?', 'Mark all %1$s unread submissions of "%2$s" as read?', count( $ids ), 'rocinante' ), number_format_i18n( count( $ids ) ), $known ? $known['label'] : $form )
+                    /* translators: %s: number of submissions. */
+                    : sprintf( _n( 'Mark %s unread submission as read?', 'Mark all %s unread submissions, of every form, as read?', count( $ids ), 'rocinante' ), number_format_i18n( count( $ids ) ) ) );
+                ?>
+                <?php esc_html_e( 'Held ones stay as they are.', 'rocinante' ); ?>
+            </p>
+            <p>
+                <input type="hidden" name="action" value="roci_submissions_read_all">
+                <input type="hidden" name="roci_form" value="<?php echo esc_attr( $form ); ?>">
+                <input type="hidden" name="upto" value="<?php echo esc_attr( $ids[0] ); ?>">
+                <?php wp_nonce_field( 'roci_submissions_read_all' ); ?>
+                <button type="submit" class="button button-primary"><?php esc_html_e( 'Yes, mark all as read', 'rocinante' ); ?></button>
+                <a class="button" href="<?php echo esc_url( $back ); ?>"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></a>
+            </p>
+        </form>
+    </div>
+    <?php
+}
+add_action( 'admin_notices', 'roci_submission_read_all_question' );
+
+/**
+ * (1.8.0) The answer (a nonced POST, admins only). One that arrived after the
+ * question was asked ("upto") stays unread: nobody has seen it.
+ */
+function roci_submission_read_all_action() {
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( esc_html__( 'You cannot change submissions.', 'rocinante' ), 403 );
+    }
+    check_admin_referer( 'roci_submissions_read_all' );
+
+    $form = roci_submission_list_form();
+    $upto = isset( $_POST['upto'] ) ? absint( $_POST['upto'] ) : 0;
+
+    foreach ( roci_submission_unread_ids( $form ) as $id ) {
+        if ( $id <= $upto ) {
+            roci_submission_mark( $id, true );
+        }
+    }
+
+    wp_safe_redirect( admin_url( 'edit.php?post_type=roci_submission' . ( '' !== $form ? '&roci_form=' . $form : '' ) ) );
+    exit;
+}
+add_action( 'admin_post_roci_submissions_read_all', 'roci_submission_read_all_action' );
+
+/** (1.8.0) An unread row is bold, a read one is not; the Status column says it too. */
+function roci_submission_row_class( $classes, $class, $post_id ) {
+    if ( is_admin() && 'roci_submission' === get_post_type( $post_id ) && 'new' === get_post_meta( $post_id, '_roci_form_status', true ) ) {
+        $classes[] = 'roci-unread';
+    }
+
+    return $classes;
+}
+add_filter( 'post_class', 'roci_submission_row_class', 10, 3 );
+
+/** (1.8.0) On admin_head-edit.php. */
+function roci_submission_list_style() {
+    $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+    if ( $screen && 'edit-roci_submission' === $screen->id ) {
+        echo '<style>.type-roci_submission .column-title strong,.type-roci_submission .row-title{font-weight:400}.type-roci_submission.roci-unread td,.type-roci_submission.roci-unread .column-title strong,.type-roci_submission.roci-unread .row-title{font-weight:700}.type-roci_submission.roci-unread .row-actions{font-weight:400}</style>';
+    }
+}
+add_action( 'admin_head-edit.php', 'roci_submission_list_style' );
 
 
 // ------------------------------------------------------------
@@ -637,16 +839,15 @@ function roci_submission_details_box( $post ) {
     $values   = get_post_meta( $post->ID, '_roci_form_values', true );
     $values   = is_array( $values ) ? $values : array();
     $form_id  = (string) get_post_meta( $post->ID, '_roci_form_id', true );
-    $form     = roci_get_form( $form_id );
+    $form     = roci_submission_known_form( $form_id );
     $status   = (string) get_post_meta( $post->ID, '_roci_form_status', true );
     $source   = (string) get_post_meta( $post->ID, '_roci_form_source', true );
     ?>
     <table class="widefat striped" style="border:0;">
         <tbody>
-            <?php foreach ( $values as $row ) : ?>
+            <?php foreach ( $values as $id => $row ) : ?>
                 <?php
-                $value = isset( $row['value'] ) ? (string) $row['value'] : '';
-                $value = isset( $row['display'] ) ? (string) $row['display'] : $value; // 8.33.0
+                $value = roci_submission_answer( $row, isset( $form['fields'][ $id ] ) ? $form['fields'][ $id ] : null );
                 $label = isset( $row['label'] ) ? (string) $row['label'] : '';
                 ?>
                 <tr>

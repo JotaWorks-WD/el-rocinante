@@ -16,6 +16,8 @@
  *   live    true once it has been published: the id is then fixed
  *   locked  the field ids that have been published: fixed too, because stored
  *           submissions are kept under them
+ *   option_names  (1.1.0) field id => name => text of every option it ever published:
+ *           the names are fixed too, and a retired one is never given to another text
  * and each field's show_if, reserved for conditional logic (nothing reads it yet).
  *
  * WHO WINS  a form in code, when both have the same id. The one here can still be
@@ -36,8 +38,11 @@
  * keeps the version it replaces and the one it stores (roci_form_keep_version()), and
  * roci_form_versions() leaves out what is the same as the form now.
  *
+ * 1.1.0 (8.38.0) — option_names; a new form needs an author: WP-CLI without --user
+ * would make one that belongs to nobody.
+ *
  * File:    inc/forms/forms-store.php
- * Version: 1.0.1
+ * Version: 1.1.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -368,6 +373,31 @@ function roci_form_free_id( $wish, $post_id = 0 ) {
 }
 
 
+/**
+ * roci_form_option_names()
+ *
+ * (1.1.0) Every option a form's fields ever published. A form published before
+ * 8.38.0 has no list yet: it starts from the options it has.
+ *
+ * @param  array $definition Stored, or array().
+ * @return array<string, array<string, string>> Field id => name => text.
+ */
+function roci_form_option_names( $definition ) {
+    if ( isset( $definition['option_names'] ) ) {
+        return (array) $definition['option_names'];
+    }
+
+    $names = array();
+    foreach ( ! empty( $definition['live'] ) ? $definition['fields'] : array() as $field ) {
+        if ( ! empty( $field['options'] ) ) {
+            $names[ $field['id'] ] = (array) $field['options'];
+        }
+    }
+
+    return $names;
+}
+
+
 // ============================================================
 // EARLIER VERSIONS (WordPress 6.4+)
 // ============================================================
@@ -442,9 +472,14 @@ function roci_form_versions( $post_id ) {
  * @param  int    $post_id    0 makes a new form.
  * @param  array  $definition
  * @param  string $status     publish | draft
- * @return int The post ID, 0 when it was not stored.
+ * @return int The post ID, 0 when it was not stored (1.1.0: a new form without a
+ *             current user is not; WP-CLI needs --user).
  */
 function roci_form_save( $post_id, $definition, $status ) {
+    if ( ! $post_id && ! get_current_user_id() ) {
+        return 0;
+    }
+
     $before = $post_id ? roci_form_definition( $post_id ) : array();
     $status = 'publish' === $status ? 'publish' : 'draft';
 
@@ -468,6 +503,13 @@ function roci_form_save( $post_id, $definition, $status ) {
         $definition['locked'] = array_values( array_unique( array_merge( $definition['locked'], wp_list_pluck( $definition['fields'], 'id' ) ) ) );
     }
 
+    $definition['option_names'] = roci_form_option_names( $before );
+    foreach ( 'publish' === $status ? $definition['fields'] : array() as $field ) {
+        foreach ( isset( $field['options'] ) ? (array) $field['options'] : array() as $name => $text ) {
+            $definition['option_names'][ $field['id'] ][ $name ] = $text;
+        }
+    }
+
     if ( $before ) {
         roci_form_keep_version( $post_id );
     }
@@ -481,7 +523,7 @@ function roci_form_save( $post_id, $definition, $status ) {
     );
     $saved = $post_id
         ? wp_update_post( wp_slash( array( 'ID' => (int) $post_id ) + $data ), true )
-        : wp_insert_post( wp_slash( $data ), true );
+        : wp_insert_post( wp_slash( array( 'post_author' => get_current_user_id() ) + $data ), true );
 
     if ( ! $saved || is_wp_error( $saved ) ) {
         return 0;

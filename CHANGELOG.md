@@ -4,6 +4,41 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.38.0] — 2026-12-23
+
+**FEAT: form choices are edited as simple lines of text, and a Forms box on the dashboard.**
+
+**In plain English (2026-12-23):** Form choices are now edited as simple lines of text, and a new Forms box on the dashboard shows new and total submissions for each form.
+
+**Child action:** None.
+
+MINOR. Only for sites with `roci-forms`. The pages and emails of forms in code are byte-identical to 8.37.1.
+
+### Options in the form editor
+
+- **One box per option, with only the text visitors see.** Add, Remove, Move up and Move down, with the keyboard too. "Paste a list" makes a box of every line. The "value | label" format is gone; a "|" is plain text.
+- **An option's internal name is made from its text and never shown.** While a form has never been published the name follows the text. From the first publish it is fixed: an option can be reworded and stays the same answer for old submissions, reply variants and tags.
+- **A name is not used twice.** A different text never gets the name of an option that was removed; exactly the same text gets it back. Forms that are already published start with the options they have, and nothing is converted.
+- **Reply variants follow the option** while its text changes. Two options with the same text in one field is an error.
+
+### Submissions
+
+- **A drop-down answer keeps the text the visitor picked,** as the other choices already did. An older one shows the form's present text for that option, or its name when the option is gone. Nothing stored is rewritten.
+- **Releasing a held submission** mails the answers as they read when it was sent, also when the form has changed since.
+- **Unread:** unread rows are bold, and there is an Unread view, "Mark as unread" (row and bulk) and "Mark all as read", which asks first. It follows the form filter, leaves held submissions alone and skips any that arrived after the question.
+
+### Dashboard
+
+- **A "Forms" widget** for administrators: each form on the site with its unread and total submissions, linked to the list, and the number held for review. Names and numbers only. Spam and trash are not counted.
+- **The menu bubble, the list's views and the widget share one cached count,** made again when a submission arrives, changes status, or is trashed or deleted.
+
+### For developers
+
+- `roci_form_save()` does not create a form without a current user. In WP-CLI, run with `--user=<login>`.
+- New: `roci_submission_counts()`, `roci_submission_answer()`, `roci_submission_known_form()`, `roci_submission_mark()`; `roci_submission_count()` takes `unread` and a form id. `roci_form_parse_options()` is gone.
+
+---
+
 ## [8.37.1] — 2026-12-23
 
 **FIX: the 24-hour auto-reply limit holds, and no version of a form is lost.**

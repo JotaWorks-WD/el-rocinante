@@ -62,8 +62,10 @@
  * 1.8.0 (8.37.0) — the strings unavailable, not_sent_title and preview, for a
  * send that has no form to go to.
  *
+ * 1.9.0 (8.38.0) — roci_form_display_value() gives a stored submission's own text.
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.8.0
+ * Version: 1.9.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -487,11 +489,18 @@ function roci_form_format_date( $value ) {
  * format for a date. Everything else as it is; '' stays '' (but a single box
  * left unticked reads "No").
  *
+ * 1.9.0: a field of a stored submission has 'shown', the text of that day
+ * (roci_submission_form()), and that wins.
+ *
  * @param  array  $field A normalised field.
  * @param  string $value
  * @return string
  */
 function roci_form_display_value( $field, $value ) {
+    if ( isset( $field['shown'] ) ) {
+        return (string) $field['shown'];
+    }
+
     $value   = (string) $value;
     $options = isset( $field['options'] ) ? (array) $field['options'] : array();
 

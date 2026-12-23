@@ -29,6 +29,7 @@
  *   forms-editor.php    (8.37.0) the editor's rules: posted form → definition or
  *                       errors, saving, duplicate / trash / delete
  *   forms-screens.php   (8.37.0) Theme Settings → Forms and the edit screen
+ *   forms-dashboard.php (8.38.0) the Forms widget on the dashboard
  *   forms-preview.php   (8.37.0) ?roci_form_preview={post ID}: nothing is sent
  *   forms-render.php    [roci_form id="…"], the part's args, roci_form_classes
  *   forms-handler.php   the POST: honeypot, rate limit, Turnstile, validation,
@@ -87,8 +88,10 @@
  * 1.7.0 (8.37.0) — requires the forms made in wp-admin: forms-store.php,
  * forms-preview.php and, in wp-admin only, forms-editor.php and forms-screens.php.
  *
+ * 1.8.0 (8.38.0) — in wp-admin, requires forms-dashboard.php (the Forms widget).
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.7.0
+ * Version: 1.8.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -292,4 +295,5 @@ require_once get_template_directory() . '/inc/forms/forms-privacy.php';
 if ( is_admin() ) {
     require_once get_template_directory() . '/inc/forms/forms-editor.php';
     require_once get_template_directory() . '/inc/forms/forms-screens.php';
+    require_once get_template_directory() . '/inc/forms/forms-dashboard.php';
 }

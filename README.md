@@ -119,6 +119,12 @@ add_filter( 'roci_forms', function ( $forms ) {
 
 The same form can be on a page more than once, for instance in the page and in a popup.
 
+**Options in Theme Settings → Forms (8.38.0)** are one box each, with the text visitors see. You can reword an option at any time and it stays the same answer. For a different answer, remove the option and add a new one. In code, `options` stays `value => label`.
+
+### Submissions (8.38.0)
+
+The **Forms** box on the dashboard (administrators) shows unread and total submissions per form, without spam and trash. In the Submissions list, unread rows are bold; opening one marks it as read. "Mark as unread" and "Mark all as read" are there too. Each submission keeps the answers as they read on the day it was sent.
+
 ### Emails (8.35.0)
 
 All optional, per form:

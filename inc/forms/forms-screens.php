@@ -20,8 +20,11 @@
  * says so otherwise (it was hidden while the auto-reply was off); earlier versions show
  * their name; what the script gives the focus always has an outline; "|" is explained.
  *
+ * 1.1.0 (8.38.0) — a box per option (roci_form_screen_option()), and Paste a list;
+ * the options' names are never shown.
+ *
  * File:    inc/forms/forms-screens.php
- * Version: 1.0.1
+ * Version: 1.1.0
  * Updated: 2026-12-23
  *
  * @package ElRocinante
@@ -126,6 +129,10 @@ function roci_forms_admin_script() {
         /* translators: %d: the variant's number. */
         'variant' => __( 'Variant %d', 'rocinante' ),
         'unnamed' => __( 'New field', 'rocinante' ),
+        'option'  => __( 'New option', 'rocinante' ),
+        /* translators: %d: how many options. */
+        'pasted'  => __( '%d options added.', 'rocinante' ),
+        'pasted1' => __( '1 option added.', 'rocinante' ),
         'choose'  => __( 'Choose a field', 'rocinante' ),
         'ticked'  => __( 'The box is ticked', 'rocinante' ),
         /* translators: %s: an answer. */
@@ -159,6 +166,11 @@ function roci_forms_admin_style() {
         .roci-fe [aria-invalid="true"] { border-color: #b32d2e; box-shadow: 0 0 0 1px #b32d2e; }
         .roci-fe-set { border: 0; padding: 0; margin: 0 0 12px; }
         .roci-fe-set label { display: block; margin: 0 0 6px; }
+        .roci-fe-opt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; }
+        .roci-fe-opt > input[type="text"] { flex: 1 1 220px; min-width: 0; max-width: none; margin: 0; box-sizing: border-box; font-size: 16px; }
+        .roci-fe-opt > .roci-fe-err { flex: 1 0 100%; margin: 0; }
+        .roci-fe-paste { margin: 12px 0; padding: 12px; background: #f6f7f7; }
+        .roci-fe-paste[hidden] { display: none; }
         .roci-fe-moves { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
         .roci-fe details > summary { cursor: pointer; font-size: 14px; padding: 6px 0; }
         .roci-fe-summary { border-left: 4px solid #b32d2e; }
@@ -604,9 +616,12 @@ function roci_form_screen_edit( $post_id ) {
     <?php
     foreach ( roci_form_field_kinds() as $kind => $info ) {
         echo '<template id="roci-fe-tpl-' . esc_attr( $kind ) . '">';
-        roci_form_screen_field( '__n__', array( 'type' => $info['type'] ) + $info['start'] + array_fill_keys( roci_form_model_field_keys(), '' ), array(), array() );
+        roci_form_screen_field( '__n__', array( 'type' => $info['type'] ) + $info['start'] + array_fill_keys( roci_form_model_field_keys(), '' ) + array( 'options' => in_array( $info['type'], array( 'select', 'radio' ), true ) ? array_fill( 1, 2, array( 'name' => '', 'text' => '' ) ) : array() ), array(), array() );
         echo '</template>';
     }
+    echo '<template id="roci-fe-tpl-option">';
+    roci_form_screen_option( '__n__', '__o__', array( 'name' => '', 'text' => '' ), array() );
+    echo '</template>';
     echo '<template id="roci-fe-tpl-variant">';
     roci_form_screen_variant( '__n__', array( 'field' => '', 'values' => array(), 'subject' => '', 'body' => '', 'success_message' => '' ), array(), array() );
     echo '</template>';
@@ -738,12 +753,7 @@ function roci_form_screen_field( $n, $field, $errors, $locked ) {
             roci_form_switch( 'required', __( 'Required', 'rocinante' ), $field, 'f' . $n . '-required', 'roci_form_def[fields][' . $n . '][required]' );
         }
         if ( $choice ) {
-            roci_form_control( 'options', __( 'Options, one on each line', 'rocinante' ), $field, $errors, $args( 'options', array(
-                'rows' => 5,
-                'note' => 'checkbox' === $type
-                    ? __( 'Just the text is enough. Visitors see what is after a "|"; what is before it is only stored: snorkel | Snorkel tour shows "Snorkel tour". Leave this empty for a single box, like "I agree".', 'rocinante' )
-                    : __( 'Just the text is enough. Visitors see what is after a "|"; what is before it is only stored: snorkel | Snorkel tour shows "Snorkel tour".', 'rocinante' ),
-            ) ) );
+            roci_form_screen_options( $n, $field, $errors );
         }
         ?>
         <details<?php echo $open ? ' open' : ''; ?>>
@@ -782,6 +792,77 @@ function roci_form_screen_field( $n, $field, $errors, $locked ) {
 }
 
 /**
+ * roci_form_screen_options()
+ *
+ * (internal, 1.1.0) A choice's options: a box each, and the buttons.
+ *
+ * @param int|string $n
+ * @param array      $field A row of the model.
+ * @param array      $errors
+ */
+function roci_form_screen_options( $n, $field, $errors ) {
+    $at   = 'f' . $n . '-options';
+    $name = '' !== $field['label'] ? $field['label'] : __( 'New field', 'rocinante' );
+    ?>
+    <fieldset class="roci-fe-set" id="roci-fe-<?php echo esc_attr( $at ); ?>" tabindex="-1"<?php echo roci_form_control_errors_atts( $at, $errors, true ); // Escaped there. ?>>
+        <legend><?php esc_html_e( 'Options', 'rocinante' ); ?></legend>
+        <div data-roci-options>
+            <?php
+            foreach ( $field['options'] as $k => $option ) {
+                roci_form_screen_option( $n, $k, $option, $errors );
+            }
+            ?>
+        </div>
+        <?php roci_form_control_errors( $at, $errors ); ?>
+        <div class="roci-fe-moves">
+            <?php foreach ( array( 'add-option' => __( 'Add option', 'rocinante' ), 'paste' => __( 'Paste a list', 'rocinante' ) ) as $do => $text ) : ?>
+                <button type="button" class="button" data-roci-do="<?php echo esc_attr( $do ); ?>"<?php echo 'paste' === $do ? ' aria-expanded="false" aria-controls="roci-fe-f' . esc_attr( $n ) . '-paste"' : ''; ?>><?php echo esc_html( $text ); ?><span class="screen-reader-text">: <span data-roci-name><?php echo esc_html( $name ); ?></span></span></button>
+            <?php endforeach; ?>
+        </div>
+        <div class="roci-fe-paste" id="roci-fe-f<?php echo esc_attr( $n ); ?>-paste" hidden>
+            <label for="roci-fe-f<?php echo esc_attr( $n ); ?>-list"><?php esc_html_e( 'Your list, one option on each line', 'rocinante' ); ?></label>
+            <textarea id="roci-fe-f<?php echo esc_attr( $n ); ?>-list" rows="6" class="large-text"></textarea>
+            <div class="roci-fe-moves">
+                <button type="button" class="button" data-roci-do="paste-add"><?php esc_html_e( 'Add these options', 'rocinante' ); ?></button>
+                <button type="button" class="button" data-roci-do="paste-cancel"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></button>
+            </div>
+        </div>
+        <p class="roci-fe-note" id="roci-fe-<?php echo esc_attr( $at ); ?>-note">
+            <?php esc_html_e( 'You can reword an option: it stays the same answer. For a different answer, remove the option and add a new one.', 'rocinante' ); ?>
+            <?php echo 'checkbox' === $field['type'] ? esc_html__( 'Without options this is a single box, like "I agree".', 'rocinante' ) : ''; ?>
+        </p>
+    </fieldset>
+    <?php
+}
+
+/**
+ * roci_form_screen_option()
+ *
+ * (internal, 1.1.0) One option's box. Its name travels hidden.
+ *
+ * @param int|string $n
+ * @param int|string $k      Box number, or __o__ in the template.
+ * @param array      $option name, text
+ * @param array      $errors
+ */
+function roci_form_screen_option( $n, $k, $option, $errors ) {
+    $at   = 'f' . $n . '-o' . $k;
+    $name = 'roci_form_def[fields][' . $n . '][options][' . $k . ']';
+    $text = '' !== $option['text'] ? $option['text'] : __( 'New option', 'rocinante' );
+    ?>
+    <div class="roci-fe-opt" data-roci-option="<?php echo esc_attr( $k ); ?>">
+        <input type="hidden" name="<?php echo esc_attr( $name ); ?>[name]" value="<?php echo esc_attr( $option['name'] ); ?>">
+        <label class="screen-reader-text" for="roci-fe-<?php echo esc_attr( $at ); ?>"><?php esc_html_e( 'Option', 'rocinante' ); ?></label>
+        <input type="text" id="roci-fe-<?php echo esc_attr( $at ); ?>" name="<?php echo esc_attr( $name ); ?>[text]" data-key="option" value="<?php echo esc_attr( $option['text'] ); ?>" autocomplete="off"<?php echo roci_form_control_errors_atts( $at, $errors ); // Escaped there. ?>>
+        <?php foreach ( array( 'up' => __( 'Move up', 'rocinante' ), 'down' => __( 'Move down', 'rocinante' ), 'remove' => __( 'Remove', 'rocinante' ) ) as $do => $label ) : ?>
+            <button type="button" class="button button-small" data-roci-do="<?php echo esc_attr( $do ); ?>"><?php echo esc_html( $label ); ?><span class="screen-reader-text">: <span data-roci-option-name><?php echo esc_html( $text ); ?></span></span></button>
+        <?php endforeach; ?>
+        <?php roci_form_control_errors( $at, $errors ); ?>
+    </div>
+    <?php
+}
+
+/**
  * roci_form_screen_variant()
  *
  * (internal) One auto-reply variant's panel.
@@ -804,20 +885,19 @@ function roci_form_screen_variant( $n, $variant, $fields, $errors ) {
     }
     if ( isset( $choices[ $variant['field'] ] ) && '' !== $variant['field'] ) {
         $field = $fields[ $variant['field'] ];
-        foreach ( roci_form_parse_options( $field['options'] ) as $option ) {
-            $answers[ $option['typed'] ? $option['value'] : $option['label'] ] = array( $option['label'], array( $option['value'], $option['label'] ) );
+        foreach ( $field['options'] as $k => $option ) {
+            if ( '' !== $option['text'] ) {
+                $answers[ 'o' . $k ] = $option['text'];
+            }
         }
         if ( 'checkbox' === $field['type'] && ! $answers ) {
-            $answers['1'] = array( __( 'The box is ticked', 'rocinante' ), array( '1' ) );
+            $answers['1'] = __( 'The box is ticked', 'rocinante' );
         }
     }
     foreach ( $variant['values'] as $value ) {
-        $known = array_filter( $answers, function ( $answer ) use ( $value ) {
-            return in_array( $value, $answer[1], true );
-        } );
-        if ( ! $known ) {
+        if ( ! isset( $answers[ $value ] ) ) {
             /* translators: %s: an answer. */
-            $answers[ $value ] = array( sprintf( __( '%s (no longer an option)', 'rocinante' ), $value ), array( $value ) );
+            $answers[ $value ] = sprintf( __( '%s (no longer an option)', 'rocinante' ), 0 === strpos( $value, 'x:' ) ? substr( $value, 2 ) : __( 'An answer', 'rocinante' ) );
         }
     }
     ?>
@@ -836,7 +916,7 @@ function roci_form_screen_variant( $n, $variant, $fields, $errors ) {
                     <p class="roci-fe-note"><?php esc_html_e( 'Choose a field first.', 'rocinante' ); ?></p>
                 <?php endif; ?>
                 <?php foreach ( $answers as $value => $answer ) : ?>
-                    <label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[values][]" value="<?php echo esc_attr( $value ); ?>"<?php checked( (bool) array_intersect( $answer[1], $variant['values'] ) ); ?>> <?php echo esc_html( $answer[0] ); ?></label>
+                    <label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[values][]" value="<?php echo esc_attr( $value ); ?>"<?php checked( in_array( (string) $value, $variant['values'], true ) ); ?>> <?php echo esc_html( $answer ); ?></label>
                 <?php endforeach; ?>
             </div>
             <?php roci_form_control_errors( $at . 'values', $errors ); ?>

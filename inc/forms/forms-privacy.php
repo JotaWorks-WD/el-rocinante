@@ -31,9 +31,11 @@
  *
  * 1.3.2 (8.33.0) — the export prints a row's `display` when it has one.
  *
+ * 1.3.3 (8.38.0) — the export shows an older drop-down answer as text too.
+ *
  * File:    inc/forms/forms-privacy.php
- * Version: 1.3.2
- * Updated: 2026-12-22
+ * Version: 1.3.3
+ * Updated: 2026-12-23
  *
  * @package ElRocinante
  */
@@ -204,15 +206,16 @@ function roci_forms_export_personal_data( $email, $page = 1 ) {
 
     foreach ( $ids as $id ) {
         $values = get_post_meta( $id, '_roci_form_values', true );
+        $form   = roci_submission_known_form( (string) get_post_meta( $id, '_roci_form_id', true ) );
         $items  = array(
             array( 'name' => __( 'Date', 'rocinante' ), 'value' => get_the_date( 'c', $id ) ),
             array( 'name' => __( 'Form', 'rocinante' ), 'value' => (string) get_post_meta( $id, '_roci_form_id', true ) ),
         );
 
-        foreach ( is_array( $values ) ? $values : array() as $row ) {
+        foreach ( is_array( $values ) ? $values : array() as $field => $row ) {
             $items[] = array(
                 'name'  => isset( $row['label'] ) ? (string) $row['label'] : '',
-                'value' => isset( $row['display'] ) ? (string) $row['display'] : ( isset( $row['value'] ) ? (string) $row['value'] : '' ), // display: 8.33.0
+                'value' => roci_submission_answer( $row, isset( $form['fields'][ $field ] ) ? $form['fields'][ $field ] : null ), // As it read: 8.33.0, 8.38.0
             );
         }
 
