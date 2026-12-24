@@ -93,9 +93,12 @@
  *
  * 1.4.2 (8.38.2) — its notes name the Forms menu.
  *
+ * 1.5.0 (8.44.0) — each reply, preview and "no subject or body" notice tells the
+ * mail log what it is.
+ *
  * File:    inc/forms/forms-autoreply.php
- * Version: 1.4.2
- * Updated: 2026-12-23
+ * Version: 1.5.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -496,9 +499,10 @@ function roci_form_autoreply_recent( $email, $form_id ) {
  * @param  string $to
  * @param  array  $rendered roci_form_autoreply_render()
  * @param  string $reply_to
+ * @param  array  $log      1.5.0: what it is, for the mail log.
  * @return array{ok: bool, error: string}
  */
-function roci_form_autoreply_deliver( $to, $rendered, $reply_to ) {
+function roci_form_autoreply_deliver( $to, $rendered, $reply_to, $log = array( 'type' => 'auto-reply' ) ) {
     $headers = array( 'Content-Type: text/html; charset=UTF-8' );
 
     if ( is_email( $reply_to ) ) {
@@ -510,7 +514,7 @@ function roci_form_autoreply_deliver( $to, $rendered, $reply_to ) {
     };
 
     add_action( 'phpmailer_init', $alt, 99 );
-    $result = roci_mail_send_capturing( $to, $rendered['subject'], $rendered['html'], $headers );
+    $result = roci_mail_send_capturing( $to, $rendered['subject'], $rendered['html'], $headers, array(), $log );
     remove_action( 'phpmailer_init', $alt, 99 );
 
     return $result;
@@ -561,7 +565,7 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
     }
 
     if ( '' === trim( $pick['subject'] ) || '' === trim( $pick['body'] ) ) {
-        roci_form_autoreply_log_empty( $form ); // 1.4.0
+        roci_form_autoreply_log_empty( $form, $post_id ); // 1.4.0
         return $skip( __( 'no subject or body for this reply', 'rocinante' ) );
     }
 
@@ -570,7 +574,7 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
     }
 
     $rendered = roci_form_autoreply_render( $form, $values, $pick['subject'], $pick['body'] );
-    $result   = roci_form_autoreply_deliver( $email, $rendered, roci_form_recipient_for( $form, $values ) );
+    $result   = roci_form_autoreply_deliver( $email, $rendered, roci_form_recipient_for( $form, $values ), array( 'type' => 'auto-reply', 'submission' => $post_id ) );
 
     if ( $result['ok'] ) {
         set_transient( roci_form_autoreply_rate_key( $email, $form['id'] ), 1, ROCI_AUTOREPLY_WINDOW );
@@ -591,7 +595,7 @@ function roci_form_send_autoreply( $form, $values, $post_id, $held, $reasons = n
  *
  * @param array $form
  */
-function roci_form_autoreply_log_empty( $form ) {
+function roci_form_autoreply_log_empty( $form, $post_id = 0 ) {
     $key = 'roci_ar_empty_' . $form['id'];
 
     if ( ! function_exists( 'roci_mail_failures_record' ) || false !== get_transient( $key ) ) {
@@ -600,9 +604,10 @@ function roci_form_autoreply_log_empty( $form ) {
 
     set_transient( $key, 1, DAY_IN_SECONDS );
     roci_mail_failures_record( new WP_Error( 'roci_autoreply_empty', __( 'The auto-reply is on, but this reply has no subject or no body. Fill it in, or switch the auto-reply off.', 'rocinante' ), array(
-        'to'      => __( 'the visitor', 'rocinante' ),
+        'to'         => __( 'the visitor', 'rocinante' ),
         /* translators: %s: form label. */
-        'subject' => sprintf( __( 'Auto-reply of the form "%s"', 'rocinante' ), $form['label'] ),
+        'subject'    => sprintf( __( 'Auto-reply of the form "%s"', 'rocinante' ), $form['label'] ),
+        'submission' => (int) $post_id,
     ) ) );
 }
 
@@ -750,7 +755,7 @@ function roci_form_send_autoreply_preview( $form_id, $to = '' ) {
     foreach ( $replies as $reply ) {
         $rendered            = roci_form_autoreply_render( $form, $values, $reply['subject'], $reply['body'] );
         $rendered['subject'] = __( '[Preview]', 'rocinante' ) . ' ' . $rendered['subject'] . ' (' . $reply['label'] . ')';
-        $result              = roci_form_autoreply_deliver( $to, $rendered, roci_form_recipient_for( $form ) );
+        $result              = roci_form_autoreply_deliver( $to, $rendered, roci_form_recipient_for( $form ), array( 'type' => 'preview' ) );
 
         if ( $result['ok'] ) {
             $sent++;

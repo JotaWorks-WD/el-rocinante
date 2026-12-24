@@ -29,8 +29,10 @@
  * 1.1.0 (8.42.0) — a single note can be deleted, by its author or an administrator, after
  * a page that asks; _roci_note_deleted keeps who and when, never the text.
  *
+ * 1.1.1 (8.44.0) — what is sent again tells the mail log so.
+ *
  * File:    inc/forms/forms-tools.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -120,7 +122,7 @@ function roci_submission_resend( $post_id, $address = '' ) {
         return array( 'ok' => false, 'sent' => false, 'error' => $problem );
     }
 
-    $result = roci_mail_send_capturing( 1 === count( $mail['to'] ) ? $mail['to'][0] : $mail['to'], $mail['subject'], $mail['body'], $mail['headers'] );
+    $result = roci_mail_send_capturing( 1 === count( $mail['to'] ) ? $mail['to'][0] : $mail['to'], $mail['subject'], $mail['body'], $mail['headers'], array(), array( 'type' => 'resend', 'submission' => $post_id ) );
     roci_submission_log_resend( $post_id, 'notification', implode( ', ', $mail['to'] ), $result );
 
     if ( $result['ok'] && '' === $address ) {
@@ -184,7 +186,7 @@ function roci_submission_resend_autoreply( $post_id ) {
     $values = roci_submission_values( $post_id );
     $pick   = roci_form_autoreply_pick( $form, $values );
     $email  = roci_form_role_value( $form, $values, 'email' );
-    $result = roci_form_autoreply_deliver( $email, roci_form_autoreply_render( $form, $values, $pick['subject'], $pick['body'] ), roci_form_recipient_for( $form, $values ) );
+    $result = roci_form_autoreply_deliver( $email, roci_form_autoreply_render( $form, $values, $pick['subject'], $pick['body'] ), roci_form_recipient_for( $form, $values ), array( 'type' => 'resend', 'submission' => $post_id ) );
 
     roci_submission_log_resend( $post_id, 'autoreply', $email, $result );
 

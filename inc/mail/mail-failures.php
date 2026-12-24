@@ -1,29 +1,32 @@
 <?php
 /**
- * Mail failures — a short log of mail that did not go out, and an alert in
- * wp-admin (v8.32.0)
+ * Mail failures — the mail that did not go out, and an alert in wp-admin
+ * (v8.32.0; read from the mail log since v8.44.0)
  *
  * ALWAYS LOADED, like inc/mail/mail.php: no flag. It listens to WordPress's
  * wp_mail_failed, so it covers everything that sends through wp_mail() — the
- * forms module, a form plugin, password resets — and costs nothing while mail
- * works. The alert is in the admin and never an email: mail is what is broken.
+ * forms module, a form plugin, password resets. The alert is in the admin and
+ * never an email: mail is what is broken.
  *
- * THE STORE. One option, roci_mail_failures (autoload off):
- *   items         newest first, each array( id, time (Unix), to, subject, error )
- *   last_id       counts up, never reused, so a dismissal knows what it covered
- *   recovered_id  the last_id when a message next went through (0 = not yet)
- *   recovered     when that was (Unix)
- * At most ROCI_MAIL_FAILURES_MAX (100) entries, none older than
- * ROCI_MAIL_FAILURES_DAYS (30): pruned on every write and every admin read, so
- * there is no table and no cron event. The message body, headers and
- * attachments are never stored, and the error passes roci_mail_scrub() (no
- * SMTP password, the login masked).
+ * WHERE THEY ARE. In the mail log (inc/mail/mail-log.php): every row with a
+ * problem time, for as long as the log keeps it. The old store, the option
+ * roci_mail_failures (autoload off: items, last_id, recovered_id, recovered;
+ * ROCI_MAIL_FAILURES_MAX entries, ROCI_MAIL_FAILURES_DAYS days), is still
+ * written while the table does not exist or cannot be written to. It was copied
+ * into the log once and is otherwise left as it was, for one release, so that
+ * going back to 8.43.0 finds its list; it keeps emptying itself after 30 days.
+ *
+ * SEEN. Dismissing the notice is per user (user meta roci_mail_problems_seen);
+ * "Mark all as seen" and `wp roci mail-failures --clear` are for everybody
+ * (option roci_mail_failures_cleared). Both keep a time and cover the problems
+ * up to it, so a later one always shows, even on an older email. Nothing is
+ * deleted.
  *
  * WHERE IT SHOWS (manage_options):
- *   an admin notice on every screen, until dismissed; dismissing is per user
- *   and lasts until the next failure
- *   Dashboard → "Mail failures", only while there are any
- *   Theme Settings → Mail → Mail failures: the list, and Clear
+ *   an admin notice on every screen, and Dashboard → "Mail failures", while
+ *   there are problems this user has not seen
+ *   Theme Settings → Mail → Mail failures: the last ones, and Mark all as seen
+ *   Forms → Mail log: all of them
  *   Insights → Overview: a panel (when Insights is loaded)
  *   wp roci mail-status (one line) and
  *   wp roci mail-failures [--format=<table|json|csv>] [--clear]
@@ -32,29 +35,29 @@
  * blocked (the provider's own log has those), and mail sent by a plugin that
  * bypasses wp_mail() without firing wp_mail_failed.
  *
- * PERSONAL DATA: "to" and the subject can identify a visitor. WordPress's
- * personal-data export and erase tools find entries by recipient address.
- *
- * REMOVE WHAT IT STORED: wp option delete roci_mail_failures
+ * PERSONAL DATA: WordPress's export and erase tools find the whole mail log
+ * here: rows sent to the address, and rows about that person's submissions.
  *
  * File:    inc/mail/mail-failures.php
- * Version: 1.0.0
- * Updated: 2026-12-22
+ * Version: 2.0.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
 
 defined( 'ABSPATH' ) || exit;
 
-/** Entries kept. */
+require_once __DIR__ . '/mail-log.php';
+
+/** Entries kept in the option, and the most a list here shows. */
 const ROCI_MAIL_FAILURES_MAX = 100;
 
-/** Days an entry is kept. */
+/** Days an entry is kept in the option. */
 const ROCI_MAIL_FAILURES_DAYS = 30;
 
 
 // ============================================================
-// THE STORE
+// THE OLD STORE, UNTIL THE LOG'S TABLE EXISTS
 // ============================================================
 
 /**
@@ -96,12 +99,76 @@ function roci_mail_failures_save( $data ) {
 /**
  * roci_mail_failures()
  *
- * The recorded failures, newest first.
+ * The newest problems, at most ROCI_MAIL_FAILURES_MAX, newest first.
  *
- * @return array[] Each: id, time (Unix), to, subject, error.
+ * @param  int     $after Only those after this time (Unix).
+ * @return array[] Each: id, time (Unix), to, subject, error, and since 2.0.0
+ *                 result (roci_mail_log_results()).
  */
-function roci_mail_failures() {
-    return roci_mail_failures_data()['items'];
+function roci_mail_failures( $after = 0 ) {
+    if ( ! roci_mail_log_ready() ) {
+        return array_values( array_filter( array_map( function ( $item ) {
+            return $item + array( 'result' => 'failed' );
+        }, roci_mail_failures_data()['items'] ), function ( $item ) use ( $after ) {
+            return (int) $item['time'] > $after;
+        } ) );
+    }
+
+    return array_map( function ( $row ) {
+        return array(
+            'id'      => $row['id'],
+            'time'    => $row['problem_at'],
+            'to'      => $row['recipient'],
+            'subject' => $row['subject'],
+            'error'   => $row['error'],
+            'result'  => $row['result'],
+        );
+    }, roci_mail_log_rows( array( 'problems_after' => (int) $after ), ROCI_MAIL_FAILURES_MAX, 0, 'problem_at' ) );
+}
+
+/**
+ * roci_mail_failures_count()
+ *
+ * How many problems there are, all of them.
+ *
+ * @param  int $after Only those after this time (Unix).
+ * @return int
+ */
+function roci_mail_failures_count( $after = 0 ) {
+    return roci_mail_log_ready() ? roci_mail_log_count( array( 'problems_after' => (int) $after ) ) : count( roci_mail_failures( $after ) );
+}
+
+/** @return int The time up to which everybody has seen the problems (0 = never). */
+function roci_mail_failures_cleared() {
+    return (int) get_option( 'roci_mail_failures_cleared', 0 );
+}
+
+/**
+ * roci_mail_failures_seen()
+ *
+ * (internal) The time up to which this user has seen them. A dismissal made
+ * before 2.0.0 was the id of an entry in the option: its time counts.
+ *
+ * @return int
+ */
+function roci_mail_failures_seen() {
+    $seen = get_user_meta( get_current_user_id(), 'roci_mail_problems_seen', true );
+
+    if ( ! $seen ) {
+        $id = (int) get_user_meta( get_current_user_id(), 'roci_mail_failures_seen', true );
+
+        foreach ( $id ? roci_mail_failures_data()['items'] : array() as $item ) {
+            if ( (int) $item['id'] <= $id ) {
+                $seen = max( (int) $seen, (int) $item['time'] );
+            }
+        }
+
+        if ( $seen ) {
+            update_user_meta( get_current_user_id(), 'roci_mail_problems_seen', $seen ); // The option empties itself.
+        }
+    }
+
+    return max( (int) $seen, roci_mail_failures_cleared() );
 }
 
 /**
@@ -128,13 +195,10 @@ add_action( 'admin_init', 'roci_mail_failures_prune' );
 /**
  * roci_mail_failures_clear()
  *
- * Empty the list. last_id is kept, so ids never repeat.
+ * Mark every problem so far as seen, for everybody. Nothing is deleted.
  */
 function roci_mail_failures_clear() {
-    $data          = roci_mail_failures_data();
-    $data['items'] = array();
-
-    roci_mail_failures_save( $data );
+    update_option( 'roci_mail_failures_cleared', time(), false );
 }
 
 /**
@@ -161,12 +225,17 @@ function roci_mail_failures_clip( $text, $max ) {
 /**
  * roci_mail_failures_record()
  *
- * On wp_mail_failed: add an entry.
+ * On wp_mail_failed: into the mail log, or into the option when there is no
+ * table to write to.
  *
  * @param WP_Error $error Its data carries to, subject, message, headers…
  */
 function roci_mail_failures_record( $error ) {
     if ( ! is_object( $error ) || ! method_exists( $error, 'get_error_message' ) ) {
+        return;
+    }
+
+    if ( roci_mail_log_ready() && roci_mail_log_failed( $error ) ) {
         return;
     }
 
@@ -198,11 +267,15 @@ add_action( 'wp_mail_failed', 'roci_mail_failures_record' );
 /**
  * roci_mail_failures_recovered()
  *
- * On wp_mail_succeeded (WordPress 5.9+): the first message to go through after
- * a failure is noted, so the alert can say so. One option read per message
- * sent; a write only on that first one.
+ * On wp_mail_succeeded (WordPress 5.9+), without the table: the first message
+ * to go through after a failure is noted, so the alert can say so. One option
+ * read per message sent; a write only on that first one.
  */
 function roci_mail_failures_recovered() {
+    if ( roci_mail_log_ready() ) {
+        return; // The log knows.
+    }
+
     $data = roci_mail_failures_data();
 
     if ( ! $data['items'] || $data['recovered_id'] === $data['last_id'] ) {
@@ -238,13 +311,29 @@ function roci_mail_failures_time( $time ) {
  *
  * Internal. "Mail has gone out since then (…)." or that nothing has.
  *
- * @param  array $data roci_mail_failures_data()
+ * @param  array $last The newest problem, from roci_mail_failures().
  * @return string
  */
-function roci_mail_failures_recovery_text( $data ) {
-    return $data['recovered_id'] === $data['last_id'] && $data['recovered']
+function roci_mail_failures_recovery_text( $last ) {
+    global $wpdb;
+
+    $data = roci_mail_failures_data();
+    $time = $data['recovered_id'] === $data['last_id'] && $data['recovered'] >= (int) $last['time'] ? $data['recovered'] : 0;
+
+    if ( ! $time && roci_mail_log_ready() ) {
+        $table = roci_mail_log_table();
+        $time  = (int) $wpdb->get_var( $wpdb->prepare( // phpcs:ignore WordPress.DB
+            "SELECT MIN(sent_at) FROM {$table} WHERE result = 'sent' AND ( sent_at > %d OR ( sent_at = %d AND id > %d ) ) AND token <> ( SELECT token FROM {$table} WHERE id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL
+            $last['time'],
+            $last['time'],
+            $last['id'],
+            $last['id']
+        ) );
+    }
+
+    return $time
         /* translators: %s: date and time. */
-        ? sprintf( __( 'Mail has gone out since then (%s).', 'rocinante' ), roci_mail_failures_time( $data['recovered'] ) )
+        ? sprintf( __( 'Mail has gone out since then (%s).', 'rocinante' ), roci_mail_failures_time( $time ) )
         : __( 'No message has gone out since then.', 'rocinante' );
 }
 
@@ -256,27 +345,30 @@ function roci_mail_failures_recovery_text( $data ) {
  * @return string
  */
 function roci_mail_failures_summary() {
-    $data = roci_mail_failures_data();
-    $n    = count( $data['items'] );
+    $n    = roci_mail_failures_count();
+    $days = roci_mail_log_ready() ? roci_mail_log_days() : ROCI_MAIL_FAILURES_DAYS;
 
     if ( ! $n ) {
         /* translators: %d: number of days. */
-        return sprintf( __( 'Mail failures: none in the last %d days.', 'rocinante' ), ROCI_MAIL_FAILURES_DAYS );
+        return sprintf( __( 'Mail failures: none in the last %d days.', 'rocinante' ), $days );
     }
 
+    $last = roci_mail_failures()[0];
+
     /* translators: 1: number of failures, 2: number of days, 3: date and time, 4: the recovery sentence. */
-    return sprintf( __( 'Mail failures: %1$d in the last %2$d days, the last at %3$s. %4$s', 'rocinante' ), $n, ROCI_MAIL_FAILURES_DAYS, roci_mail_failures_time( $data['items'][0]['time'] ), roci_mail_failures_recovery_text( $data ) );
+    return sprintf( __( 'Mail failures: %1$d in the last %2$d days, the last at %3$s. %4$s', 'rocinante' ), $n, $days, roci_mail_failures_time( $last['time'] ), roci_mail_failures_recovery_text( $last ) );
 }
 
 /**
  * roci_mail_failures_url()
  *
- * Internal. The list: Theme Settings → Mail → Mail failures.
+ * Internal. The list: the mail log's problems, or Theme Settings → Mail → Mail
+ * failures while there is no log.
  *
  * @return string
  */
 function roci_mail_failures_url() {
-    return admin_url( 'admin.php?page=roci-theme-settings&tab=mail#roci-mail-failures' );
+    return roci_mail_log_ready() ? roci_mail_log_url( array( 'result' => 'problem' ) ) : admin_url( 'admin.php?page=roci-theme-settings&tab=mail#roci-mail-failures' );
 }
 
 
@@ -294,32 +386,30 @@ function roci_mail_failures_notice() {
         return;
     }
 
-    $data = roci_mail_failures_data();
-    $seen = (int) get_user_meta( get_current_user_id(), 'roci_mail_failures_seen', true );
-    $new  = array_values( array_filter( $data['items'], function ( $item ) use ( $seen ) {
-        return (int) $item['id'] > $seen;
-    } ) );
+    $seen  = roci_mail_failures_seen();
+    $count = roci_mail_failures_count( $seen );
 
-    if ( ! $new ) {
+    if ( ! $count ) {
         return;
     }
 
-    $last    = $new[0];
-    $dismiss = wp_nonce_url( admin_url( 'admin-post.php?action=roci_mail_failures_dismiss&id=' . (int) $last['id'] ), 'roci_mail_failures_dismiss' );
+    $last    = roci_mail_failures( $seen )[0];
+    $to      = '' !== $last['to'] ? $last['to'] : __( 'the visitor', 'rocinante' );
+    $dismiss = wp_nonce_url( admin_url( 'admin-post.php?action=roci_mail_failures_dismiss&time=' . (int) $last['time'] ), 'roci_mail_failures_dismiss' );
     ?>
     <div class="notice notice-error roci-mail-failures-notice">
         <p><strong>
             <?php
             /* translators: %s: number of emails. */
-            echo esc_html( sprintf( _n( '%s email from this site was not sent.', '%s emails from this site were not sent.', count( $new ), 'rocinante' ), number_format_i18n( count( $new ) ) ) );
+            echo esc_html( sprintf( _n( '%s email from this site was not sent.', '%s emails from this site were not sent.', $count, 'rocinante' ), number_format_i18n( $count ) ) );
             ?>
         </strong></p>
         <p>
             <?php
             /* translators: 1: date and time, 2: recipient, 3: subject, 4: the error text. */
-            echo esc_html( sprintf( __( 'Last: %1$s, to %2$s, "%3$s". Error: %4$s', 'rocinante' ), roci_mail_failures_time( $last['time'] ), $last['to'], $last['subject'], $last['error'] ) );
+            echo esc_html( sprintf( __( 'Last: %1$s, to %2$s, "%3$s". Error: %4$s', 'rocinante' ), roci_mail_failures_time( $last['time'] ), $to, $last['subject'], $last['error'] ) );
             ?>
-            <?php echo esc_html( roci_mail_failures_recovery_text( $data ) ); ?>
+            <?php echo esc_html( roci_mail_failures_recovery_text( $last ) ); ?>
         </p>
         <p>
             <a href="<?php echo esc_url( roci_mail_failures_url() ); ?>"><?php esc_html_e( 'See the mail failures', 'rocinante' ); ?></a>
@@ -331,8 +421,8 @@ function roci_mail_failures_notice() {
 add_action( 'admin_notices', 'roci_mail_failures_notice' );
 
 /**
- * admin-post.php?action=roci_mail_failures_dismiss&id={id} — this user has
- * seen everything up to that id (a failure that arrived since still shows).
+ * admin-post.php?action=roci_mail_failures_dismiss&time={time} — this user has
+ * seen every problem up to that time (one that arrived since still shows).
  */
 function roci_mail_failures_handle_dismiss() {
     if ( ! current_user_can( 'manage_options' ) ) {
@@ -341,8 +431,8 @@ function roci_mail_failures_handle_dismiss() {
 
     check_admin_referer( 'roci_mail_failures_dismiss' );
 
-    $id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
-    update_user_meta( get_current_user_id(), 'roci_mail_failures_seen', min( $id, roci_mail_failures_data()['last_id'] ) );
+    $time = isset( $_GET['time'] ) ? absint( $_GET['time'] ) : 0;
+    update_user_meta( get_current_user_id(), 'roci_mail_problems_seen', min( $time, time() ) );
 
     $back = wp_get_referer();
     wp_safe_redirect( $back ? $back : admin_url() );
@@ -351,7 +441,8 @@ function roci_mail_failures_handle_dismiss() {
 add_action( 'admin_post_roci_mail_failures_dismiss', 'roci_mail_failures_handle_dismiss' );
 
 /**
- * admin-post.php?action=roci_mail_failures_clear — the Mail tab's Clear.
+ * admin-post.php?action=roci_mail_failures_clear — the Mail tab's
+ * Mark all as seen.
  */
 function roci_mail_failures_handle_clear() {
     if ( ! current_user_can( 'manage_options' ) ) {
@@ -361,7 +452,7 @@ function roci_mail_failures_handle_clear() {
     check_admin_referer( 'roci_mail_failures_clear', '_roci_mail_failures_nonce' );
     roci_mail_failures_clear();
 
-    wp_safe_redirect( roci_mail_failures_url() );
+    wp_safe_redirect( admin_url( 'admin.php?page=roci-theme-settings&tab=mail#roci-mail-failures' ) );
     exit;
 }
 add_action( 'admin_post_roci_mail_failures_clear', 'roci_mail_failures_handle_clear' );
@@ -383,14 +474,14 @@ add_action( 'admin_post_roci_mail_failures_clear', 'roci_mail_failures_handle_cl
 function roci_mail_failures_table( $items ) {
     $html = '<div style="overflow-x:auto" tabindex="0" role="region" aria-label="' . esc_attr__( 'Mail failures', 'rocinante' ) . '"><table class="widefat striped"><thead><tr>';
 
-    foreach ( array( __( 'Time', 'rocinante' ), __( 'To', 'rocinante' ), __( 'Subject', 'rocinante' ), __( 'Error', 'rocinante' ) ) as $label ) {
+    foreach ( array( __( 'Time', 'rocinante' ), __( 'To', 'rocinante' ), __( 'Subject', 'rocinante' ), __( 'Result', 'rocinante' ), __( 'Error', 'rocinante' ) ) as $label ) {
         $html .= '<th scope="col">' . esc_html( $label ) . '</th>';
     }
 
     $html .= '</tr></thead><tbody>';
 
     foreach ( $items as $item ) {
-        $html .= '<tr><td>' . esc_html( roci_mail_failures_time( $item['time'] ) ) . '</td><td>' . esc_html( $item['to'] ) . '</td><td>' . esc_html( $item['subject'] ) . '</td><td>' . esc_html( $item['error'] ) . '</td></tr>';
+        $html .= '<tr><td>' . esc_html( roci_mail_failures_time( $item['time'] ) ) . '</td><td>' . esc_html( $item['to'] ) . '</td><td>' . esc_html( $item['subject'] ) . '</td><td>' . esc_html( roci_mail_log_result_label( $item['result'] ) ) . '</td><td>' . esc_html( $item['error'] ) . '</td></tr>';
     }
 
     return $html . '</tbody></table></div>';
@@ -402,20 +493,21 @@ function roci_mail_failures_table( $items ) {
  * On roci_mail_tab_extra (inside the Mail tab's form), before the auto-replies.
  */
 function roci_mail_failures_section() {
-    $items = roci_mail_failures();
+    $items = array_slice( roci_mail_failures(), 0, 5 );
+    $new   = roci_mail_failures_count( roci_mail_failures_cleared() );
     ?>
     <h2 class="roci-section-title" id="roci-mail-failures"><?php esc_html_e( 'Mail failures', 'rocinante' ); ?></h2>
     <p class="roci-note"><?php echo esc_html( roci_mail_failures_summary() ); ?></p>
     <p class="roci-note">
-        <?php
-        /* translators: 1: number of entries, 2: number of days. */
-        echo esc_html( sprintf( __( 'Every message WordPress could not hand over, from any plugin or form. The newest %1$d are kept, for %2$d days. A message the mail provider accepted and then bounced is not here: check the provider\'s own log.', 'rocinante' ), ROCI_MAIL_FAILURES_MAX, ROCI_MAIL_FAILURES_DAYS ) );
-        ?>
+        <?php esc_html_e( 'Every message WordPress could not hand over, from any plugin or form; the last five are below. A message the mail provider accepted and then bounced is not here: check the provider\'s own log.', 'rocinante' ); ?>
+        <a href="<?php echo esc_url( roci_mail_log_url() ); ?>"><?php esc_html_e( 'Open the mail log', 'rocinante' ); ?></a>
     </p>
     <?php if ( $items ) : ?>
         <?php echo roci_mail_failures_table( $items ); // Escaped in the builder. ?>
+    <?php endif; ?>
+    <?php if ( $new ) : ?>
         <?php wp_nonce_field( 'roci_mail_failures_clear', '_roci_mail_failures_nonce', false ); ?>
-        <p><button type="submit" class="button" name="action" value="roci_mail_failures_clear" formaction="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" formnovalidate><?php esc_html_e( 'Clear the list', 'rocinante' ); ?></button></p>
+        <p><button type="submit" class="button" name="action" value="roci_mail_failures_clear" formaction="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" formnovalidate><?php esc_html_e( 'Mark all as seen', 'rocinante' ); ?></button></p>
     <?php endif; ?>
     <?php
 }
@@ -424,10 +516,11 @@ add_action( 'roci_mail_tab_extra', 'roci_mail_failures_section', 5 );
 /**
  * roci_mail_failures_dashboard()
  *
- * On wp_dashboard_setup: the widget, only while there are failures.
+ * On wp_dashboard_setup: the widget, only while there are problems this user
+ * has not seen.
  */
 function roci_mail_failures_dashboard() {
-    if ( current_user_can( 'manage_options' ) && roci_mail_failures() ) {
+    if ( current_user_can( 'manage_options' ) && roci_mail_failures_count( roci_mail_failures_seen() ) ) {
         wp_add_dashboard_widget( 'roci_mail_failures_widget', __( 'Mail failures', 'rocinante' ), 'roci_mail_failures_widget' );
     }
 }
@@ -436,12 +529,12 @@ add_action( 'wp_dashboard_setup', 'roci_mail_failures_dashboard' );
 /**
  * roci_mail_failures_widget()
  *
- * The summary, the last five, and a link to the list.
+ * The summary, the last five not seen, and a link to the list.
  */
 function roci_mail_failures_widget() {
     ?>
     <p><?php echo esc_html( roci_mail_failures_summary() ); ?></p>
-    <?php echo roci_mail_failures_table( array_slice( roci_mail_failures(), 0, 5 ) ); // Escaped in the builder. ?>
+    <?php echo roci_mail_failures_table( array_slice( roci_mail_failures( roci_mail_failures_seen() ), 0, 5 ) ); // Escaped in the builder. ?>
     <p><a href="<?php echo esc_url( roci_mail_failures_url() ); ?>"><?php esc_html_e( 'See the mail failures', 'rocinante' ); ?></a></p>
     <?php
 }
@@ -483,13 +576,35 @@ function roci_mail_failures_is_to( $item, $email ) {
 }
 
 /**
- * The exporter: entries addressed to this email.
+ * The exporter: the mail log's rows about this person, 100 a page; without the
+ * log, the failures addressed to them.
  *
  * @param  string $email
+ * @param  int    $page
  * @return array{data: array[], done: bool}
  */
-function roci_mail_failures_export( $email ) {
+function roci_mail_failures_export( $email, $page = 1 ) {
     $out = array();
+
+    if ( roci_mail_log_ready() ) {
+        $rows = roci_mail_log_person_rows( $email, $page );
+
+        foreach ( $rows as $row ) {
+            $out[] = array(
+                'group_id'    => 'roci-mail-log',
+                'group_label' => __( 'Emails this site sent', 'rocinante' ),
+                'item_id'     => 'roci-mail-' . (int) $row['id'],
+                'data'        => array(
+                    array( 'name' => __( 'Time', 'rocinante' ), 'value' => roci_mail_failures_time( $row['sent_at'] ) ),
+                    array( 'name' => __( 'To', 'rocinante' ), 'value' => $row['recipient'] ),
+                    array( 'name' => __( 'Subject', 'rocinante' ), 'value' => $row['subject'] ),
+                    array( 'name' => __( 'Result', 'rocinante' ), 'value' => roci_mail_log_result_label( $row['result'] ) ),
+                ),
+            );
+        }
+
+        return array( 'data' => $out, 'done' => count( $rows ) < 100 );
+    }
 
     foreach ( roci_mail_failures() as $item ) {
         if ( roci_mail_failures_is_to( $item, $email ) ) {
@@ -510,7 +625,7 @@ function roci_mail_failures_export( $email ) {
 }
 
 /**
- * The eraser: removes those entries.
+ * The eraser: removes those rows, and what the old option still has.
  *
  * @param  string $email
  * @return array
@@ -521,18 +636,19 @@ function roci_mail_failures_erase( $email ) {
         return ! roci_mail_failures_is_to( $item, $email );
     } ) );
     $gone = count( $data['items'] ) - count( $keep );
+    $rows = roci_mail_log_person_erase( $email );
 
     if ( $gone ) {
         $data['items'] = $keep;
         roci_mail_failures_save( $data );
     }
 
-    return array( 'items_removed' => $gone > 0, 'items_retained' => false, 'messages' => array(), 'done' => true );
+    return array( 'items_removed' => $gone + $rows > 0, 'items_retained' => false, 'messages' => array(), 'done' => true );
 }
 
 function roci_mail_failures_register_exporter( $exporters ) {
     $exporters['roci-mail-failures'] = array(
-        'exporter_friendly_name' => __( 'Mail failures', 'rocinante' ),
+        'exporter_friendly_name' => __( 'Mail log', 'rocinante' ),
         'callback'               => 'roci_mail_failures_export',
     );
 
@@ -542,7 +658,7 @@ add_filter( 'wp_privacy_personal_data_exporters', 'roci_mail_failures_register_e
 
 function roci_mail_failures_register_eraser( $erasers ) {
     $erasers['roci-mail-failures'] = array(
-        'eraser_friendly_name' => __( 'Mail failures', 'rocinante' ),
+        'eraser_friendly_name' => __( 'Mail log', 'rocinante' ),
         'callback'             => 'roci_mail_failures_erase',
     );
 
@@ -558,7 +674,8 @@ add_filter( 'wp_privacy_personal_data_erasers', 'roci_mail_failures_register_era
 /**
  * `wp roci mail-failures [--format=<table|json|csv>] [--clear]`
  *
- * Exit 0 whether or not there are failures.
+ * The newest 100. Exit 0 whether or not there are failures. --clear marks them
+ * all as seen, for everybody; they stay in the log.
  *
  * @param array $args
  * @param array $assoc_args
@@ -566,7 +683,7 @@ add_filter( 'wp_privacy_personal_data_erasers', 'roci_mail_failures_register_era
 function roci_mail_failures_cli( $args, $assoc_args ) {
     if ( ! empty( $assoc_args['clear'] ) ) {
         roci_mail_failures_clear();
-        WP_CLI::success( __( 'The mail failure list is empty.', 'rocinante' ) );
+        WP_CLI::success( __( 'All mail failures are marked as seen. They stay in the mail log.', 'rocinante' ) );
         return;
     }
 
@@ -577,6 +694,7 @@ function roci_mail_failures_cli( $args, $assoc_args ) {
             'to'      => $item['to'],
             'subject' => $item['subject'],
             'error'   => $item['error'],
+            'result'  => $item['result'],
         );
     }, roci_mail_failures() );
 
@@ -587,15 +705,15 @@ function roci_mail_failures_cli( $args, $assoc_args ) {
         }
     }
 
-    WP_CLI\Utils\format_items( $format, $rows, array( 'time', 'to', 'subject', 'error' ) );
+    WP_CLI\Utils\format_items( $format, $rows, array( 'time', 'to', 'subject', 'error', 'result' ) );
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
     WP_CLI::add_command( 'roci mail-failures', 'roci_mail_failures_cli', array(
-        'shortdesc' => 'Mail WordPress could not send: time, recipient, subject, error.',
+        'shortdesc' => 'Mail WordPress could not send: time, recipient, subject, error, result.',
         'synopsis'  => array(
             array( 'type' => 'assoc', 'name' => 'format', 'optional' => true, 'default' => 'table', 'options' => array( 'table', 'json', 'csv' ) ),
-            array( 'type' => 'flag', 'name' => 'clear', 'optional' => true, 'description' => 'Empty the list.' ),
+            array( 'type' => 'flag', 'name' => 'clear', 'optional' => true, 'description' => 'Mark them all as seen (nothing is deleted).' ),
         ),
     ) );
 }

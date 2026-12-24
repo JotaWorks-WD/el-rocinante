@@ -48,8 +48,11 @@
  * attention; so do a Pixel ID that is not digits, a tag loaded twice, a key file
  * that "Check now" could not read, and a child's row with something missing.
  *
+ * 1.5.0 (8.44.0) — Mail failures counts every problem in the mail log; it stops
+ * needing attention once all are marked as seen.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.4.0
+ * Version: 1.5.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -296,13 +299,18 @@ function roci_systems_forms_info( $forms ) {
 
 /** (internal) SMTP and the From address, with the failure log as a sub-line. */
 function roci_systems_mail() {
-    $failures = count( roci_mail_failures() );
-    $sub      = array(
-        'mail-failures' => $failures
-            /* translators: %d: number of messages. */
-            ? array( 'attention', sprintf( _n( '%d message could not be sent recently.', '%d messages could not be sent recently.', $failures, 'rocinante' ), $failures ) )
-            : array( 'ready', __( 'No recent failures.', 'rocinante' ) ),
-    );
+    $failures = roci_mail_failures_count();
+    $sub      = array( 'mail-failures' => array( 'ready', __( 'No recent failures.', 'rocinante' ) ) );
+
+    if ( $failures ) {
+        /* translators: %d: number of messages. */
+        $text = sprintf( _n( '%d message could not be sent recently.', '%d messages could not be sent recently.', $failures, 'rocinante' ), $failures );
+
+        // 1.5.0: all of them are counted; once every one is marked as seen they are not a fault.
+        $sub['mail-failures'] = roci_mail_failures_count( roci_mail_failures_cleared() )
+            ? array( 'attention', $text )
+            : array( 'ready', $text . ' ' . __( 'All marked as seen.', 'rocinante' ) );
+    }
 
     $smtp = roci_integrations_smtp();
     if ( 'set' !== $smtp[0] ) {

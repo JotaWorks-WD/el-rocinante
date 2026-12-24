@@ -59,8 +59,11 @@
  * 1.41.0 (8.43.0): requires inc/systems/integrations.php (always loaded): the
  * Integrations overview.
  *
+ * 1.42.0 (8.44.0): requires inc/mail/mail-log.php and mail-log-screen.php
+ * (always loaded): the log of every email the site sends.
+ *
  * File:    functions.php
- * Version: 1.41.0
+ * Version: 1.42.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -921,10 +924,12 @@ require_once get_template_directory() . '/inc/forms/forms-loader.php';
 
 require_once get_template_directory() . '/inc/mail/mail.php';
 
-// Mail failures (v8.32.0): every wp_mail_failed, whoever sent it, with an alert
-// in wp-admin. Always loaded, no flag; one option, no table or cron event.
+// The mail log (v8.44.0): every email through wp_mail(), in its own table. Mail
+// failures (v8.32.0): the ones that did not go out, with an alert in wp-admin.
+// Always loaded, no flag; mail-failures.php loads the log.
 
 require_once get_template_directory() . '/inc/mail/mail-failures.php';
+require_once get_template_directory() . '/inc/mail/mail-log-screen.php';
 
 
 // ============================================================

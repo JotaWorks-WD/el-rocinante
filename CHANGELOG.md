@@ -4,6 +4,29 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.44.0] — 2026-12-24
+
+**FEAT: a log of every email the site sends.**
+
+**In plain English (2026-12-24):** Every email the site sends is now listed in a mail log, so you can see what went out and what failed.
+
+**Child action:** None.
+
+MINOR. A new table, `roci_mail_log`, is made the next time an administrator opens wp-admin (or on the first WP-CLI command). Nothing a visitor sees changes.
+
+- **Forms → Mail log** (under Theme Settings on a site without forms), for administrators: time, type, recipient, subject and result, with filters for type, result and date, a search by address or subject, and a link to the submission. A submission lists its own emails too.
+- **One line per recipient.** When the server refuses one address and accepts the others, only that one is marked as failed. A send that stops half way stays listed as Unfinished; it is not counted as a failure.
+- **Never the text of an email**, its headers, its attachments or a password.
+- **Kept 90 days**, failures included (`roci_mail_log_retention_days`), and 20,000 lines at most, cleaned up daily.
+- **Mail failures** now come from the log: the notice, the dashboard widget, Systems Check and `wp roci mail-failures`, which adds the result. Dismissing the notice hides the widget as well. "Clear the list" and `--clear` are now "mark all as seen", for everybody, and delete nothing. The failures recorded before are brought in once; the old list stays for one release, in case a site goes back to 8.43.0.
+- **WP-CLI:** `wp roci mail-log [--type=] [--result=] [--since=] [--search=] [--format=<table|json>]`; `wp roci mail-status` adds the totals.
+- **Each email carries a random code** in the `X-Mailin-custom` header, so that a later release can match delivery reports to the log. It holds nothing about the person or the site.
+- **Personal data:** WordPress's export and erase tools find the lines sent to an address and those about that person's submissions. Deleting a submission deletes its lines.
+- **While an SMTP plugin sends the mail,** the screen says that the log may not be complete.
+- **For developers:** `roci_mail_alert_channels` adds a way to be told about a failure outside wp-admin. There is none by default.
+
+---
+
 ## [8.43.0] — 2026-12-24
 
 **FEAT: one list of every connected service on the Integrations tab.**

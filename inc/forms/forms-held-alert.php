@@ -21,9 +21,11 @@
  * STATE: the option roci_forms_held_alert, form id => array( 'last' => time,
  * 'ids' => waiting submission IDs ). No personal data.
  *
+ * 1.0.1 (8.44.0) — the alert tells the mail log what it is.
+ *
  * File:    inc/forms/forms-held-alert.php
- * Version: 1.0.0
- * Updated: 2026-12-22
+ * Version: 1.0.1
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -158,5 +160,5 @@ function roci_form_held_alert_send( $form, $ids ) {
         $lines[] = sprintf( _n( '%1$d more is waiting: %2$s', '%1$d more are waiting: %2$s', $more, 'rocinante' ), $more, admin_url( 'edit.php?post_type=roci_submission&roci_view=flagged' ) );
     }
 
-    return roci_mail_send_capturing( 1 === count( $to ) ? $to[0] : $to, trim( preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $subject ) ), implode( "\n", $lines ), array( 'Content-Type: text/plain; charset=UTF-8' ) )['ok'];
+    return roci_mail_send_capturing( 1 === count( $to ) ? $to[0] : $to, trim( preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $subject ) ), implode( "\n", $lines ), array( 'Content-Type: text/plain; charset=UTF-8' ), array(), array( 'type' => 'held-alert', 'submission' => (int) end( $ids ) ) )['ok'];
 }

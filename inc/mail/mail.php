@@ -50,8 +50,11 @@
  *
  * 1.2.0 (8.43.0): roci_mail_recipient_source(), for the Integrations overview.
  *
+ * 1.3.0 (8.44.0): roci_mail_send_capturing() takes what the email is, for the
+ * mail log (inc/mail/mail-log.php); `wp roci mail-status` adds its totals.
+ *
  * File:    inc/mail/mail.php
- * Version: 1.2.0
+ * Version: 1.3.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -414,9 +417,11 @@ function roci_mail_domain_matches( $email ) {
  * wp_mail(), plus the error text WordPress reports on wp_mail_failed (the
  * PHPMailer message), scrubbed of the password.
  *
+ * @param array $log 1.3.0: what it is, for the mail log: 'type' (a slug of
+ *                   roci_mail_log_types()) and 'submission' (its id).
  * @return array{ok: bool, error: string}
  */
-function roci_mail_send_capturing( $to, $subject, $message, $headers = '', $attachments = array() ) {
+function roci_mail_send_capturing( $to, $subject, $message, $headers = '', $attachments = array(), $log = array() ) {
     $error   = '';
     $capture = function ( $wp_error ) use ( &$error ) {
         if ( is_object( $wp_error ) && method_exists( $wp_error, 'get_error_message' ) ) {
@@ -425,7 +430,9 @@ function roci_mail_send_capturing( $to, $subject, $message, $headers = '', $atta
     };
 
     add_action( 'wp_mail_failed', $capture );
+    roci_mail_log_context( $log );
     $ok = (bool) wp_mail( $to, $subject, $message, $headers, $attachments );
+    roci_mail_log_context( array() ); // Not left for the next email if nothing took it.
     remove_action( 'wp_mail_failed', $capture );
 
     if ( ! $ok && '' === $error ) {
@@ -467,7 +474,7 @@ function roci_mail_send_test( $to = '' ) {
         sprintf( __( 'Sent: %s', 'rocinante' ), wp_date( 'Y-m-d H:i:s T' ) ),
     ) );
 
-    $result = roci_mail_send_capturing( $to, $subject, $body, array( 'Content-Type: text/plain; charset=UTF-8' ) );
+    $result = roci_mail_send_capturing( $to, $subject, $body, array( 'Content-Type: text/plain; charset=UTF-8' ), array(), array( 'type' => 'test' ) );
 
     return array(
         'ok'      => $result['ok'],
@@ -562,6 +569,7 @@ function roci_mail_cli_status() {
     /* translators: %s: email address or "(none)". */
     WP_CLI::log( sprintf( __( 'Notifications to: %s', 'rocinante' ), '' !== roci_mail_recipient() ? roci_mail_recipient() : __( '(none)', 'rocinante' ) ) );
     WP_CLI::log( roci_mail_failures_summary() );
+    WP_CLI::log( roci_mail_log_summary() );
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {

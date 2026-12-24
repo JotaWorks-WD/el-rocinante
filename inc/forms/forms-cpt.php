@@ -106,8 +106,10 @@
  * roci_submission_list_args() (forms-search.php) and has From and To instead of the months;
  * no "Mark all as read" while a search or a date narrows it.
  *
+ * 1.12.0 (8.44.0) — a submission lists its emails from the mail log, for administrators.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.11.0
+ * Version: 1.12.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -978,6 +980,11 @@ function roci_submission_details_box( $post ) {
             <?php if ( '' !== $reason ) : ?>— <?php echo esc_html( $reason ); ?><?php endif; ?>
         </p>
     <?php endif; ?>
+    <?php
+    if ( function_exists( 'roci_mail_log_submission_box' ) ) {
+        roci_mail_log_submission_box( $post->ID ); // 1.12.0
+    }
+    ?>
     <?php if ( '' !== $source ) : ?>
         <p><strong><?php esc_html_e( 'Sent from:', 'rocinante' ); ?></strong> <a href="<?php echo esc_url( $source ); ?>"><?php echo esc_html( $source ); ?></a></p>
     <?php endif; ?>

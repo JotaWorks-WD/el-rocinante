@@ -162,8 +162,10 @@
  * 1.13.0 (8.41.0) — roci_form_notification() builds the business email, so sending one again
  * (forms-tools.php) uses the same; a form that was deleted has no recipient.
  *
+ * 1.13.1 (8.44.0) — a notification tells the mail log what it is.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.13.0
+ * Version: 1.13.1
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -1060,7 +1062,7 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
         return false;
     }
 
-    $result = roci_mail_send_capturing( 1 === count( $mail['to'] ) ? $mail['to'][0] : $mail['to'], $mail['subject'], $mail['body'], $mail['headers'] );
+    $result = roci_mail_send_capturing( 1 === count( $mail['to'] ) ? $mail['to'][0] : $mail['to'], $mail['subject'], $mail['body'], $mail['headers'], array(), array( 'type' => 'notification', 'submission' => $post_id ) );
 
     roci_form_record_mail( $post_id, $result['ok'], $result['error'] );
 

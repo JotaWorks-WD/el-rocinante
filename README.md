@@ -60,9 +60,19 @@ The From settings replace only WordPress's default `wordpress@…` sender; mail 
 
 ### Mail failures
 
-Since **8.32.0**, every message WordPress could not hand over is listed in **Theme Settings → Mail → Mail failures** (time, recipient, subject, error; the newest 100, for 30 days), whichever plugin or form sent it. Administrators also see a notice in wp-admin until they dismiss it; the next failure brings it back. On the server: `wp roci mail-failures`.
+Since **8.32.0**, WordPress reports every message it could not hand over, whichever plugin or form sent it. Administrators see a notice in wp-admin and a dashboard widget until they dismiss them; the next failure brings them back. **Theme Settings → Mail → Mail failures** shows the last five and "Mark all as seen", which is for everybody and deletes nothing. On the server: `wp roci mail-failures` (`--clear` marks them as seen).
 
 A message the provider accepted and then bounced is not in the list: check the provider's own log.
+
+### Mail log
+
+Since **8.44.0**, every email the site sends is listed in **Forms → Mail log** (Theme Settings → Mail log on a site without forms): time, type, recipient, subject and result, one line per recipient. Filter by type, result or date, or search by address or subject. The text of an email is never stored.
+
+- **Sent** means the mail server accepted it; it can still bounce later. **Failed** shows the server's answer. **Unfinished** means the send stopped half way, and may not have arrived.
+- Kept 90 days, failures included, and at most 20,000 lines (`roci_mail_log_retention_days` changes the days).
+- On the server: `wp roci mail-log`, e.g. `wp roci mail-log --result=problem --since="7 days ago"` (also `--type`, `--search`, `--format=json`); totals in `wp roci mail-status`.
+- While an SMTP plugin sends the mail, the log may not be complete. The screen says so.
+- WordPress's Export and Erase Personal Data tools cover it.
 
 ### Switching from an SMTP plugin (Post SMTP, WP Mail SMTP, FluentSMTP)
 
