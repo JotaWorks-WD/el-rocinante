@@ -28,9 +28,12 @@
  * parent's does, and a child that ships its own <body> without it loses only
  * the noscript.
  *
+ * 1.1.0 (8.43.0): warnings for a Pixel ID that is not digits only (it is still
+ * printed) and for a custom script that loads a tag whose ID field is filled.
+ *
  * File:    inc/analytics.php
- * Version: 1.0.0
- * Updated: 2026-12-10
+ * Version: 1.1.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -67,6 +70,44 @@ function roci_analytics_valid_ga_id( $id ) {
  */
 function roci_analytics_valid_gtm_id( $id ) {
     return is_string( $id ) && 1 === preg_match( '/^GTM-[A-Z0-9]{4,12}$/', $id );
+}
+
+/**
+ * roci_analytics_valid_pixel_id()
+ *
+ * A Facebook Pixel ID: digits only. A warning, not a gate: the Pixel prints
+ * whatever is stored, as it always has.
+ *
+ * @param  mixed $id
+ * @return bool
+ */
+function roci_analytics_valid_pixel_id( $id ) {
+    return is_string( $id ) && 1 === preg_match( '/^[0-9]+$/D', $id );
+}
+
+/**
+ * roci_analytics_script_duplicates()
+ *
+ * The tags the Custom Scripts load although their ID field is filled too.
+ *
+ * @return string[] Names, for a sentence.
+ */
+function roci_analytics_script_duplicates() {
+    $ids     = roci_analytics_ids();
+    $scripts = roci_setting( 'integrations', 'custom_head_script' ) . ' ' . roci_setting( 'integrations', 'custom_footer_script' );
+    $out     = array();
+
+    foreach ( array(
+        array( 'gtag/js', $ids['ga'], __( 'Google Analytics', 'rocinante' ) ),
+        array( 'gtm.js', $ids['gtm'], __( 'Google Tag Manager', 'rocinante' ) ),
+        array( 'fbevents.js', trim( (string) roci_setting( 'integrations', 'fb_pixel_id' ) ), __( 'Facebook Pixel', 'rocinante' ) ),
+    ) as $tag ) {
+        if ( '' !== $tag[1] && false !== stripos( $scripts, $tag[0] ) ) {
+            $out[] = $tag[2];
+        }
+    }
+
+    return $out;
 }
 
 /**
@@ -176,6 +217,13 @@ function roci_analytics_notices() {
     }
     if ( '' !== $ids['ga'] && '' !== $ids['gtm'] && ! $ids['load_ga'] ) {
         $notices[] = __( 'Google Tag Manager is set, so the separate Google Analytics tag is skipped. Add GA inside Tag Manager instead.', 'rocinante' );
+    }
+    if ( 'check' === roci_integrations_id_state( 'fb-pixel' ) ) {
+        $notices[] = __( 'The Facebook Pixel ID should be digits only. It is still printed as it is; check it in Meta Events Manager.', 'rocinante' );
+    }
+    foreach ( roci_analytics_script_duplicates() as $name ) {
+        /* translators: %s: Google Analytics, Google Tag Manager or Facebook Pixel. */
+        $notices[] = sprintf( __( 'The custom scripts below also load %s, and its ID is filled in here, so visits may be counted twice. Keep only one of the two.', 'rocinante' ), $name );
     }
 
     return $notices;

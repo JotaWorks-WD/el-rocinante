@@ -299,6 +299,39 @@ Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-eve
 
 ---
 
+## Integrations overview
+
+Since **8.43.0**, Theme Settings → Integrations opens with every outside service in one table: **✓ Set**, **✗ Missing**, **! Check** (set, but wrong or incomplete) or **— Not used**, where it is set, and a link to the one place to change it. Passwords and secret keys stay in `wp-config.php`; the table names each constant and says whether it is set, never its value.
+
+| Row id | Edited in |
+|---|---|
+| `ga4` `gtm` `fb-pixel` `custom-scripts` | Integrations tab |
+| `bot-check` `smtp` | `wp-config.php` |
+| `from-address` `form-recipient` | Mail tab |
+| `indexnow` | automatic; `ROCI_INDEXNOW_KEY` overrides it |
+| `google-business` `bing-places` | Social tab |
+| `maps` | Business tab |
+
+"Check now" on the IndexNow row asks for the key file. Nothing else on the page makes a web request.
+
+A child theme adds a service of its own:
+
+```php
+add_filter( 'roci_integrations_rows', function ( $rows ) {
+	$rows['tides'] = array(
+		'label'     => 'Tide checker',
+		'constants' => array( 'CHILD_TIDE_API_KEY' ), // The name, never the value.
+		'required'  => true,
+	);
+	$rows['weather'] = array( 'label' => 'Weather', 'no_key' => true, 'note' => 'Free source.' );
+	return $rows;
+} );
+```
+
+Also `url` (for "Set up") and `status`, a callable that returns `array( state, text )` with the state `set`, `missing`, `check` or `unused`, without a web request. The rows count in Systems Check.
+
+---
+
 ## Systems Check
 
 Since **8.36.0**, one list shows which theme features are **ready**, which **need attention**, and which are **off**:
@@ -324,7 +357,7 @@ Each feature has a display name, shown beside its plain one:
 | Comms | Comms Array | `mail` | SMTP |
 | Comms | Damage Report | `mail-failures` | the mail failure log, a sub-line of Comms Array |
 | Comms | Point Defense | `antispam` | bot check, honeypot, rate limit, content checks, Akismet |
-| Comms | Uplink | `integrations` | GA4, GTM and Facebook Pixel IDs |
+| Comms | Uplink | `integrations` | GA4, GTM and Facebook Pixel IDs, custom scripts loading a tag twice, a child theme's services |
 | Engine Room | Transponder | `seo` | SEO meta and schema; sub-line llms.txt |
 | Engine Room | Beacon | `indexnow` | IndexNow (`roci-indexnow`) |
 | Engine Room | Course Correction | `redirects` | redirect rules (`roci-404-log`) and the canonical redirect |

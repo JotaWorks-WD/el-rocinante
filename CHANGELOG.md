@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.43.0] — 2026-12-24
+
+**FEAT: one list of every connected service on the Integrations tab.**
+
+**In plain English (2026-12-24):** The Integrations tab now shows every connected service in one list, with what's set up, what's missing and where to fix it.
+
+**Child action:** None. A child can add its own API rows to the Integrations overview with `roci_integrations_rows`.
+
+MINOR. wp-admin only. Nothing a visitor sees changes, no field has moved and nothing stored changes.
+
+- **The overview**, at the top of Theme Settings → Integrations: Google Analytics, Tag Manager, Facebook Pixel, custom scripts, the bot check, SMTP, the From address, the form recipient, IndexNow, Google Business Profile, Bing Places and Google Maps. Each says Set, Missing, Check or Not used, where it is set, and links to its one field.
+- **Values kept in wp-config.php** are named one by one with "set" or "not set", so one key missing of two can be seen. The values are never shown.
+- **IndexNow:** "Check now" asks for the key file and keeps the answer with its time. The page itself asks for nothing.
+- **New warnings:** a custom script that loads a Google or Facebook tag whose ID is filled in too, and a Facebook Pixel ID that is not digits only (it is still printed).
+- **Systems Check** uses the same rules. A site with forms and no SMTP now needs attention there, because the server's own mail often lands in spam. The new warnings, an unknown bot-check provider and an IndexNow key that is not valid show there too.
+- **A form recipient saved in the old place** is now shown on the Mail tab, still in use while the field there is empty.
+
+---
+
 ## [8.42.1] — 2026-12-24
 
 **FIX: a submission restored from the trash comes back as it was.**

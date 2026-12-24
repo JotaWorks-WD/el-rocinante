@@ -106,11 +106,15 @@
  * TURNING IT OFF FOR GOOD. Removing the flag stops pings and the key file.
  * To remove what it stored:
  *     wp cron event unschedule roci_indexnow_backfill
- *     wp option delete roci_indexnow_key roci_indexnow_log roci_indexnow_backfill
+ *     wp option delete roci_indexnow_key roci_indexnow_log roci_indexnow_backfill roci_indexnow_check
+ *
+ * 1.4.0 (8.43.0): roci_indexnow_last_check() and roci_indexnow_check_now(), the
+ * key-file check kept with its time (option roci_indexnow_check) for the
+ * Integrations overview and Systems Check.
  *
  * File:    inc/indexnow.php
- * Version: 1.3.0
- * Updated: 2026-12-12
+ * Version: 1.4.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -238,6 +242,50 @@ function roci_indexnow_key_file_check( $key ) {
         'code'  => is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res ),
         'error' => is_wp_error( $res ) ? $res->get_error_message() : '',
     );
+}
+
+/** (internal) The key file is served only for a key, on a site search engines may index. */
+function roci_indexnow_can_check() {
+    return '' !== roci_indexnow_existing_key() && (bool) get_option( 'blog_public' );
+}
+
+/**
+ * roci_indexnow_check_now()
+ *
+ * Internal (1.4.0). Ask for the key file and keep the answer: its HTTP code and
+ * the time, with a hash of the key so that a new key makes it void. The error
+ * text is not kept, because it can carry the address, and so the key.
+ *
+ * @return array|null { code, time }, or null when there is nothing to ask for.
+ */
+function roci_indexnow_check_now() {
+    if ( ! roci_indexnow_can_check() ) {
+        return null;
+    }
+
+    $key   = roci_indexnow_existing_key();
+    $check = roci_indexnow_key_file_check( $key );
+
+    update_option( 'roci_indexnow_check', array( 'key' => wp_hash( $key ), 'code' => (int) $check['code'], 'time' => time() ), false );
+
+    return roci_indexnow_last_check();
+}
+
+/**
+ * roci_indexnow_last_check()
+ *
+ * Internal (1.4.0). The last "Check now" for the key in use, or null. No request.
+ *
+ * @return array|null { code, time }
+ */
+function roci_indexnow_last_check() {
+    $last = get_option( 'roci_indexnow_check', array() );
+
+    if ( ! is_array( $last ) || ! isset( $last['key'], $last['code'], $last['time'] ) || wp_hash( roci_indexnow_existing_key() ) !== $last['key'] ) {
+        return null;
+    }
+
+    return array( 'code' => (int) $last['code'], 'time' => (int) $last['time'] );
 }
 
 

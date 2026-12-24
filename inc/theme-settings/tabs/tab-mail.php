@@ -17,9 +17,11 @@
  * 1.1.2 (8.37.0) — says where forms are made.
  * 1.1.3 (8.38.2) — the Forms menu.
  *
+ * 1.2.0 (8.43.0) — shows a recipient saved under Integrations in 8.0.x, read-only.
+ *
  * File:    inc/theme-settings/tabs/tab-mail.php
- * Version: 1.1.3
- * Updated: 2026-12-23
+ * Version: 1.2.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -33,6 +35,7 @@ $mail      = is_array( $mail ) ? $mail : array();
 $from_name = isset( $mail['from_name'] ) ? $mail['from_name'] : '';
 $from      = isset( $mail['from_email'] ) ? $mail['from_email'] : '';
 $recipient = isset( $mail['recipient'] ) ? $mail['recipient'] : '';
+$earlier   = trim( (string) roci_setting( 'integrations', 'forms_recipient' ) );
 $status    = roci_mail_status();
 $result    = ! empty( $_GET['roci_mail_tested'] ) ? roci_mail_take_test_result() : null;
 $effective = roci_mail_recipient();
@@ -111,6 +114,14 @@ $status_class = array(
                     : __( 'No valid notification address is set anywhere.', 'rocinante' ) );
                 ?>
             </p>
+            <?php if ( '' !== $earlier ) : ?>
+                <p class="roci-note">
+                    <?php
+                    /* translators: %s: email address saved in an earlier version. */
+                    echo esc_html( sprintf( __( 'Saved earlier under Integrations, and used only while this field is empty: %s', 'rocinante' ), $earlier ) );
+                    ?>
+                </p>
+            <?php endif; ?>
         </td>
     </tr>
 </table>

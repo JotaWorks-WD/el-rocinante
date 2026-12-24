@@ -104,8 +104,10 @@
  *
  * 1.11.1 (8.42.1) — requires forms-restore.php and forms-restore-cli.php.
  *
+ * 1.11.2 (8.43.0) — a recipient saved here in 8.0.x is shown on the Mail tab instead.
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.11.1
+ * Version: 1.11.2
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -217,9 +219,7 @@ function roci_forms_settings_section() {
         return;
     }
 
-    $integrations = get_option( 'roci_integrations', array() );
-    $recipient    = isset( $integrations['forms_recipient'] ) ? $integrations['forms_recipient'] : '';
-    $bot          = roci_antibot();
+    $bot = roci_antibot();
     ?>
     <h2 class="roci-section-title"><?php esc_html_e( 'Forms', 'rocinante' ); ?></h2>
     <table class="form-table">
@@ -247,18 +247,10 @@ function roci_forms_settings_section() {
                 // 8.1.0: the recipient moved to Theme Settings → Mail. A value
                 // saved here in 8.0.x is still honoured after Mail's own field
                 // (roci_mail_recipient()) and is kept on save (the sanitiser
-                // keeps it when the field is absent).
+                // keeps it when the field is absent). 8.43.0: the Mail tab shows it.
                 $roci_mail_url = admin_url( 'admin.php?page=roci-theme-settings&tab=mail' );
                 ?>
                 <p><?php esc_html_e( 'Now set in Theme Settings → Mail → Form notifications to.', 'rocinante' ); ?> <a href="<?php echo esc_url( $roci_mail_url ); ?>"><?php esc_html_e( 'Open the Mail tab', 'rocinante' ); ?></a></p>
-                <?php if ( '' !== $recipient ) : ?>
-                    <p class="roci-note">
-                        <?php
-                        /* translators: %s: email address saved in an earlier version. */
-                        echo esc_html( sprintf( __( 'Saved here earlier, still used while the Mail tab\'s field is empty: %s', 'rocinante' ), $recipient ) );
-                        ?>
-                    </p>
-                <?php endif; ?>
             </td>
         </tr>
         <tr>

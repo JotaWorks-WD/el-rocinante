@@ -8,9 +8,15 @@
  * roci_analytics_notices() (inc/analytics.php) — GA skipped because GTM is
  * set, or an invalid GA / GTM ID. manage_options only.
  *
+ * 1.3.0 (8.43.0): the overview of every integration at the top
+ * (inc/systems/integrations.php). The fields below it are unchanged.
+ *
+ * ⚠ roci_sanitize_integrations() stores '' for an ID or script field that is not
+ *   in the form, so all five inputs must stay here.
+ *
  * File:    inc/theme-settings/tabs/tab-integrations.php
- * Version: 1.2.0
- * Updated: 2026-12-10
+ * Version: 1.3.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -19,7 +25,10 @@ defined( 'ABSPATH' ) || exit;
 
 settings_fields( 'roci_integrations_group' );
 $integrations = get_option( 'roci_integrations', array() );
+
+roci_integrations_table();
 ?>
+
 <h2 class="roci-section-title"><?php esc_html_e( 'Analytics', 'rocinante' ); ?></h2>
 <?php foreach ( function_exists( 'roci_analytics_notices' ) ? roci_analytics_notices() : array() as $roci_analytics_notice ) : ?>
 <div class="notice notice-warning inline"><p><?php echo esc_html( $roci_analytics_notice ); ?></p></div>

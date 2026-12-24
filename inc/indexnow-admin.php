@@ -24,9 +24,12 @@
  *
  * 1.0.1 (8.36.0) — the screen heading carries its ship name (roci_display_label()).
  *
+ * 1.1.0 (8.43.0) — "Check now" on Theme Settings → Integrations: admin-post
+ * roci_indexnow_check, and the last answer as a sentence.
+ *
  * File:    inc/indexnow-admin.php
- * Version: 1.0.1
- * Updated: 2026-12-22
+ * Version: 1.1.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -230,6 +233,64 @@ function roci_indexnow_submit_all_action() {
     exit;
 }
 add_action( 'admin_post_roci_indexnow_submit_all', 'roci_indexnow_submit_all_action' );
+
+
+// ============================================================
+// "CHECK NOW" ON THEME SETTINGS → INTEGRATIONS (1.1.0)
+// ============================================================
+
+/** (internal) The "Check now" address, with its nonce. */
+function roci_indexnow_check_url() {
+    return wp_nonce_url( admin_url( 'admin-post.php?action=roci_indexnow_check' ), 'roci_indexnow_check' );
+}
+
+/**
+ * roci_indexnow_last_check_text()
+ *
+ * Internal. The last check as one sentence.
+ *
+ * @param  array|null $last roci_indexnow_last_check().
+ * @return string
+ */
+function roci_indexnow_last_check_text( $last ) {
+    if ( ! get_option( 'blog_public' ) ) {
+        return __( 'The key file is not served while the site is hidden from search engines.', 'rocinante' );
+    }
+    if ( ! $last ) {
+        return __( 'Key file: not checked yet.', 'rocinante' );
+    }
+
+    $when = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $last['time'] );
+    if ( 200 === $last['code'] ) {
+        /* translators: %s: date and time. */
+        return sprintf( __( 'Key file: answered (checked %s).', 'rocinante' ), $when );
+    }
+
+    return $last['code']
+        /* translators: 1: HTTP code, 2: date and time. */
+        ? sprintf( __( 'Key file: answered with error %1$d (checked %2$s).', 'rocinante' ), $last['code'], $when )
+        /* translators: %s: date and time. */
+        : sprintf( __( 'Key file: no answer (checked %s).', 'rocinante' ), $when );
+}
+
+/**
+ * roci_indexnow_check_action()
+ *
+ * admin-post roci_indexnow_check: manage_options + nonce, one request, then back
+ * to the row, where the answer is.
+ */
+function roci_indexnow_check_action() {
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'rocinante' ), 403 );
+    }
+    check_admin_referer( 'roci_indexnow_check' );
+
+    roci_indexnow_check_now();
+
+    wp_safe_redirect( admin_url( 'admin.php?page=roci-theme-settings&tab=integrations#roci-indexnow-check' ) );
+    exit;
+}
+add_action( 'admin_post_roci_indexnow_check', 'roci_indexnow_check_action' );
 
 
 // ============================================================

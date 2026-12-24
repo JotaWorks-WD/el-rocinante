@@ -56,9 +56,12 @@
  * 1.40.0 (8.36.0): requires inc/systems/ (always loaded): the display names
  * and Systems Check.
  *
+ * 1.41.0 (8.43.0): requires inc/systems/integrations.php (always loaded): the
+ * Integrations overview.
+ *
  * File:    functions.php
- * Version: 1.40.0
- * Updated: 2026-12-22
+ * Version: 1.41.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -1010,6 +1013,7 @@ if ( is_admin() ) {
 // Dashboard block and wp roci systems. Prints nothing on the front end.
 
 require_once get_template_directory() . '/inc/systems/display-names.php';
+require_once get_template_directory() . '/inc/systems/integrations.php';
 require_once get_template_directory() . '/inc/systems/systems.php';
 
 

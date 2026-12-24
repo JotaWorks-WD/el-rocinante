@@ -48,9 +48,11 @@
  * 1.1.0 (8.32.0): `wp roci mail-status` adds the failure summary
  * (inc/mail/mail-failures.php, which logs every wp_mail_failed).
  *
+ * 1.2.0 (8.43.0): roci_mail_recipient_source(), for the Integrations overview.
+ *
  * File:    inc/mail/mail.php
- * Version: 1.1.0
- * Updated: 2026-12-22
+ * Version: 1.2.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -351,23 +353,39 @@ add_filter( 'wp_mail_from_name', 'roci_mail_from_name', 20 );
  * @return string
  */
 function roci_mail_recipient() {
+    return (string) current( roci_mail_recipient_found() );
+}
+
+/**
+ * roci_mail_recipient_source()
+ *
+ * Which of them it is: mail | earlier | business | admin, or ''.
+ *
+ * @return string
+ */
+function roci_mail_recipient_source() {
+    return (string) key( roci_mail_recipient_found() );
+}
+
+/** (internal) The first valid address, as array( source => address ), or array(). */
+function roci_mail_recipient_found() {
     $integrations = get_option( 'roci_integrations', array() );
 
     $candidates = array(
-        roci_mail_setting( 'recipient' ),
-        is_array( $integrations ) && isset( $integrations['forms_recipient'] ) ? (string) $integrations['forms_recipient'] : '',
-        (string) roci_setting( 'business', 'email', '' ),
-        (string) get_option( 'admin_email' ),
+        'mail'     => roci_mail_setting( 'recipient' ),
+        'earlier'  => is_array( $integrations ) && isset( $integrations['forms_recipient'] ) ? (string) $integrations['forms_recipient'] : '',
+        'business' => (string) roci_setting( 'business', 'email', '' ),
+        'admin'    => (string) get_option( 'admin_email' ),
     );
 
-    foreach ( $candidates as $email ) {
+    foreach ( $candidates as $source => $email ) {
         $email = sanitize_email( $email );
         if ( is_email( $email ) ) {
-            return $email;
+            return array( $source => $email );
         }
     }
 
-    return '';
+    return array();
 }
 
 /**

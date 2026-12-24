@@ -43,8 +43,13 @@
  * 1.3.0 (8.39.0) — a form with a field rule that cannot be used needs attention, and
  * an email field with a rule is not a required one.
  *
+ * 1.4.0 (8.43.0) — Mail, spam protection, IndexNow and Integrations read
+ * integrations.php, as the Integrations tab does. No SMTP while forms are on needs
+ * attention; so do a Pixel ID that is not digits, a tag loaded twice, a key file
+ * that "Check now" could not read, and a child's row with something missing.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.3.0
+ * Version: 1.4.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -289,10 +294,8 @@ function roci_systems_forms_info( $forms ) {
     return $lines;
 }
 
-/** (internal) SMTP, with the failure log as a sub-line. */
+/** (internal) SMTP and the From address, with the failure log as a sub-line. */
 function roci_systems_mail() {
-    $config   = roci_mail_config();
-    $set      = array_filter( array( $config['host'], $config['user'], $config['pass'] ), 'strlen' );
     $failures = count( roci_mail_failures() );
     $sub      = array(
         'mail-failures' => $failures
@@ -301,22 +304,15 @@ function roci_systems_mail() {
             : array( 'ready', __( 'No recent failures.', 'rocinante' ) ),
     );
 
-    switch ( roci_mail_state() ) {
-        case 'plugin':
-            /* translators: %s: plugin name. */
-            return array( 'attention', sprintf( __( '%s sends this site\'s mail; deactivate it to use El Rocinante\'s.', 'rocinante' ), roci_mail_active_smtp_plugin() ), $sub );
-
-        case 'disabled':
-            return array( 'off', __( 'ROCI_SMTP_DISABLED is set.', 'rocinante' ), $sub );
-
-        case 'off':
-            return $set
-                ? array( 'attention', __( 'Only some of ROCI_SMTP_HOST, ROCI_SMTP_USER and ROCI_SMTP_PASS are set in wp-config.php.', 'rocinante' ), $sub )
-                : array( 'off', __( 'The ROCI_SMTP_* constants are not set, so the server\'s own mail is used.', 'rocinante' ), $sub );
+    $smtp = roci_integrations_smtp();
+    if ( 'set' !== $smtp[0] ) {
+        return array( roci_integrations_systems_state( $smtp[0] ), $smtp[1], $sub );
     }
 
+    $from = roci_integrations_from_address();
+
     return roci_systems_result(
-        is_email( roci_mail_setting( 'from_email' ) ) ? array() : array( __( 'SMTP is set up, but there is no From email in Theme Settings → Mail.', 'rocinante' ) ),
+        'missing' === $from[0] ? array( $from[1] ) : array(),
         __( 'SMTP is set up, with a From email.', 'rocinante' ),
         $sub
     );
@@ -331,39 +327,47 @@ function roci_systems_antispam() {
 
     $built_in = __( 'Honeypot, rate limit and content checks are on.', 'rocinante' );
     $akismet  = roci_forms_akismet_available() ? __( 'Akismet is on.', 'rocinante' ) : __( 'Akismet is not used.', 'rocinante' );
+    $bot      = roci_integrations_bot_check();
 
-    if ( 'none' === roci_antibot_provider() ) {
-        return array( 'ready', $built_in . ' ' . __( 'The bot check is switched off by choice.', 'rocinante' ) . ' ' . $akismet );
+    if ( 'unused' === $bot[0] ) { // By choice: not a fault, and the rest is on.
+        return array( 'ready', $built_in . ' ' . $bot[1] . ' ' . $akismet );
     }
 
-    $bot = roci_antibot();
-    /* translators: %s: Cloudflare Turnstile or Google reCAPTCHA v3. */
-    $keys = sprintf( $bot->is_active() ? __( '%s keys: present.', 'rocinante' ) : __( '%s keys: missing.', 'rocinante' ), $bot->label() );
-
-    return array( $bot->is_active() ? 'ready' : 'attention', $keys . ' ' . $built_in . ' ' . $akismet );
+    return array( roci_integrations_systems_state( $bot[0] ), $bot[1] . ' ' . $built_in . ' ' . $akismet );
 }
 
-/** (internal) The IDs on the Integrations tab. */
+/** (internal) The IDs on the Integrations tab, its scripts, and a child's rows. */
 function roci_systems_integrations() {
-    $ids   = roci_analytics_ids();
-    $pixel = trim( (string) roci_setting( 'integrations', 'fb_pixel_id' ) );
-    $bad   = false;
-    $any   = '' !== $pixel;
-    $parts = array();
+    $states  = array();
+    $parts   = array();
+    $scripts = roci_integrations_custom_scripts();
 
-    foreach ( array( 'GA4' => array( $ids['ga_raw'], $ids['ga'] ), 'GTM' => array( $ids['gtm_raw'], $ids['gtm'] ) ) as $name => $id ) {
-        $any = $any || '' !== $id[1];
-        $bad = $bad || ( '' !== trim( $id[0] ) && '' === $id[1] );
-        $say = '' !== $id[1] ? __( 'valid', 'rocinante' ) : ( '' !== trim( $id[0] ) ? __( 'not valid', 'rocinante' ) : __( 'missing', 'rocinante' ) );
+    foreach ( array( 'ga4' => 'GA4', 'gtm' => 'GTM' ) as $id => $name ) {
+        $states[] = roci_integrations_id_state( $id );
+        $say      = array( 'set' => __( 'valid', 'rocinante' ), 'check' => __( 'not valid', 'rocinante' ), 'unused' => __( 'missing', 'rocinante' ) );
 
         /* translators: 1: GA4 or GTM, 2: valid, not valid or missing. */
-        $parts[] = sprintf( __( '%1$s ID: %2$s.', 'rocinante' ), $name, $say );
+        $parts[] = sprintf( __( '%1$s ID: %2$s.', 'rocinante' ), $name, $say[ end( $states ) ] );
     }
 
-    /* translators: %s: present or missing. */
-    $parts[] = sprintf( __( 'Facebook Pixel ID: %s.', 'rocinante' ), roci_systems_present( $pixel ) );
+    $pixel    = roci_integrations_id_state( 'fb-pixel' );
+    $states[] = $pixel;
+    /* translators: %s: present, missing or not digits only. */
+    $parts[]  = sprintf( __( 'Facebook Pixel ID: %s.', 'rocinante' ), 'check' === $pixel ? __( 'not digits only', 'rocinante' ) : roci_systems_present( 'set' === $pixel ? '1' : '' ) );
 
-    return array( $bad ? 'attention' : ( $any ? 'ready' : 'off' ), implode( ' ', $parts ) );
+    if ( 'check' === $scripts[0] ) {
+        $states[] = 'check';
+        $parts[]  = $scripts[1];
+    }
+    foreach ( roci_integrations_child_rows() as $row ) {
+        $states[] = $row['state'];
+        /* translators: 1: a service's name, 2: Set, Missing, Check or Not used. */
+        $parts[]  = sprintf( __( '%1$s: %2$s.', 'rocinante' ), $row['label'], roci_integrations_state_label( $row['state'] ) );
+    }
+
+    $bad = array_intersect( array( 'missing', 'check' ), $states );
+
+    return array( $bad ? 'attention' : ( in_array( 'set', $states, true ) ? 'ready' : 'off' ), implode( ' ', $parts ) );
 }
 
 // ------------------------------------------------------------- Engine Room ---
@@ -397,22 +401,9 @@ function roci_systems_seo() {
 
 /** (internal) */
 function roci_systems_indexnow() {
-    if ( ! current_theme_supports( 'roci-indexnow' ) || ! function_exists( 'roci_indexnow_existing_key' ) ) {
-        return roci_systems_flag_off();
-    }
+    $status = roci_integrations_indexnow();
 
-    $problems = array();
-    if ( '' === roci_indexnow_existing_key() ) {
-        $problems[] = __( 'Key: missing. One is made when the first page is sent.', 'rocinante' );
-    }
-    if ( ! get_option( 'blog_public' ) ) {
-        $problems[] = __( 'Nothing is sent while the site is hidden from search engines.', 'rocinante' );
-    }
-    if ( roci_maintenance_mode_on() ) {
-        $problems[] = __( 'Nothing is sent while maintenance mode is on.', 'rocinante' );
-    }
-
-    return roci_systems_result( $problems, __( 'Key: present. Published pages are sent.', 'rocinante' ) );
+    return array( roci_integrations_systems_state( $status[0] ), $status[1] );
 }
 
 /** (internal) Sub-lines only: the redirect rules and the canonical redirect. */
