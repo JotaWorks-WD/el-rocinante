@@ -4,6 +4,24 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.40.1] — 2026-12-24
+
+**FIX: fairer SEO Health rules for share images and featured images, and a command that starts with published pages.**
+
+**In plain English (2026-12-24):** The SEO checklist no longer asks for WebP share images or featured images on pages that don't need them.
+
+**Child action:** None.
+
+PATCH. The edit screen and `wp roci seo-health` only: no page changes.
+
+- **Share image format:** JPEG and PNG pass. WebP passes too, with a note that some apps don't show WebP previews. Any other format fails. The size rule is unchanged, and the help texts now recommend JPEG or PNG.
+- **A missing featured image** fails only where a listing shows it: on posts, and on custom types that have an archive or a published page at the type's own address. On pages it is a note. On a page that prints "noindex" it is not judged. An image that is set is checked as before.
+- **New filter `roci_seo_featured_required( $required, $post )`**, for a custom type listed at another address.
+- **`wp roci seo-health --all` and `--type`** check published content only. `--status=<status>` or `--status=any` asks for the rest. IDs are checked whatever their status.
+- **The summary** has a second line that counts published content only.
+
+---
+
 ## [8.40.0] — 2026-12-24
 
 **FEAT/FIX: the SEO Health checklist reads what is really set, and `wp roci seo-health` prints it for saved pages.**

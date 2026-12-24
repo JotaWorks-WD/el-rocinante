@@ -24,7 +24,7 @@
  * (dist/js/seo-panel.js). Before, it kept an old slug, and saving put it back.
  *
  * File:    inc/metabox/metabox-seo-fields.php
- * Version: 1.8.0
+ * Version: 1.8.1
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -124,7 +124,7 @@ add_filter( 'rwmb_meta_boxes', function( $meta_boxes ) {
             'id'               => 'roci_og_image',
             'name'             => __( 'OG Image', 'rocinante' ),
             'type'             => 'image_advanced',
-            'desc'             => __( 'Recommended 1200x630px WebP. Leave blank to use featured image or site default.', 'rocinante' ),
+            'desc'             => __( 'Recommended 1200x630px JPEG or PNG. Leave blank to use featured image or site default.', 'rocinante' ),
             'max_file_uploads' => 1,
             'force_delete'     => false,
         ),

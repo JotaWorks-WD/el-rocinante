@@ -22,7 +22,7 @@
  * Everything is written as text, never as HTML.
  *
  * File:    dist/js/seo-panel.js
- * Version: 1.0.0
+ * Version: 1.1.0
  * Updated: 2026-12-24
  */
 ( function () {
@@ -121,7 +121,9 @@
             titleSeen = title || tidy( now.title_printed ),
             descSeen  = desc || tidy( now.desc_default ),
             slug = String( now.slug || '' ),
-            phrase, list, from, absent, found, wanted, need, count, clean, auto, schema, parsed, error, twice, og, featured;
+            safe = { 'image/jpeg': 'JPEG', 'image/png': 'PNG' },
+            hidden = now.robots.toLowerCase().indexOf( 'noindex' ) !== -1,
+            phrase, list, from, absent, found, wanted, need, count, clean, auto, schema, parsed, error, twice, og, featured, webp;
 
         function add( key, verdict, note, label ) {
             rows.push( { section: section, key: key, label: label || config.label[ key ], verdict: verdict, note: note || '' } );
@@ -133,7 +135,7 @@
             } );
         }
 
-        if ( now.robots.toLowerCase().indexOf( 'noindex' ) !== -1 ) {
+        if ( hidden ) {
             add( 'noindex', 'warn', say( now.public ? 'noindex_page' : 'noindex_site' ) );
         }
 
@@ -262,10 +264,6 @@
         function state( image ) {
             return image.wait ? say( 'image_wait' ) : ( image.file ? '' : say( 'image_unread', image.id ) );
         }
-        function webp( key, image ) {
-            var ok = image.mime === 'image/webp';
-            add( key, ok ? 'pass' : 'fail', ok ? say( 'webp' ) : say( 'not_webp', image.mime ) );
-        }
 
         section  = 'og';
         og       = now.og;
@@ -281,7 +279,7 @@
                 add( 'og', 'fail', say( 'og_none' ) );
             }
             add( 'og_size', 'skip', say( 'image_unset' ) );
-            add( 'og_webp', 'skip', say( 'image_unset' ) );
+            add( 'og_format', 'skip', say( 'image_unset' ) );
         } else if ( state( og ) ) {
             add( 'og', 'skip', state( og ) );
         } else {
@@ -291,21 +289,32 @@
             } else {
                 add( 'og_size', og.width >= max.og_width && og.height >= max.og_height ? 'pass' : 'fail', say( 'og_size', og.width, og.height, max.og_width, max.og_height ) );
             }
-            webp( 'og_webp', og );
+            if ( Object.prototype.hasOwnProperty.call( safe, og.mime ) ) {
+                add( 'og_format', 'pass', say( 'format_ok', safe[ og.mime ] ) );
+            } else if ( og.mime === 'image/webp' ) {
+                add( 'og_format', 'pass', say( 'format_webp' ) );
+            } else {
+                add( 'og_format', 'fail', say( 'format_bad', og.mime ) );
+            }
         }
 
         section = 'featured';
         if ( ! now.has_featured ) {
             add( 'featured', 'skip', say( 'featured_no' ) );
         } else if ( ! featured ) {
-            add( 'featured', 'fail', say( 'featured_none' ) );
+            if ( hidden ) {
+                add( 'featured', 'skip', say( 'featured_hidden' ) );
+            } else {
+                add( 'featured', now.need_featured ? 'fail' : 'note', say( now.need_featured ? 'featured_none' : 'featured_free' ) );
+            }
             add( 'featured_webp', 'skip', say( 'image_unset' ) );
             add( 'featured_size', 'skip', say( 'image_unset' ) );
         } else if ( state( featured ) ) {
             add( 'featured', 'skip', state( featured ) );
         } else {
             add( 'featured', 'pass', featured.file );
-            webp( 'featured_webp', featured );
+            webp = featured.mime === 'image/webp';
+            add( 'featured_webp', webp ? 'pass' : 'fail', webp ? say( 'webp' ) : say( 'not_webp', featured.mime ) );
             if ( ! featured.width ) {
                 add( 'featured_size', 'skip', say( 'size_unknown' ) );
             } else if ( featured.width >= max.feat_width ) {

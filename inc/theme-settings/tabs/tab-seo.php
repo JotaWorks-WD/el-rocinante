@@ -18,8 +18,8 @@
  * too (the file now lists custom post types as well).
  *
  * File:    inc/theme-settings/tabs/tab-seo.php
- * Version: 1.4.2
- * Updated: 2026-12-15
+ * Version: 1.4.3
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -54,7 +54,7 @@ $llms_override = isset( $seo['llms_override'] ) ? (string) $seo['llms_override']
                     <button type="button" class="button button-small roci-media-remove" data-target="roci_og_image_url" data-preview="roci_og_preview"><?php esc_html_e( 'Remove', 'rocinante' ); ?></button>
                 <?php endif; ?>
             </div>
-            <p class="roci-note"><?php esc_html_e( 'Recommended 1200x630px WebP. Used when no page-specific OG image is set.', 'rocinante' ); ?></p>
+            <p class="roci-note"><?php esc_html_e( 'Recommended 1200x630px JPEG or PNG. Used when no page-specific OG image is set.', 'rocinante' ); ?></p>
         </td>
     </tr>
     <tr>

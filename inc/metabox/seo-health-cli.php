@@ -4,13 +4,17 @@
  *
  * Required by metabox-loader.php only under WP-CLI.
  *
- *   wp roci seo-health <id>... | --type=<post_type> | --all [--format=table|json]
+ *   wp roci seo-health <id>... | --type=<post_type> | --all [--status=<status>|any]
+ *                      [--format=table|json]
+ *
+ * --type and --all take published posts; --status asks for others. IDs are taken as
+ * given, whatever their status.
  *
  * The rules are the tab's own (seo-health-rules.php), so a verdict that differs from the
  * tab's means the tab holds something not saved yet. IT WRITES NOTHING.
  *
  * File:    inc/metabox/seo-health-cli.php
- * Version: 1.0.0
+ * Version: 1.1.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -31,10 +35,16 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
  * : One or more post IDs.
  *
  * [--type=<post_type>]
- * : Every post of one type that has the SEO box.
+ * : Every published post of one type that has the SEO box.
  *
  * [--all]
- * : Every post of every type that has the SEO box.
+ * : Every published post of every type that has the SEO box.
+ *
+ * [--status=<status>]
+ * : With --type or --all: publish, future, draft, pending, private, or any for all five.
+ * ---
+ * default: publish
+ * ---
  *
  * [--format=<format>]
  * : table or json.
@@ -49,6 +59,7 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
  *
  *     wp roci seo-health 12 34
  *     wp roci seo-health --type=page --format=json
+ *     wp roci seo-health --all --status=any
  *
  * @param  string[] $args
  * @param  array    $assoc_args
@@ -69,13 +80,18 @@ function roci_seo_health_cli( $args, $assoc_args ) {
     if ( '' !== $type && ! in_array( $type, $types, true ) ) {
         WP_CLI::error( sprintf( '"%s" has no SEO box. These do: %s.', $type, implode( ', ', $types ) ) );
     }
+    $statuses = array( 'publish', 'future', 'draft', 'pending', 'private' );
+    $status   = isset( $assoc_args['status'] ) ? (string) $assoc_args['status'] : 'publish';
+    if ( 'any' !== $status && ! in_array( $status, $statuses, true ) ) {
+        WP_CLI::error( sprintf( 'The status must be any, or one of: %s.', implode( ', ', $statuses ) ) );
+    }
     if ( ! function_exists( 'rwmb_meta' ) ) {
         WP_CLI::error( 'Meta Box is not active, so the SEO fields cannot be read.' );
     }
 
     $ids = $args ? array_map( 'absint', $args ) : get_posts( array(
         'post_type'        => '' !== $type ? $type : $types,
-        'post_status'      => array( 'publish', 'future', 'draft', 'pending', 'private' ),
+        'post_status'      => 'any' === $status ? $statuses : $status,
         'posts_per_page'   => -1,
         'orderby'          => 'ID',
         'order'            => 'ASC',
@@ -85,7 +101,9 @@ function roci_seo_health_cli( $args, $assoc_args ) {
 
     $out     = array();
     $missing = array();
-    $total   = array( 'pass' => 0, 'note' => 0, 'fail' => 0, 'warn' => 0, 'skip' => 0 );
+    $none    = array( 'posts' => 0, 'fail' => 0, 'warn' => 0, 'note' => 0, 'pass' => 0, 'skip' => 0 );
+    $total   = $none;
+    $public  = $none;
 
     foreach ( $ids as $id ) {
         $post = $id ? get_post( $id ) : null;
@@ -96,8 +114,10 @@ function roci_seo_health_cli( $args, $assoc_args ) {
 
         $in     = roci_seo_health_input( $id );
         $checks = roci_seo_health_checks( $in );
-        foreach ( $checks as $check ) {
-            $total[ $check['verdict'] ]++;
+        $tally  = array_merge( $none, array( 'posts' => 1 ), array_count_values( array_column( $checks, 'verdict' ) ) );
+        foreach ( $tally as $what => $count ) {
+            $total[ $what ]  += $count;
+            $public[ $what ] += 'publish' === $post->post_status ? $count : 0;
         }
 
         // What the theme could print is a rule's list, not something this post holds.
@@ -126,7 +146,8 @@ function roci_seo_health_cli( $args, $assoc_args ) {
                 return $check;
             }, $post['checks'] ), array( 'verdict', 'label', 'note' ) );
         }
-        WP_CLI::log( sprintf( "\n%d checked: %d fail, %d warn, %d note, %d pass, %d skipped.", count( $out ), $total['fail'], $total['warn'], $total['note'], $total['pass'], $total['skip'] ) );
+        WP_CLI::log( vsprintf( "\n%d checked: %d fail, %d warn, %d note, %d pass, %d skipped.", $total ) );
+        WP_CLI::log( vsprintf( 'Published only, %d checked: %d fail, %d warn, %d note, %d pass, %d skipped.', $public ) );
     }
 
     if ( $missing ) {

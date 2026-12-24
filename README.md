@@ -84,7 +84,7 @@ A message the provider accepted and then bounced is not in the list: check the p
 
 ## SEO Health
 
-The last tab of the SEO Settings box on every edit screen with it, and `wp roci seo-health <id>... | --type=<post_type> | --all [--format=table|json]` for saved pages (8.40.0, read-only).
+The last tab of the SEO Settings box on every edit screen with it, and `wp roci seo-health <id>... | --type=<post_type> | --all [--status=<status>|any] [--format=table|json]` for saved pages (8.40.0, read-only). `--type` and `--all` take published content unless `--status` says otherwise.
 
 | Check | Pass | Note | Fail |
 |---|---|---|---|
@@ -95,10 +95,13 @@ The last tab of the SEO Settings box on every edit screen with it, and `wp roci 
 | Meta Description length | 120–160 | under 120 | over 160 |
 | Featured Image dimensions | 1200 px wide or more | narrower | |
 | OG Image dimensions | 1200×630 or more | | smaller |
+| OG Image format | JPEG, PNG; WebP with a caution | | anything else |
+| Featured Image missing | | on pages | on posts and listed custom types |
 
 - Capitals, accents and punctuation don't matter when the query is matched.
 - An empty title, description or OG image is a note naming what prints instead, and a fail when nothing does.
-- A page that prints "noindex" gets a warning in the first row.
+- A page that prints "noindex" gets a warning in the first row, and needs no featured image.
+- A custom type is listed when it has an archive or a published page at its own address; the filter `roci_seo_featured_required( $required, $post )` decides otherwise.
 
 ## Forms
 

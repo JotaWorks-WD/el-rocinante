@@ -26,8 +26,12 @@
  * rosa beach tours". A word may go on ("charter" is found in "charters") but not start
  * in the middle of another.
  *
+ * v1.1.0 (8.40.1): JPEG and PNG share images pass, WebP with a word of caution. A missing
+ * featured image fails only where a listing shows it (roci_seo_featured_required()); on
+ * a page it is a note, and on a noindex page it is not judged.
+ *
  * File:    inc/metabox/seo-health-rules.php
- * Version: 1.0.0
+ * Version: 1.1.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -87,7 +91,7 @@ function roci_seo_health_config() {
             'schema_repeat'   => __( 'No duplicate of a theme node', 'rocinante' ),
             'og'              => __( 'OG Image set', 'rocinante' ),
             'og_size'         => __( 'OG Image dimensions', 'rocinante' ),
-            'og_webp'         => __( 'OG Image is WebP', 'rocinante' ),
+            'og_format'       => __( 'OG Image format', 'rocinante' ),
             'featured'        => __( 'Featured Image set', 'rocinante' ),
             'featured_webp'   => __( 'Featured Image is WebP', 'rocinante' ),
             'featured_size'   => __( 'Featured Image dimensions', 'rocinante' ),
@@ -142,7 +146,12 @@ function roci_seo_health_config() {
             'size_unknown'    => __( 'Its size is not known.', 'rocinante' ),
             'webp'            => __( 'WebP confirmed.', 'rocinante' ),
             'not_webp'        => __( 'It is %1$s. WebP loads faster.', 'rocinante' ),
-            'featured_none'   => __( 'No featured image set.', 'rocinante' ),
+            'format_ok'       => __( '%1$s: every app shows it.', 'rocinante' ),
+            'format_webp'     => __( 'Some apps don\'t show WebP previews; JPEG is the safest choice.', 'rocinante' ),
+            'format_bad'      => __( 'It is %1$s. Use JPEG or PNG.', 'rocinante' ),
+            'featured_none'   => __( 'No featured image set. Listings and shared links show it.', 'rocinante' ),
+            'featured_free'   => __( 'No featured image set. It is optional here.', 'rocinante' ),
+            'featured_hidden' => __( 'No featured image set. The page prints "noindex", so it needs none.', 'rocinante' ),
             'featured_no'     => __( 'This kind of page has no featured image.', 'rocinante' ),
             'featured_size'   => __( '%1$s×%2$s px', 'rocinante' ),
             'featured_small'  => __( '%1$s×%2$s px: %3$s px wide or more looks sharp everywhere.', 'rocinante' ),
@@ -176,6 +185,33 @@ function roci_seo_health_image( $id ) {
         'width'  => isset( $meta['width'] ) ? (int) $meta['width'] : 0,
         'height' => isset( $meta['height'] ) ? (int) $meta['height'] : 0,
     );
+}
+
+/**
+ * roci_seo_featured_required()
+ *
+ * Whether a post needs a featured image: posts do, and so do custom types that are
+ * listed somewhere. LISTED means the type has an archive, or a published page stands at
+ * its address (has_archive false with a hand-built landing page, the usual setup here).
+ * Pages do not.
+ *
+ * Filter roci_seo_featured_required( $required, $post ) has the last word, for a type
+ * listed at another address.
+ *
+ * @param  WP_Post $post
+ * @return bool
+ */
+function roci_seo_featured_required( $post ) {
+    $required = 'post' === $post->post_type;
+    $type     = get_post_type_object( $post->post_type );
+
+    if ( ! $required && 'page' !== $post->post_type && $type && is_post_type_viewable( $type ) ) {
+        $slug     = is_array( $type->rewrite ) && ! empty( $type->rewrite['slug'] ) ? (string) $type->rewrite['slug'] : '';
+        $landing  = '' === $slug ? null : get_page_by_path( $slug );
+        $required = ! empty( $type->has_archive ) || ( $landing && 'publish' === $landing->post_status );
+    }
+
+    return (bool) apply_filters( 'roci_seo_featured_required', $required, $post );
 }
 
 /**
@@ -246,6 +282,7 @@ function roci_seo_health_input( $post_id ) {
         'og'            => roci_seo_health_image( (int) get_post_meta( $id, 'roci_og_image', true ) ),
         'og_default'    => trim( (string) roci_setting( 'seo', 'default_og_image' ) ),
         'has_featured'  => post_type_supports( $post->post_type, 'thumbnail' ),
+        'need_featured' => roci_seo_featured_required( $post ),
         'featured'      => roci_seo_health_image( (int) get_post_thumbnail_id( $id ) ),
     );
 }
@@ -334,7 +371,8 @@ function roci_seo_health_checks( $in ) {
     $slug       = (string) $in['slug'];
 
     // ---- Noindex, before everything else
-    if ( false !== stripos( $in['robots'], 'noindex' ) ) {
+    $hidden = false !== stripos( $in['robots'], 'noindex' );
+    if ( $hidden ) {
         $add( 'noindex', 'warn', $say( $in['public'] ? 'noindex_page' : 'noindex_site' ) );
     }
 
@@ -457,10 +495,6 @@ function roci_seo_health_checks( $in ) {
         }
         return '' === $image['file'] ? $say( 'image_unread', $image['id'] ) : '';
     };
-    $webp = function ( $key, $image ) use ( $add, $say ) {
-        $ok = 'image/webp' === $image['mime'];
-        $add( $key, $ok ? 'pass' : 'fail', $ok ? $say( 'webp' ) : $say( 'not_webp', $image['mime'] ) );
-    };
 
     $section  = 'og';
     $og       = $in['og'];
@@ -476,7 +510,7 @@ function roci_seo_health_checks( $in ) {
             $add( 'og', 'fail', $say( 'og_none' ) );
         }
         $add( 'og_size', 'skip', $say( 'image_unset' ) );
-        $add( 'og_webp', 'skip', $say( 'image_unset' ) );
+        $add( 'og_format', 'skip', $say( 'image_unset' ) );
     } elseif ( '' !== $state( $og ) ) {
         $add( 'og', 'skip', $state( $og ) );
     } else {
@@ -486,21 +520,33 @@ function roci_seo_health_checks( $in ) {
         } else {
             $add( 'og_size', $og['width'] >= $max['og_width'] && $og['height'] >= $max['og_height'] ? 'pass' : 'fail', $say( 'og_size', $og['width'], $og['height'], $max['og_width'], $max['og_height'] ) );
         }
-        $webp( 'og_webp', $og );
+        $safe = array( 'image/jpeg' => 'JPEG', 'image/png' => 'PNG' );
+        if ( isset( $safe[ $og['mime'] ] ) ) {
+            $add( 'og_format', 'pass', $say( 'format_ok', $safe[ $og['mime'] ] ) );
+        } elseif ( 'image/webp' === $og['mime'] ) {
+            $add( 'og_format', 'pass', $say( 'format_webp' ) );
+        } else {
+            $add( 'og_format', 'fail', $say( 'format_bad', $og['mime'] ) );
+        }
     }
 
     $section = 'featured';
     if ( ! $in['has_featured'] ) {
         $add( 'featured', 'skip', $say( 'featured_no' ) );
     } elseif ( ! $featured ) {
-        $add( 'featured', 'fail', $say( 'featured_none' ) );
+        if ( $hidden ) {
+            $add( 'featured', 'skip', $say( 'featured_hidden' ) );
+        } else {
+            $add( 'featured', $in['need_featured'] ? 'fail' : 'note', $say( $in['need_featured'] ? 'featured_none' : 'featured_free' ) );
+        }
         $add( 'featured_webp', 'skip', $say( 'image_unset' ) );
         $add( 'featured_size', 'skip', $say( 'image_unset' ) );
     } elseif ( '' !== $state( $featured ) ) {
         $add( 'featured', 'skip', $state( $featured ) );
     } else {
         $add( 'featured', 'pass', $featured['file'] );
-        $webp( 'featured_webp', $featured );
+        $webp = 'image/webp' === $featured['mime'];
+        $add( 'featured_webp', $webp ? 'pass' : 'fail', $webp ? $say( 'webp' ) : $say( 'not_webp', $featured['mime'] ) );
         if ( ! $featured['width'] ) {
             $add( 'featured_size', 'skip', $say( 'size_unknown' ) );
         } elseif ( $featured['width'] >= $max['feat_width'] ) {
