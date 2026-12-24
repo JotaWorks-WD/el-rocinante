@@ -4,6 +4,22 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.42.1] — 2026-12-24
+
+**FIX: a submission restored from the trash comes back as it was.**
+
+**In plain English (2026-12-24):** Submissions restored from the trash now come back exactly as they were.
+
+**Child action:** None.
+
+PATCH. The Submissions screens only.
+
+- **The fault:** since version 5.6 WordPress restores anything from the trash as a draft. A restored submission was in the list, but missing from the unread and other counts, and it could not be sent again or marked as handled: the screen said it was in the trash.
+- **Now:** it is New, Read, Held or Spam again, as before, with its notes and its Handled mark, one by one or in bulk.
+- **Submissions restored earlier** are repaired by the daily cleanup. `wp roci forms repair-restored` repairs them at once (`--dry-run` only counts).
+
+---
+
 ## [8.42.0] — 2026-12-24
 
 **FEAT: find submissions by what is in them and by date, and download them as a spreadsheet.**

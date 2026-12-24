@@ -221,6 +221,13 @@ wp roci forms index-submissions --dry-run   # counts only
 wp roci forms index-submissions
 ```
 
+**Restoring from the trash (8.42.1)** brings a submission back as it was. Ones restored before 8.42.1 came back incomplete (missing from the counts); the daily cleanup repairs them, or at once:
+
+```bash
+wp roci forms repair-restored --dry-run     # counts only
+wp roci forms repair-restored
+```
+
 ### Emails (8.35.0)
 
 All optional, per form:
