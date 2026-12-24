@@ -153,9 +153,15 @@
  * happened; the notification's subject always goes out on one line
  * (roci_forms_one_line()); a POST from a form preview is refused.
  *
+ * 1.12.0 (8.39.0) — a field with a rule (show_if) that does not hold is skipped before
+ * any check: never required, never validated, whatever was posted for it. Its value is
+ * '' (so roci_form_submitted keeps its key) and its field is marked `skipped`
+ * (roci_form_mark_skipped()): no line in the notification, no row in the submission.
+ * An answer is empty only when nothing is left of it: "0" is an answer.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.11.0
- * Updated: 2026-12-23
+ * Version: 1.12.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -285,6 +291,7 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
     $result = roci_validate_form( $form, $raw, $source );
     $errors = $result['errors'];
     $notes  = array();
+    $form   = roci_form_mark_skipped( $form, $result['skipped'] ); // 1.12.0
 
     // 4. Rate limit — one per IP across every form (8.13.1).
     if ( roci_form_rate_limited( $form['id'] ) ) {
@@ -418,15 +425,23 @@ function roci_process_form_submission( $form, $input, $js, $source ) {
  * @param  array  $form   The normalised form.
  * @param  array  $raw    roci_fields[] (unslashed).
  * @param  string $source 1.8.0: the page the form was sent from.
- * @return array{values: array<string, string>, errors: array<string, string>}
+ * @return array{values: array<string, string>, errors: array<string, string>, skipped: array<string, bool>}
+ *         skipped (1.12.0): the fields whose rule did not hold, id => true. One pass
+ *         is enough: a rule only looks at earlier fields.
  */
 function roci_validate_form( $form, $raw, $source = '' ) {
-    $values = array();
-    $errors = array();
+    $values  = array();
+    $errors  = array();
+    $skipped = array();
 
     foreach ( $form['fields'] as $id => $field ) {
         if ( 'hidden' === $field['type'] ) {
             $values[ $id ] = roci_form_source_value( $field['source'], $source );
+            continue;
+        }
+        if ( ! roci_form_field_shown( $form, $id, $values, $skipped ) ) {
+            $values[ $id ]  = '';
+            $skipped[ $id ] = true;
             continue;
         }
         if ( 'checkbox' === $field['type'] ) {
@@ -443,7 +458,7 @@ function roci_validate_form( $form, $raw, $source = '' ) {
 
         $length = function_exists( 'mb_strlen' ) ? mb_strlen( $value ) : strlen( $value );
 
-        if ( '' === $value ) {
+        if ( '' === trim( $value ) ) {
             if ( $field['required'] ) {
                 // 1.6.0 (8.24.0): the message no longer repeats the label;
                 // the error summary names the field ("{Label}: {message}").
@@ -520,7 +535,25 @@ function roci_validate_form( $form, $raw, $source = '' ) {
         $values[ $id ] = $value;
     }
 
-    return array( 'values' => $values, 'errors' => $errors );
+    return array( 'values' => $values, 'errors' => $errors, 'skipped' => $skipped );
+}
+
+/**
+ * roci_form_mark_skipped()
+ *
+ * (internal, 1.12.0) The form for ONE submission: its skipped fields marked, which is
+ * what roci_store_submission() and roci_send_form_notification() leave out.
+ *
+ * @param  array              $form
+ * @param  array<string,bool> $skipped Field id => true.
+ * @return array
+ */
+function roci_form_mark_skipped( $form, $skipped ) {
+    foreach ( array_keys( $skipped ) as $id ) {
+        $form['fields'][ $id ]['skipped'] = true;
+    }
+
+    return $form;
 }
 
 /**
@@ -978,7 +1011,7 @@ function roci_form_header_name( $name ) {
 /**
  * roci_send_form_notification()
  *
- * The plain-text email to the business: every field, the page it came from,
+ * The plain-text email to the business: every field (1.12.0: that was shown), the page it came from,
  * and a link to the stored submission. Reply-To is the visitor (the email
  * role, re-validated, CR/LF stripped); From stays the SITE's sender (Theme
  * Settings → Mail through the mail module, 8.1.0) — never the visitor's
@@ -1033,6 +1066,9 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
 
     $lines = array();
     foreach ( $form['fields'] as $id => $field ) {
+        if ( ! empty( $field['skipped'] ) ) {
+            continue;
+        }
         $value = roci_form_display_value( $field, isset( $values[ $id ] ) ? $values[ $id ] : '' );
         $value = '' !== $value ? $value : '—';
         $lines[] = 'textarea' === $field['type'] ? $field['label'] . ":\n" . $value . "\n" : $field['label'] . ': ' . $value;

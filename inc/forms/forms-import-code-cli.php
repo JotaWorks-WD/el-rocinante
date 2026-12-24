@@ -24,9 +24,12 @@
  *
  * FROZEN: texts the code translates or works out are copied as they read now.
  *
+ * 1.1.0 (8.39.0) — a field's rule (show_if) is copied like every other setting, cleaned.
+ * A form with a rule that cannot be used is refused: the copy would have none.
+ *
  * File:    inc/forms/forms-import-code-cli.php
- * Version: 1.0.0
- * Updated: 2026-12-23
+ * Version: 1.1.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -100,11 +103,6 @@ function roci_code_import_convert( $form, $declared ) {
         $id    = isset( $field['id'] ) ? sanitize_key( (string) $field['id'] ) : '';
         foreach ( array_diff( array_keys( $field ), $known_in ) as $key ) {
             $notes[] = sprintf( 'Field "%1$s": the setting "%2$s" is not one this version knows. It is not copied.', $id, $key );
-        }
-        foreach ( ! empty( $field['show_if'] ) ? $definition['fields'] : array() as $i => $mine ) {
-            if ( $mine['id'] === $id ) {
-                $definition['fields'][ $i ]['show_if'] = (array) $field['show_if'];
-            }
         }
     }
 

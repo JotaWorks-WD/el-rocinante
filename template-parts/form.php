@@ -105,9 +105,21 @@
  * roci_form_at. "roci-form-{id}" above means that root id. The first copy
  * prints exactly as before.
  *
+ * 1.5.0 (8.39.0) — a field with a rule (show_if). A form without one prints exactly as
+ * before.
+ *   - every field is in the markup, shown, whoever asks: the page can be cached, and
+ *     without JavaScript the visitor sees them all. The note .roci-form__rule, "(only
+ *     if "Transport" is "Yes")", says when a field is meant; it is in the control's
+ *     description. The server ignores an answer to a field that was not meant.
+ *   - forms.js takes the note away, hides the field (hidden, its controls disabled)
+ *     and says in [data-roci-rules-status] what appeared or went.
+ *   - on the field: data-roci-show-if (the rule, JSON), data-roci-name (its label); on
+ *     the form: data-roci-shown and data-roci-hidden, the two announcements.
+ *   - ⚠ an override of this part that leaves these out shows every field, always.
+ *
  * File:    template-parts/form.php
- * Version: 1.4.0
- * Updated: 2026-12-22
+ * Version: 1.5.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -152,8 +164,10 @@ if ( $roci_has_errors ) {
 }
 $roci_has_optional = roci_form_has_optional( $roci_form );
 $roci_has_columns  = roci_form_has_columns( $roci_form );
+$roci_has_rules    = roci_form_has_rules( $roci_form );
+$roci_rules_atts   = $roci_has_rules ? ' data-roci-shown="' . esc_attr( roci_form_string( 'field_shown' ) ) . '" data-roci-hidden="' . esc_attr( roci_form_string( 'field_hidden' ) ) . '"' : '';
 ?>
-<form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>" novalidate>
+<form class="<?php echo roci_class_attr( $roci_form_class ); ?>" id="<?php echo esc_attr( $roci_id ); ?>" method="post" action="<?php echo esc_url( $args['action'] ); ?>" novalidate<?php echo $roci_rules_atts; // Escaped above. ?>>
 
     <?php if ( $roci_has_errors ) : ?>
         <div class="roci-form__errors" id="<?php echo esc_attr( $roci_id . '-errors' ); ?>" tabindex="-1" autofocus data-roci-focus>
@@ -190,6 +204,14 @@ $roci_has_columns  = roci_form_has_columns( $roci_form );
         if ( '' !== $roci_field['help'] ) {
             $roci_describe[] = $roci_fid . '-help';
         }
+        // 1.5.0: printed inside existing PHP tags, so a field without a rule gains nothing.
+        $roci_rule_atts = '';
+        $roci_rule_note = '';
+        if ( ! empty( $roci_field['show_if'] ) ) {
+            $roci_describe[] = $roci_fid . '--rule';
+            $roci_rule_atts  = ' data-roci-show-if="' . esc_attr( wp_json_encode( $roci_field['show_if'] ) ) . '" data-roci-name="' . esc_attr( $roci_field['label'] ) . '"';
+            $roci_rule_note  = '<p class="roci-form__help roci-form__rule" id="' . esc_attr( $roci_fid . '--rule' ) . '">' . esc_html( sprintf( roci_form_string( 'rule_note' ), roci_form_rule_text( $roci_form, $roci_field ) ) ) . "</p>\n";
+        }
         if ( $roci_invalid ) {
             $roci_describe[] = $roci_fid . '-error';
         }
@@ -212,7 +234,7 @@ $roci_has_columns  = roci_form_has_columns( $roci_form );
             $roci_n          = 0;
             ?>
             <?php if ( $roci_is_group ) : ?>
-            <fieldset class="<?php echo roci_class_attr( $roci_field_class ); ?>" id="<?php echo esc_attr( $roci_fid . '--group' ); ?>" data-roci-group<?php echo $roci_is_radio ? ' role="radiogroup"' . ( $roci_field['required'] ? ' aria-required="true"' : '' ) . ( $roci_invalid ? ' aria-invalid="true"' : '' ) : ''; ?><?php echo $roci_described; ?>>
+            <fieldset class="<?php echo roci_class_attr( $roci_field_class ); ?>" id="<?php echo esc_attr( $roci_fid . '--group' ); ?>" data-roci-group<?php echo $roci_is_radio ? ' role="radiogroup"' . ( $roci_field['required'] ? ' aria-required="true"' : '' ) . ( $roci_invalid ? ' aria-invalid="true"' : '' ) : ''; ?><?php echo $roci_described . $roci_rule_atts; ?>>
                 <legend class="roci-form__label">
                     <?php echo esc_html( $roci_field['label'] ); ?>
                     <?php if ( ! $roci_field['required'] ) : ?>
@@ -220,12 +242,12 @@ $roci_has_columns  = roci_form_has_columns( $roci_form );
                     <?php endif; ?>
                 </legend>
             <?php else : ?>
-            <div class="<?php echo roci_class_attr( $roci_field_class ); ?>">
+            <div class="<?php echo roci_class_attr( $roci_field_class ); ?>"<?php echo $roci_rule_atts; ?>>
             <?php endif; ?>
 
                 <?php if ( '' !== $roci_field['help'] ) : ?>
                     <p class="roci-form__help" id="<?php echo esc_attr( $roci_fid . '-help' ); ?>"><?php echo esc_html( $roci_field['help'] ); ?></p>
-                <?php endif; ?>
+                <?php endif; echo $roci_rule_note; // Escaped above. ?>
 
                 <?php if ( $roci_invalid ) : ?>
                     <p class="roci-form__error" id="<?php echo esc_attr( $roci_fid . '-error' ); ?>"><span class="screen-reader-text"><?php echo esc_html( roci_form_string( 'error_prefix' ) ); ?> </span><?php echo esc_html( $roci_errors[ $roci_field['id'] ] ); ?></p>
@@ -263,7 +285,7 @@ $roci_has_columns  = roci_form_has_columns( $roci_form );
             . ( $roci_describe ? ' aria-describedby="' . esc_attr( implode( ' ', $roci_describe ) ) . '"' : '' )
             . ( '' !== $roci_autocomplete ? ' autocomplete="' . esc_attr( $roci_autocomplete ) . '"' : '' );
         ?>
-        <div class="<?php echo roci_class_attr( $roci_field_class ); ?>">
+        <div class="<?php echo roci_class_attr( $roci_field_class ); ?>"<?php echo $roci_rule_atts; ?>>
             <label class="roci-form__label" for="<?php echo esc_attr( $roci_fid ); ?>">
                 <?php echo esc_html( $roci_field['label'] ); ?>
                 <?php if ( ! $roci_field['required'] ) : ?>
@@ -273,7 +295,7 @@ $roci_has_columns  = roci_form_has_columns( $roci_form );
 
             <?php if ( '' !== $roci_field['help'] ) : ?>
                 <p class="roci-form__help" id="<?php echo esc_attr( $roci_fid . '-help' ); ?>"><?php echo esc_html( $roci_field['help'] ); ?></p>
-            <?php endif; ?>
+            <?php endif; echo $roci_rule_note; // Escaped above. ?>
 
             <?php if ( $roci_invalid ) : ?>
                 <p class="roci-form__error" id="<?php echo esc_attr( $roci_fid . '-error' ); ?>"><span class="screen-reader-text"><?php echo esc_html( roci_form_string( 'error_prefix' ) ); ?> </span><?php echo esc_html( $roci_errors[ $roci_field['id'] ] ); ?></p>
@@ -327,6 +349,6 @@ $roci_has_columns  = roci_form_has_columns( $roci_form );
 
 
     <div class="roci-form__actions">
-        <button type="submit" class="<?php echo roci_class_attr( $roci_classes['submit'] ); ?>"><?php echo esc_html( $roci_form['submit_label'] ); ?></button>
+        <button type="submit" class="<?php echo roci_class_attr( $roci_classes['submit'] ); ?>"><?php echo esc_html( $roci_form['submit_label'] ); ?></button><?php echo $roci_has_rules ? '<span class="screen-reader-text" role="status" data-roci-rules-status></span>' : ''; echo "\n"; ?>
     </div>
 </form>

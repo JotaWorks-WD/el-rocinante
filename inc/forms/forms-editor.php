@@ -22,6 +22,12 @@
  * answers are named by box ("o3"), not by name, because a draft's names can change;
  * "x:Text" is an answer whose box is gone; "1" is a single box that is ticked.
  *
+ * A FIELD'S RULE (show_if, 1.4.0) refers to rows and boxes the same way: rule_field is
+ * the row number of the field that decides, rule_op is | is_not, rule_values its boxes.
+ * So neither a new label, a new text nor a draft's new id breaks it. "gone" is a field
+ * that is not in the form. A rule that no longer fits is an error, never forgotten: a
+ * field would silently be shown to everybody.
+ *
  * ⚠ Text is not run through sanitize_text_field(): it would eat "<" and "%20"
  *   without a word. Everything is escaped where it is printed; control characters
  *   are refused or removed.
@@ -39,9 +45,11 @@
  * 1.3.1 (8.38.4) — roci_form_from_code() keeps the id and the name, for wp roci forms
  * import-code; Duplicate makes its copy from that. No change to the editor.
  *
+ * 1.4.0 (8.39.0) — a field's rule (above): "Show this field only when…".
+ *
  * File:    inc/forms/forms-editor.php
- * Version: 1.3.1
- * Updated: 2026-12-23
+ * Version: 1.4.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -119,7 +127,7 @@ function roci_form_model_keys( $kind ) {
 
 /** (internal) A field's keys that hold one text; its options are beside them. */
 function roci_form_model_field_keys() {
-    return array( 'orig', 'type', 'id', 'label', 'required', 'help', 'role', 'maxlength', 'min', 'max', 'step', 'source', 'width' );
+    return array( 'orig', 'type', 'id', 'label', 'required', 'help', 'role', 'maxlength', 'min', 'max', 'step', 'source', 'width', 'rule_field', 'rule_op' );
 }
 
 /** (internal) A posted value as text: \n line ends, no other control characters. */
@@ -127,6 +135,11 @@ function roci_form_model_text( $value ) {
     $value = is_scalar( $value ) ? wp_check_invalid_utf8( (string) $value ) : '';
 
     return (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', str_replace( array( "\r\n", "\r" ), "\n", $value ) );
+}
+
+/** (internal, 1.4.0) The answers ticked in a variant or a rule. */
+function roci_form_model_answers( $values ) {
+    return array_values( array_filter( array_map( 'trim', array_map( 'roci_form_model_text', (array) $values ) ), 'strlen' ) );
 }
 
 /**
@@ -150,7 +163,8 @@ function roci_form_model_from_post( $raw ) {
         foreach ( roci_form_model_field_keys() as $key ) {
             $model['fields'][ absint( $n ) ][ $key ] = trim( roci_form_model_text( is_array( $row ) && isset( $row[ $key ] ) ? $row[ $key ] : '' ) );
         }
-        $model['fields'][ absint( $n ) ]['options'] = array();
+        $model['fields'][ absint( $n ) ]['rule_values'] = roci_form_model_answers( is_array( $row ) && isset( $row['rule_values'] ) ? $row['rule_values'] : array() );
+        $model['fields'][ absint( $n ) ]['options']     = array();
         foreach ( is_array( $row ) && isset( $row['options'] ) && is_array( $row['options'] ) ? $row['options'] : array() as $k => $option ) {
             foreach ( array( 'name', 'text' ) as $key ) {
                 $model['fields'][ absint( $n ) ]['options'][ absint( $k ) ][ $key ] = trim( str_replace( "\n", ' ', roci_form_model_text( is_array( $option ) && isset( $option[ $key ] ) ? $option[ $key ] : '' ) ) );
@@ -162,7 +176,7 @@ function roci_form_model_from_post( $raw ) {
         foreach ( array( 'field', 'subject', 'body', 'success_message' ) as $key ) {
             $model['variants'][ absint( $n ) ][ $key ] = trim( roci_form_model_text( isset( $row[ $key ] ) ? $row[ $key ] : '' ) );
         }
-        $model['variants'][ absint( $n ) ]['values'] = array_values( array_filter( array_map( 'trim', array_map( 'roci_form_model_text', isset( $row['values'] ) ? (array) $row['values'] : array() ) ), 'strlen' ) );
+        $model['variants'][ absint( $n ) ]['values'] = roci_form_model_answers( isset( $row['values'] ) ? $row['values'] : array() );
     }
 
     return $model;
@@ -181,6 +195,12 @@ function roci_form_model( $definition ) {
     $rows  = array();
     $boxes = array();
     $n     = 0;
+    $named = function ( $on, $names ) use ( &$boxes ) {
+        $known = isset( $boxes[ $on ] ) ? $boxes[ $on ] : array( '1' => '1' );
+        return array_map( function ( $name ) use ( $known ) {
+            return isset( $known[ (string) $name ] ) ? $known[ (string) $name ] : 'x:' . $name;
+        }, array_values( (array) $names ) );
+    };
 
     $raw['fields'] = array();
     foreach ( $definition['fields'] as $field ) {
@@ -190,18 +210,23 @@ function roci_form_model( $definition ) {
             $options[ ++$k ]                          = array( 'name' => (string) $name, 'text' => $text );
             $boxes[ $field['id'] ][ (string) $name ] = 'o' . $k;
         }
+        $rule = array();
+        if ( ! empty( $field['show_if']['field'] ) ) { // 1.4.0: it looks at an earlier row.
+            $on   = $field['show_if']['field'];
+            $op   = isset( $field['show_if']['is_not'] ) ? 'is_not' : 'is';
+            $rule = array(
+                'rule_field'  => isset( $rows[ $on ] ) ? $rows[ $on ] : 'gone',
+                'rule_op'     => $op,
+                'rule_values' => $named( $on, isset( $field['show_if'][ $op ] ) ? $field['show_if'][ $op ] : array() ),
+            );
+        }
         $rows[ $field['id'] ] = ++$n;
-        $raw['fields'][ $n ]  = array( 'orig' => $field['id'], 'options' => $options ) + $field;
+        $raw['fields'][ $n ]  = array( 'orig' => $field['id'], 'options' => $options ) + $rule + $field;
     }
 
     $raw['variants'] = array();
     foreach ( isset( $definition['autoreply_variants'] ) ? $definition['autoreply_variants'] : array() as $i => $variant ) {
-        $known  = isset( $boxes[ $variant['field'] ] ) ? $boxes[ $variant['field'] ] : array( '1' => '1' );
-        $values = array();
-        foreach ( (array) $variant['values'] as $name ) {
-            $values[] = isset( $known[ (string) $name ] ) ? $known[ (string) $name ] : 'x:' . $name;
-        }
-        $raw['variants'][ $i + 1 ] = array( 'field' => isset( $rows[ $variant['field'] ] ) ? $rows[ $variant['field'] ] : '', 'values' => $values ) + $variant;
+        $raw['variants'][ $i + 1 ] = array( 'field' => isset( $rows[ $variant['field'] ] ) ? $rows[ $variant['field'] ] : '', 'values' => $named( $variant['field'], $variant['values'] ) ) + $variant;
     }
 
     return roci_form_model_from_post( $raw );
@@ -373,24 +398,13 @@ function roci_form_validate( $model, $post_id = 0, $restore = false, $status = '
         }
 
         // The answers name boxes; the definition names options.
-        $options = $field && ! empty( $field['options'] ) ? $field['options'] : array();
-        $values  = array();
-        foreach ( $row['values'] as $value ) {
-            $box  = isset( $boxes[ $row['field'] ] ) ? $boxes[ $row['field'] ] : array();
-            $text = 0 === strpos( $value, 'x:' ) ? substr( $value, 2 ) : '';
-            if ( preg_match( '/\Ao(\d+)\z/', $value, $found ) && isset( $box[ (int) $found[1] ] ) ) {
-                $values[] = (string) $box[ (int) $found[1] ];
-            } elseif ( '1' === $value && $field && 'checkbox' === $field['type'] && ! $options ) {
-                $values[] = '1';
-            } elseif ( '' !== $text && in_array( $text, $options, true ) ) {
-                $values[] = (string) array_search( $text, $options, true );
-            } elseif ( $field ) {
-                $err( $at . 'values', '' !== $text
-                    /* translators: 1: the variant's number, 2: an answer, 3: the field's label. */
-                    ? sprintf( __( 'Variant %1$d: "%2$s" is not an option of "%3$s".', 'rocinante' ), $i, $text, $field['label'] )
-                    /* translators: 1: the variant's number, 2: the field's label. */
-                    : sprintf( __( 'Variant %1$d: an answer you ticked is no longer an option of "%2$s".', 'rocinante' ), $i, $field['label'] ) );
-            }
+        list( $values, $gone ) = $field ? roci_form_validate_answers( $row['values'], $field, isset( $boxes[ $row['field'] ] ) ? $boxes[ $row['field'] ] : array() ) : array( array(), array() );
+        foreach ( $gone as $text ) {
+            $err( $at . 'values', '' !== $text
+                /* translators: 1: the variant's number, 2: an answer, 3: the field's label. */
+                ? sprintf( __( 'Variant %1$d: "%2$s" is not an option of "%3$s".', 'rocinante' ), $i, $text, $field['label'] )
+                /* translators: 1: the variant's number, 2: the field's label. */
+                : sprintf( __( 'Variant %1$d: an answer you ticked is no longer an option of "%2$s".', 'rocinante' ), $i, $field['label'] ) );
         }
         if ( ! $row['values'] ) {
             /* translators: %d: the variant's number. */
@@ -411,7 +425,7 @@ function roci_form_validate( $model, $post_id = 0, $restore = false, $status = '
 
         $def['autoreply_variants'][] = array(
             'field'           => $field ? $field['id'] : '',
-            'values'          => array_values( array_unique( $values ) ),
+            'values'          => $values,
             'subject'         => $row['subject'],
             'body'            => $row['body'],
             'success_message' => $row['success_message'],
@@ -437,6 +451,98 @@ function roci_form_validate( $model, $post_id = 0, $restore = false, $status = '
     }
 
     return array( 'definition' => $def, 'errors' => $errors, 'warnings' => $warnings );
+}
+
+/**
+ * roci_form_validate_answers()
+ *
+ * (internal, 1.4.0) The ticked answers of a variant or a rule: from boxes to option
+ * names.
+ *
+ * @param  string[] $ticked "o3", "1" or "x:Text".
+ * @param  array    $field  The field that decides, as it will be stored.
+ * @param  array    $box    Its box number => option name.
+ * @return array{0: string[], 1: string[]} The names, and the answers that are gone:
+ *         their text, or '' when it is not known.
+ */
+function roci_form_validate_answers( $ticked, $field, $box ) {
+    $options = ! empty( $field['options'] ) ? $field['options'] : array();
+    $names   = array();
+    $gone    = array();
+
+    foreach ( $ticked as $value ) {
+        $text = 0 === strpos( $value, 'x:' ) ? substr( $value, 2 ) : '';
+        if ( preg_match( '/\Ao(\d+)\z/', $value, $found ) && isset( $box[ (int) $found[1] ] ) ) {
+            $names[] = (string) $box[ (int) $found[1] ];
+        } elseif ( '1' === $value && 'checkbox' === $field['type'] && ! $options ) {
+            $names[] = '1';
+        } elseif ( '' !== $text && in_array( $text, $options, true ) ) {
+            $names[] = (string) array_search( $text, $options, true );
+        } else {
+            $gone[] = $text;
+        }
+    }
+
+    return array( array_values( array_unique( $names ) ), $gone );
+}
+
+/**
+ * roci_form_validate_rule()
+ *
+ * (internal, 1.4.0) A field's rule, from rows and boxes to the stored show_if.
+ *
+ * @param  int      $n
+ * @param  array    $rows   The model's fields.
+ * @param  array[]  $fields The fields before this one, row number => definition.
+ * @param  array[]  $boxes  Row number => box number => option name.
+ * @param  string   $name   The field's label.
+ * @param  callable $err
+ * @return array show_if, or array() without a rule or with an error.
+ */
+function roci_form_validate_rule( $n, $rows, $fields, $boxes, $name, $err ) {
+    $row = $rows[ $n ];
+    $on  = $row['rule_field'];
+    $at  = 'f' . $n . '-rule_field';
+
+    if ( '' === $on ) {
+        return array();
+    }
+    if ( 'hidden' === $row['type'] ) {
+        /* translators: %s: the field's label. */
+        $err( 'f' . $n . '-label', sprintf( __( '"%s" is a hidden field: it takes no rule.', 'rocinante' ), $name ) );
+        return array();
+    }
+    if ( (string) $n === $on ) {
+        /* translators: %s: the field's label. */
+        $err( $at, sprintf( __( '"%s" can\'t decide about itself. Choose another field.', 'rocinante' ), $name ) );
+        return array();
+    }
+    if ( ! isset( $fields[ $on ] ) && isset( $rows[ $on ] ) ) {
+        /* translators: 1: the field's label, 2: the label of the field that decides. */
+        $err( $at, sprintf( __( '"%2$s" decides whether "%1$s" is shown, so it has to come before it. Move it up, choose another field, or choose Always show it.', 'rocinante' ), $name, $rows[ $on ]['label'] ) );
+        return array();
+    }
+    if ( ! isset( $fields[ $on ] ) || ! in_array( $fields[ $on ]['type'], array( 'select', 'radio', 'checkbox' ), true ) ) {
+        /* translators: %s: the field's label. */
+        $err( $at, sprintf( __( 'The field that decides whether "%s" is shown is no longer available. Choose another field, or choose Always show it.', 'rocinante' ), $name ) );
+        return array();
+    }
+
+    $at                   = 'f' . $n . '-rule_values';
+    list( $names, $gone ) = roci_form_validate_answers( $row['rule_values'], $fields[ $on ], isset( $boxes[ $on ] ) ? $boxes[ $on ] : array() );
+    foreach ( $gone as $text ) {
+        $err( $at, '' !== $text
+            /* translators: 1: the field's label, 2: an answer, 3: the label of the field that decides. */
+            ? sprintf( __( 'The rule of "%1$s" uses "%2$s", which is no longer an option of "%3$s".', 'rocinante' ), $name, $text, $fields[ $on ]['label'] )
+            /* translators: 1: the field's label, 2: the label of the field that decides. */
+            : sprintf( __( 'The rule of "%1$s" uses an answer that is no longer an option of "%2$s".', 'rocinante' ), $name, $fields[ $on ]['label'] ) );
+    }
+    if ( ! $row['rule_values'] ) {
+        /* translators: %s: the field's label. */
+        $err( $at, sprintf( __( 'Choose at least one answer in the rule of "%s".', 'rocinante' ), $name ) );
+    }
+
+    return $names ? array( 'field' => $fields[ $on ]['id'], 'is_not' === $row['rule_op'] ? 'is_not' : 'is' => $names ) : array();
 }
 
 /**
@@ -511,7 +617,7 @@ function roci_form_validate_fields( $rows, $saved, $locked, $err, $line, &$warni
             $ids[] = $id;
         } elseif ( '' !== roci_forms_reserved_id( $id ) ) {
             /* translators: %s: the field's id. */
-            $err( $at . 'id', sprintf( __( 'The id "%s" is reserved. hp, errors, success, intro and ids ending in -help, -error, --group or --{number} belong to the form itself.', 'rocinante' ), $id ) );
+            $err( $at . 'id', sprintf( __( 'The id "%s" is reserved. hp, errors, success, intro and ids ending in -help, -error, --group, --rule or --{number} belong to the form itself.', 'rocinante' ), $id ) );
         } elseif ( ! roci_forms_id_shape( $id ) ) {
             /* translators: %s: the field's id. */
             $err( $at . 'id', sprintf( __( 'The id "%s" can\'t be used: small letters, digits, - and _, a letter first, 40 characters at most.', 'rocinante' ), $id ) );
@@ -581,8 +687,7 @@ function roci_form_validate_fields( $rows, $saved, $locked, $err, $line, &$warni
             $field = roci_form_validate_limits( $field, $row, $name, $at, $err );
         }
 
-        // Reserved for conditional logic: kept as it is.
-        $field['show_if'] = isset( $before[ $row['orig'] ]['show_if'] ) ? (array) $before[ $row['orig'] ]['show_if'] : array();
+        $field['show_if'] = roci_form_validate_rule( $n, $rows, $fields, $boxes, $name, $err ); // 1.4.0
 
         $fields[ $n ] = $field;
     }

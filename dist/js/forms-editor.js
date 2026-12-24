@@ -10,13 +10,18 @@
  * answer by its box ("o3"), so it follows the box while its text changes; "x:Text"
  * is an answer whose box is gone.
  *
+ * RULES (1.2.0), "Show this field only when…", name the deciding field by its row and
+ * the answers by their boxes, like a variant. Only the choice fields above a field are
+ * offered; a chosen one that was removed or moved below stays, "no longer available",
+ * until a person chooses something else.
+ *
  * FOCUS AND WORDS  a new row takes the focus; a moved one keeps it on the button
  * that moved it (the other one at either end); a removed one gives it to its
  * neighbour, scrolled into view (1.0.1). Each is said in #roci-fe-live.
  *
  * File:    dist/js/forms-editor.js
- * Version: 1.1.1
- * Updated: 2026-12-23
+ * Version: 1.2.0
+ * Updated: 2026-12-24
  */
 ( function () {
     'use strict';
@@ -112,17 +117,14 @@
         return list;
     }
 
+    function rowOf( choices, number ) {
+        return choices.filter( function ( choice ) { return choice.dataset.rociField === number; } )[ 0 ];
+    }
+
     function refreshVariant( row, choices ) {
         var select = control( row, 'field' ),
             chosen = select.value,
-            box    = row.querySelector( '[data-roci-answers]' ),
-            ticked = [].map.call( box.querySelectorAll( 'input:checked' ), function ( input ) {
-                return { value: input.value, label: input.dataset.text || input.parentNode.textContent.trim() };
-            } ),
-            list   = [],
-            picked = [],
-            other  = 'decider' in box.dataset && box.dataset.decider !== chosen,
-            field;
+            box    = row.querySelector( '[data-roci-answers]' );
 
         select.textContent = '';
         select.add( new Option( words.choose, '' ) );
@@ -134,10 +136,56 @@
             select.value = '';
         }
 
-        field = choices.filter( function ( choice ) { return choice.dataset.rociField === select.value; } )[ 0 ];
-        list  = field ? answers( field ) : [];
+        refreshAnswers( box, rowOf( choices, select.value ), select.value, 'decider' in box.dataset && box.dataset.decider !== chosen, true );
+    }
 
-        box.dataset.decider = select.value;
+    /** A field's rule. `above`: the choice fields before it. */
+    function refreshRule( row, above ) {
+        var select = control( row, 'rule_field' ),
+            box, chosen, was, there, option;
+
+        if ( ! select ) {
+            return;
+        }
+        box    = row.querySelector( '[data-roci-rule] [data-roci-answers]' );
+        chosen = select.value;
+        was    = select.options[ select.selectedIndex ];
+        if ( ! ( 'decider' in box.dataset ) ) {
+            box.dataset.decider = chosen; // Before a gone field is replaced, the boxes are its own.
+        }
+
+        select.textContent = '';
+        select.add( new Option( words.always, '' ) );
+        above.forEach( function ( choice ) {
+            select.add( new Option( fieldName( choice ), choice.dataset.rociField ) );
+        } );
+        if ( chosen && ! rowOf( above, chosen ) ) {
+            there  = rowOf( rows( fields ), chosen );
+            option = new Option( there || ! was.dataset.gone ? fill( words.goneField, [ there ? fieldName( there ) : was.text ] ) : was.text, chosen );
+            option.dataset.gone = '1';
+            select.add( option );
+        }
+        select.value = chosen;
+        row.querySelector( '[data-roci-rule-more]' ).hidden = ! chosen;
+
+        // Its answers stay as they are while the field is gone: it may be moved back.
+        if ( ! chosen || rowOf( above, chosen ) ) {
+            refreshAnswers( box, rowOf( above, chosen ), chosen, box.dataset.decider !== chosen, false );
+        }
+    }
+
+    /**
+     * The answers to tick. `other`: another field was chosen than the last time;
+     * `keep`: its answers stay then, to be taken out by hand.
+     */
+    function refreshAnswers( box, field, chosen, other, keep ) {
+        var ticked = [].map.call( box.querySelectorAll( 'input:checked' ), function ( input ) {
+                return { value: input.value, label: input.dataset.text || input.parentNode.textContent.trim() };
+            } ),
+            list   = field ? answers( field ) : [],
+            picked = [];
+
+        box.dataset.decider = chosen;
 
         // A ticked answer that is gone stays, so that it is taken out on purpose.
         // Another field's boxes have the same numbers, so there only the text counts.
@@ -146,6 +194,9 @@
                 same = list.filter( function ( item ) { return ! other && item.value === old.value; } )[ 0 ]
                     || list.filter( function ( item ) { return item.label === text; } )[ 0 ];
 
+            if ( ! same && other && ! keep ) {
+                return;
+            }
             if ( ! same ) {
                 same = { value: 'x:' + text, label: fill( words.gone, [ text ] ), text: text };
                 list.push( same );
@@ -182,6 +233,9 @@
         rows( variants ).forEach( function ( row, i ) {
             setName( row, fill( words.variant, [ i + 1 ] ) );
             refreshVariant( row, choices );
+        } );
+        rows( fields ).forEach( function ( row, i, all ) {
+            refreshRule( row, choices.filter( function ( choice ) { return all.indexOf( choice ) < i; } ) );
         } );
 
         tags.textContent = '';
@@ -395,7 +449,7 @@
     } );
 
     form.addEventListener( 'change', function ( event ) {
-        if ( [ 'label', 'option', 'id', 'source', 'field' ].indexOf( event.target.dataset.key ) >= 0 ) {
+        if ( [ 'label', 'option', 'id', 'source', 'field', 'rule_field' ].indexOf( event.target.dataset.key ) >= 0 ) {
             refresh();
         }
     } );

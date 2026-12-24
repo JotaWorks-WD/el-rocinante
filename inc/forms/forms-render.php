@@ -64,9 +64,13 @@
  *
  * 1.9.0 (8.38.0) — roci_form_display_value() gives a stored submission's own text.
  *
+ * 1.10.0 (8.39.0) — the strings of a field with a rule (show_if): its note without
+ * JavaScript, and what a screen reader hears when it appears or goes. The part prints
+ * them on such a form only; they are not in rociForms.
+ *
  * File:    inc/forms/forms-render.php
- * Version: 1.9.1
- * Updated: 2026-12-23
+ * Version: 1.10.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -260,6 +264,13 @@ function roci_forms_current_url() {
  *   unavailable      sent to a form that does not exist (any more) (1.8.0)
  *   not_sent_title   the title of the page that says so, without JavaScript
  *   preview          sent from a form preview, which sends nothing
+ *   rule_note        (1.10.0) beside a field with a rule, without JavaScript: %s = the
+ *                    rule in words, made of the next five
+ *   rule_is / rule_is_not   %1$s = the other field's label, %2$s = its options
+ *   rule_or          between two options
+ *   rule_ticked / rule_not_ticked   the other field is a single box: %s = its label
+ *   field_shown / field_hidden   said when a field appears or goes: %s = its label, or
+ *                    several with commas
  *
  * A key the filter drops, or sets to a non-string, gets its default back;
  * unknown keys are ignored. The bot-check providers' own messages
@@ -311,6 +322,21 @@ function roci_form_strings() {
         'unavailable'     => __( 'This form is no longer available, so your message was not sent. Reload the page and try again, or contact us another way.', 'rocinante' ),
         'not_sent_title'  => __( 'Your message was not sent', 'rocinante' ),
         'preview'         => __( 'This is a preview, so nothing was sent.', 'rocinante' ),
+        /* translators: %s: a rule, e.g. "Transport" is "Yes". */
+        'rule_note'       => __( '(only if %s)', 'rocinante' ),
+        /* translators: 1: a field's label, 2: one or more options in quotes. */
+        'rule_is'         => __( '"%1$s" is %2$s', 'rocinante' ),
+        /* translators: 1: a field's label, 2: one or more options in quotes. */
+        'rule_is_not'     => __( '"%1$s" is not %2$s', 'rocinante' ),
+        'rule_or'         => __( 'or', 'rocinante' ),
+        /* translators: %s: the label of a tick box. */
+        'rule_ticked'     => __( '"%s" is ticked', 'rocinante' ),
+        /* translators: %s: the label of a tick box. */
+        'rule_not_ticked' => __( '"%s" is not ticked', 'rocinante' ),
+        /* translators: %s: one or more field labels. */
+        'field_shown'     => __( 'Now showing: %s.', 'rocinante' ),
+        /* translators: %s: one or more field labels. */
+        'field_hidden'    => __( 'No longer showing: %s.', 'rocinante' ),
     );
 
     $filtered = apply_filters( 'roci_form_strings', $defaults );
@@ -434,6 +460,24 @@ function roci_form_has_optional( $form ) {
 function roci_form_has_columns( $form ) {
     foreach ( $form['fields'] as $field ) {
         if ( 'hidden' !== $field['type'] && isset( $field['width'] ) && 'full' !== $field['width'] ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * roci_form_has_rules()
+ *
+ * (1.10.0) Whether any field of the form is shown to some visitors only (show_if).
+ *
+ * @param  array $form
+ * @return bool
+ */
+function roci_form_has_rules( $form ) {
+    foreach ( $form['fields'] as $field ) {
+        if ( ! empty( $field['show_if'] ) ) {
             return true;
         }
     }

@@ -40,9 +40,12 @@
  * 1.3.0 (8.38.2) — the menu bubble counts unread submissions, on Forms and on Forms →
  * Submissions; it was the held ones.
  *
+ * 1.4.0 (8.39.0) — a released submission is mailed without the fields that were not
+ * shown: they have a rule (show_if) and no stored row.
+ *
  * File:    inc/forms/forms-review.php
- * Version: 1.3.0
- * Updated: 2026-12-23
+ * Version: 1.4.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -115,9 +118,16 @@ function roci_submission_form( $post_id ) {
     if ( $form ) {
         // 1.2.0: the answers as they read when they were sent, not as today's form
         // words them.
-        foreach ( (array) get_post_meta( $post_id, '_roci_form_values', true ) as $id => $row ) {
+        $rows = (array) get_post_meta( $post_id, '_roci_form_values', true );
+        foreach ( $rows as $id => $row ) {
             if ( isset( $form['fields'][ $id ] ) && is_array( $row ) && isset( $row['display'] ) ) {
                 $form['fields'][ $id ]['shown'] = (string) $row['display'];
+            }
+        }
+        // 1.4.0: every field that was shown has a row, an empty one too.
+        foreach ( $form['fields'] as $id => $field ) {
+            if ( ! empty( $field['show_if'] ) && ! isset( $rows[ $id ] ) ) {
+                $form['fields'][ $id ]['skipped'] = true;
             }
         }
 

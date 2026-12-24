@@ -96,9 +96,12 @@
  * 1.8.2 (8.38.2) — the list is under the Forms menu. Its address and screen ids are the
  * same: they come from the post type, not from the menu.
  *
+ * 1.9.0 (8.39.0) — a field that was not shown (show_if) gets no row in
+ * _roci_form_values: not "No", not empty.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.8.2
- * Updated: 2026-12-23
+ * Version: 1.9.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -184,6 +187,9 @@ function roci_store_submission( $form, $values, $held, $source, $verdict = null 
 
     $list = array();
     foreach ( $form['fields'] as $id => $field ) {
+        if ( ! empty( $field['skipped'] ) ) {
+            continue; // 1.9.0: roci_form_mark_skipped().
+        }
         $list[ $id ] = array(
             'label' => $field['label'],
             'value' => isset( $values[ $id ] ) ? (string) $values[ $id ] : '',

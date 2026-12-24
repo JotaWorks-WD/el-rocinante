@@ -40,9 +40,12 @@
  * 1.2.3 (8.38.4) — and that it is waiting to take over: the check before a form is
  * removed from code.
  *
+ * 1.3.0 (8.39.0) — a form with a field rule that cannot be used needs attention, and
+ * an email field with a rule is not a required one.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.2.3
- * Updated: 2026-12-23
+ * Version: 1.3.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -193,10 +196,12 @@ function roci_systems_forms() {
     $lost  = 0;
     $mute  = 0;
     $empty = 0;
+    $rules = 0;
     foreach ( $forms as $form ) {
         $email  = isset( $form['roles']['email'] ) ? $form['fields'][ $form['roles']['email'] ] : null;
         $lost  += roci_form_recipients( $form ) ? 0 : 1;
-        $mute  += $email && $email['required'] ? 0 : 1;
+        $mute  += $email && roci_forms_always_required( $email ) ? 0 : 1;
+        $rules += array_filter( array_column( $form['fields'], 'rule_broken' ) ) ? 1 : 0;
         $empty += roci_forms_empty_replies( $form, $form['autoreply_variants'] ) ? 1 : 0;
     }
 
@@ -215,6 +220,10 @@ function roci_systems_forms() {
     if ( $empty ) {
         /* translators: %d: number of forms. */
         $problems[] = sprintf( _n( '%d form has its auto-reply on without a subject or a text, so it is not sent.', '%d forms have their auto-reply on without a subject or a text, so it is not sent.', $empty, 'rocinante' ), $empty );
+    }
+    if ( $rules ) {
+        /* translators: %d: number of forms. */
+        $problems[] = sprintf( _n( '%d form has a field with a rule that can\'t be used, so the field is always shown, and optional.', '%d forms have a field with a rule that can\'t be used, so the field is always shown, and optional.', $rules, 'rocinante' ), $rules );
     }
 
     /* translators: %d: number of forms. */

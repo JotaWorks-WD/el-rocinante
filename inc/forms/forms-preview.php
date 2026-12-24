@@ -7,13 +7,16 @@
  * someone who may edit forms; to anyone else the address is the home page. Never
  * cached, never indexed.
  *
- * NOTHING CAN BE SENT, three times over: the button is disabled and the form does
- * not name itself (roci_form_id), forms.js is not loaded, and the handler and the
- * REST route refuse a send from this address.
+ * NOTHING CAN BE SENT, twice over: the button is disabled and the form does not name
+ * itself (roci_form_id), without which forms.js has nowhere to send it, and the
+ * handler and the REST route refuse a send from this address.
+ *
+ * 1.1.0 (8.39.0) — forms.js is loaded for a form with rules (show_if), because a draft
+ * can be tried nowhere else. Any other form is previewed without it, as before.
  *
  * File:    inc/forms/forms-preview.php
- * Version: 1.0.0
- * Updated: 2026-12-23
+ * Version: 1.1.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -81,7 +84,9 @@ function roci_form_preview() {
     do_action( 'litespeed_control_set_nocache', 'roci-forms: form preview' );
     header( 'X-Robots-Tag: noindex, nofollow' );
 
-    add_action( 'wp_footer', 'roci_form_preview_no_script', 0 );
+    if ( ! roci_form_has_rules( $form ) ) {
+        add_action( 'wp_footer', 'roci_form_preview_no_script', 0 );
+    }
 
     get_header();
     ?>
@@ -103,7 +108,7 @@ function roci_form_preview() {
 }
 add_action( 'template_redirect', 'roci_form_preview', 0 );
 
-/** (internal) The part asks for forms.js; a preview has no use for it. */
+/** (internal) The part asks for forms.js; a preview without rules has no use for it. */
 function roci_form_preview_no_script() {
     wp_dequeue_script( 'el-rocinante-forms' );
 }

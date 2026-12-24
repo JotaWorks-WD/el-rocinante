@@ -49,7 +49,22 @@
  * label; required for a select and a radio), autocomplete, role (name | email
  * | site | first_name | last_name — feeds the admin columns, the export /
  * erase match and Reply-To; one field per role), maxlength (default 200,
- * textarea 5000, tel 40), width (full | half | third, default full).
+ * textarea 5000, tel 40), width (full | half | third, default full), show_if
+ * (1.6.0, below).
+ *
+ * SHOW_IF (1.6.0, 8.39.0): show this field only when an earlier choice has a given
+ * answer. One rule, one operator:
+ *
+ *   'show_if' => array( 'field' => 'transport', 'is' => array( 'yes' ) )
+ *   'show_if' => array( 'field' => 'transport', 'is_not' => array( 'no', 'later' ) )
+ *
+ * The values are option names; a ticked single box is '1'. `is` holds when the answer
+ * is one of them (in a checkbox group: when any ticked one is), `is_not` when none
+ * is, so also before anything is answered. The other field comes earlier in the form
+ * and is a select, a radio or a checkbox. A field whose condition field is itself not
+ * shown is not shown either. THE SERVER DECIDES (roci_form_field_shown()); forms.js
+ * only draws the same answer. A field with a rule that cannot be used is always shown
+ * and optional, with a notice and rule_broken => true. A hidden field takes no rule.
  *
  * THE 1.3.0 TYPES (8.33.0). A submitted value is always ONE STRING:
  *   tel       international: digits, spaces, + ( ) - . and 7–15 digits; kept as
@@ -101,9 +116,13 @@
  * a subject, the email role on another type, a variant value that is not an
  * option, an auto-reply without a subject or a body.
  *
+ * 1.6.0 (8.39.0) — show_if, for forms in code and from wp-admin alike. A field without
+ * a rule has the same shape as before. An email field with a rule does not count as a
+ * required one. Field ids ending in --rule are reserved.
+ *
  * File:    inc/forms/forms-registry.php
- * Version: 1.5.1
- * Updated: 2026-12-23
+ * Version: 1.6.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -217,6 +236,15 @@ function roci_forms_normalise_form( $id, $form ) {
             }
         }
 
+        // 1.6.0: only the fields already read can decide, so a rule never looks ahead
+        // and never goes round in a circle.
+        if ( ! empty( $field['show_if'] ) ) {
+            $problem = roci_forms_rule_problem( $field['show_if'], $field['id'], $fields );
+            if ( '' !== $problem ) {
+                $field = roci_forms_break_rule( $field, $problem, $notices );
+            }
+        }
+
         $fields[ $field['id'] ] = $field;
     }
 
@@ -226,7 +254,7 @@ function roci_forms_normalise_form( $id, $form ) {
 
     // 1.3.0: without a required email field a reply to the notification
     // can go to the site's own address instead of the visitor.
-    if ( ! isset( $roles['email'] ) || ! $fields[ $roles['email'] ]['required'] ) {
+    if ( ! isset( $roles['email'] ) || ! roci_forms_always_required( $fields[ $roles['email'] ] ) ) {
         $notices[] = sprintf( 'roci_forms: form "%s" has no required field with role "email": its notification may have no Reply-To, and the visitor may get no confirmation.', $id );
     }
 
@@ -332,9 +360,8 @@ function roci_forms_soft_notices( $form, $fields, $roles, $variants ) {
     }
 
     foreach ( $variants as $i => $variant ) {
-        $field   = $fields[ $variant['field'] ];
-        $options = $field['options'] ? array_map( 'strval', array_keys( $field['options'] ) ) : ( 'checkbox' === $field['type'] ? array( '1' ) : null );
-        foreach ( null === $options ? array() : array_diff( $variant['values'], $options ) as $value ) {
+        $options = roci_forms_field_answers( $fields[ $variant['field'] ] );
+        foreach ( $options ? array_diff( $variant['values'], $options ) : array() as $value ) {
             $out[] = sprintf( 'variant %d uses "%s", which is not an option of "%s".', $i + 1, $value, $variant['field'] );
         }
     }
@@ -344,6 +371,177 @@ function roci_forms_soft_notices( $form, $fields, $roles, $variants ) {
     }
 
     return $out;
+}
+
+/**
+ * roci_forms_field_answers()
+ *
+ * (internal, 1.6.0) The answers a choice field can have: its option names, or '1' for
+ * a single box. array() for a field that is not a choice.
+ *
+ * @param  array $field Normalised.
+ * @return string[]
+ */
+function roci_forms_field_answers( $field ) {
+    if ( $field['options'] ) {
+        return array_map( 'strval', array_keys( $field['options'] ) );
+    }
+
+    return 'checkbox' === $field['type'] ? array( '1' ) : array();
+}
+
+/**
+ * roci_forms_always_required()
+ *
+ * (internal, 1.6.0) Whether every visitor has to fill a field in: required, and not
+ * shown to some of them only.
+ *
+ * @param  array $field Normalised.
+ * @return bool
+ */
+function roci_forms_always_required( $field ) {
+    return $field['required'] && empty( $field['show_if'] );
+}
+
+/**
+ * roci_forms_normalise_rule()
+ *
+ * (internal, 1.6.0) A declared show_if → array( field, is | is_not ), array() when
+ * there is none, or null when it cannot be read. Whether the form has that field is
+ * roci_forms_rule_problem()'s.
+ *
+ * @param  mixed $raw
+ * @return array|null
+ */
+function roci_forms_normalise_rule( $raw ) {
+    if ( empty( $raw ) ) {
+        return array();
+    }
+
+    $field = is_array( $raw ) && isset( $raw['field'] ) && is_scalar( $raw['field'] ) ? sanitize_key( (string) $raw['field'] ) : '';
+    $keys  = is_array( $raw ) ? array_values( array_diff( array_keys( $raw ), array( 'field' ) ) ) : array();
+
+    // One operator and nothing beside it: a key of a later version is not guessed at.
+    if ( '' === $field || 1 !== count( $keys ) || ! in_array( $keys[0], array( 'is', 'is_not' ), true ) ) {
+        return null;
+    }
+
+    $values = array();
+    foreach ( is_array( $raw[ $keys[0] ] ) ? $raw[ $keys[0] ] : array( $raw[ $keys[0] ] ) as $value ) {
+        $value = is_scalar( $value ) ? (string) $value : '';
+        if ( '' !== $value && ! in_array( $value, $values, true ) ) {
+            $values[] = $value;
+        }
+    }
+
+    return $values ? array( 'field' => $field, $keys[0] => $values ) : null;
+}
+
+/**
+ * roci_forms_rule_problem()
+ *
+ * (internal, 1.6.0) What is wrong with a rule in its form, for WP_DEBUG, or ''.
+ *
+ * @param  array  $rule    roci_forms_normalise_rule().
+ * @param  string $id      The field it is on.
+ * @param  array  $earlier The fields before it, normalised.
+ * @return string
+ */
+function roci_forms_rule_problem( $rule, $id, $earlier ) {
+    if ( $rule['field'] === (string) $id ) {
+        return 'names the field itself';
+    }
+    if ( ! isset( $earlier[ $rule['field'] ] ) ) {
+        return sprintf( 'names "%s", which is not an earlier field of the form', $rule['field'] );
+    }
+
+    $answers = roci_forms_field_answers( $earlier[ $rule['field'] ] );
+    if ( ! $answers ) {
+        return sprintf( 'names "%s", which is not a select, a radio or a checkbox', $rule['field'] );
+    }
+
+    $unknown = array_diff( isset( $rule['is'] ) ? $rule['is'] : $rule['is_not'], $answers );
+
+    return $unknown ? sprintf( 'uses "%1$s", which is not an option of "%2$s"', implode( '", "', $unknown ), $rule['field'] ) : '';
+}
+
+/**
+ * roci_forms_break_rule()
+ *
+ * (internal, 1.6.0) A field whose rule cannot be used: shown to everybody, and
+ * optional, because nobody can say who should have to fill it in.
+ *
+ * @param  array    $field
+ * @param  string   $problem
+ * @param  string[] $notices By reference.
+ * @return array
+ */
+function roci_forms_break_rule( $field, $problem, &$notices ) {
+    unset( $field['show_if'] );
+    $field['required']    = false;
+    $field['rule_broken'] = true;
+
+    $notices[] = sprintf( 'roci_forms: field "%1$s": its show_if %2$s. The rule was dropped%3$s.', $field['id'], $problem, 'hidden' === $field['type'] ? '' : ', so the field is always shown, and optional' );
+
+    return $field;
+}
+
+/**
+ * roci_form_field_shown()
+ *
+ * (1.6.0) Whether a visitor with these answers is shown a field. Asked in form order:
+ * the answers and the skipped fields before it are known.
+ *
+ * @param  array               $form    Normalised.
+ * @param  string              $id
+ * @param  array<string,string> $values  The answers so far, cleaned.
+ * @param  array<string,bool>  $skipped Field id => true for the ones not shown.
+ * @return bool
+ */
+function roci_form_field_shown( $form, $id, $values, $skipped = array() ) {
+    $rule = isset( $form['fields'][ $id ]['show_if'] ) ? $form['fields'][ $id ]['show_if'] : array();
+
+    if ( ! $rule ) {
+        return true;
+    }
+    if ( isset( $skipped[ $rule['field'] ] ) ) {
+        return false; // Also with "is not": what nobody asked has no answer.
+    }
+
+    $value = isset( $values[ $rule['field'] ] ) ? (string) $values[ $rule['field'] ] : '';
+    $given = 'checkbox' === $form['fields'][ $rule['field'] ]['type'] ? explode( ',', $value ) : array( $value );
+    $hit   = (bool) array_intersect( $given, isset( $rule['is'] ) ? $rule['is'] : $rule['is_not'] );
+
+    return isset( $rule['is'] ) ? $hit : ! $hit;
+}
+
+/**
+ * roci_form_rule_text()
+ *
+ * (1.6.0) A field's rule in words: '"Transport" is "Yes" or "Maybe"'. '' without one.
+ *
+ * @param  array $form  Normalised.
+ * @param  array $field One of its fields.
+ * @return string
+ */
+function roci_form_rule_text( $form, $field ) {
+    if ( empty( $field['show_if'] ) ) {
+        return '';
+    }
+
+    $rule    = $field['show_if'];
+    $on      = $form['fields'][ $rule['field'] ];
+    $is      = isset( $rule['is'] );
+    $options = array();
+
+    if ( ! $on['options'] ) {
+        return sprintf( roci_form_string( $is ? 'rule_ticked' : 'rule_not_ticked' ), $on['label'] );
+    }
+    foreach ( $is ? $rule['is'] : $rule['is_not'] as $name ) {
+        $options[] = '"' . $on['options'][ $name ] . '"';
+    }
+
+    return sprintf( roci_form_string( $is ? 'rule_is' : 'rule_is_not' ), $on['label'], implode( ' ' . trim( roci_form_string( 'rule_or' ) ) . ' ', $options ) );
 }
 
 /**
@@ -398,7 +596,7 @@ function roci_forms_one_line( $text ) {
  * roci_forms_reserved_id()
  *
  * (internal, 1.5.0) Whether a field id would repeat an id the form prints itself:
- * 'own' (hp, errors, success, intro, *-help, *-error), 'group' (*--group,
+ * 'own' (hp, errors, success, intro, *-help, *-error), 'group' (*--group, *--rule,
  * *--{number}), or ''.
  *
  * @param  string $id
@@ -409,7 +607,7 @@ function roci_forms_reserved_id( $id ) {
         return 'own';
     }
 
-    return preg_match( '/--(group|\d+)$/', $id ) ? 'group' : '';
+    return preg_match( '/--(group|rule|\d+)$/', $id ) ? 'group' : '';
 }
 
 /**
@@ -520,9 +718,10 @@ function roci_forms_normalise_field( $field, &$notices ) {
         $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (hp, errors, success, intro, or ending in -help / -error) and the field was dropped.', $id );
         return null;
     }
-    // 1.3.0: a radio / checkbox group's own ids ({id}--group, {id}--2 …).
+    // 1.3.0: a radio / checkbox group's own ids ({id}--group, {id}--2 …); 1.6.0:
+    // the note of a field with a rule ({id}--rule).
     if ( 'group' === roci_forms_reserved_id( $id ) ) {
-        $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (ending in --group or --{number}) and the field was dropped.', $id );
+        $notices[] = sprintf( 'roci_forms: field id "%s" is reserved (ending in --group, --rule or --{number}) and the field was dropped.', $id );
         return null;
     }
     if ( ! in_array( $type, roci_forms_field_types(), true ) ) {
@@ -574,7 +773,7 @@ function roci_forms_normalise_field( $field, &$notices ) {
         $width     = 'full';
     }
 
-    return array(
+    $made = array(
         'id'           => $id,
         'type'         => $type,
         'label'        => isset( $field['label'] ) && '' !== trim( (string) $field['label'] ) ? trim( (string) $field['label'] ) : $id,
@@ -590,6 +789,14 @@ function roci_forms_normalise_field( $field, &$notices ) {
         'source'       => 'hidden' === $type ? $source : '',
         'width'        => $width,
     );
+
+    // 1.6.0: the key is there only on a field that has a rule.
+    $rule = roci_forms_normalise_rule( isset( $field['show_if'] ) ? $field['show_if'] : null );
+    if ( null === $rule || ( $rule && 'hidden' === $type ) ) {
+        return roci_forms_break_rule( $made, null === $rule ? 'is not array( field, is or is_not )' : 'is on a hidden field, which takes none', $notices );
+    }
+
+    return $rule ? $made + array( 'show_if' => $rule ) : $made;
 }
 
 /**

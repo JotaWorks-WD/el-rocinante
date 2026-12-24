@@ -4,6 +4,29 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.39.0] — 2026-12-24
+
+**FEAT: a form field can be shown only when an earlier choice has a given answer.**
+
+**In plain English (2026-12-24):** Form fields can now appear only when they're needed, for example a hotel field that shows only when someone asks for transport.
+
+**Child action:** None. Forms can show a field only when an earlier choice has a given answer.
+
+MINOR. Only for sites with `roci-forms`. The pages, emails and stored submissions of a form without rules are byte-identical to 8.38.4.
+
+- **In the editor:** each field has "Show this field only when…": the field that decides, "is one of these" or "is none of these", and its answers. The field that decides is a drop-down list, radio buttons or tick boxes above it. A rule whose option or field is gone, or whose field was moved below, can't be saved until someone changes it.
+- **In code:** `'show_if' => array( 'field' => 'transport', 'is' => array( 'yes' ) )`, or `'is_not'`. The values are option names; a ticked single box is `'1'`. One rule per field.
+- **The server decides, not the browser.** A field that was not shown is never required, and whatever was sent for it is ignored. It is left out of the emails and the submission.
+- **For visitors:** fields appear and go without the focus moving, a screen reader hears which ones, and what was typed is still there when a field comes back. Without JavaScript every field shows, with a note such as "(only if "Transport" is "Yes")".
+- **A rule that can't be used** leaves its field always shown, and optional. Systems Check then says "Needs attention".
+- **An email field with a rule** doesn't count as the form's required email field.
+- **The preview** of a form with rules now follows them. Nothing can be sent from it, as before.
+- **Import from Gravity Forms** brings over conditional logic that is one question about one earlier choice. Other logic is written out in the report and the field is always shown, as before. Logic on sections, pages and HTML blocks is now in the report too.
+- **`wp roci forms import-code`** copies the rules.
+- **Field ids ending in `--rule`** are reserved.
+
+---
+
 ## [8.38.4] — 2026-12-23
 
 **FEAT: a form in the theme's code can be moved into the dashboard, from the terminal.**

@@ -87,6 +87,26 @@
  *      parameter and the fragment stay. The address as it arrived is kept in
  *      window.rociFormQuery for form-events.js, which may run later.
  *
+ *  15. (1.8.0, El Rocinante 8.39.0) fields shown only when an earlier choice has a given
+ *      answer: [data-roci-show-if], the server's rule. This script only draws it; the
+ *      server decides again on every send (roci_form_field_shown()).
+ *        - a field that is not shown is hidden and its controls are disabled, so the
+ *          browser does not send them; what was typed stays, and is there again when
+ *          the field comes back;
+ *        - asked in form order, on load, on every change and on pageshow (a browser
+ *          that goes back fills the form in again); a field whose own condition field
+ *          is hidden is hidden too, with "is not" as well;
+ *        - ⚠ hidden at once, but DISABLED ONLY FROM THE FIRST pageshow ON: a browser that
+ *          goes back does not fill in a disabled control, and what was typed was lost;
+ *        - fields are found by name inside their own form, so popups and second copies
+ *          of a form answer for themselves;
+ *        - ONE change listener per form, added once: a send replaces no control;
+ *        - after a visitor's change, [data-roci-rules-status] says what appeared or
+ *          went, once they have stopped for STATUS_WAIT_MS. Focus never moves;
+ *        - a field with an error from the server is shown whatever the rule in the page
+ *          says: the page may be an old copy from a cache;
+ *        - a summary link to a hidden field goes to the field that decides.
+ *
  * FALLBACK — THE PAGE POST, UNCHANGED: no fetch / FormData / endpoint, a
  * form without its root id or roci_form_id input, a network failure, or a
  * reply that is not the endpoint's JSON (a 5xx, a firewall page, a 404) → the
@@ -108,8 +128,8 @@
  * scroll-margin-top.
  *
  * File:    dist/js/forms.js
- * Version: 1.7.1
- * Updated: 2026-12-22
+ * Version: 1.8.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -287,12 +307,209 @@
       link.setAttribute( 'data-roci-bound', '1' );
       link.addEventListener( 'click', function ( event ) {
         var field = document.getElementById( link.getAttribute( 'href' ).slice( 1 ) );
+        if ( field && root.rociRules ) {
+          field = root.rociRules.reach( field ); // 1.8.0
+        }
         if ( field ) {
           event.preventDefault();
           field.focus();
         }
       } );
     } );
+  }
+
+  // ------------------------------------------------------------------ rules --
+
+  // 1.8.0. How long a visitor has to leave the form alone before the change is said:
+  // arrow keys in a radio group or a select change it at every step.
+  var STATUS_WAIT_MS = 500;
+
+  // The controls of one field, by name: [] when this form has no such field.
+  function controlsOf( root, fieldId ) {
+    var name = 'roci_fields[' + fieldId + ']';
+    return Array.prototype.filter.call( root.elements, function ( control ) {
+      return control.name === name || control.name === name + '[]';
+    } );
+  }
+
+  function answersOf( controls ) {
+    return controls.filter( function ( control ) {
+      return ( 'radio' !== control.type && 'checkbox' !== control.type ) || control.checked;
+    } ).map( function ( control ) {
+      return control.value;
+    } ).filter( function ( value ) {
+      return '' !== value;
+    } );
+  }
+
+  function ruledBox( node ) {
+    return node && node.closest ? node.closest( '[data-roci-show-if]' ) : null;
+  }
+
+  function bindRules( root ) {
+    var items  = [];
+    var status = root.querySelector( '[data-roci-rules-status]' );
+    var timer  = 0;
+    var filled = 'complete' === document.readyState; // The browser has filled the form in.
+
+    each( root.querySelectorAll( '[data-roci-show-if]' ), function ( box ) {
+      var rule;
+      try {
+        rule = JSON.parse( box.getAttribute( 'data-roci-show-if' ) );
+      } catch ( e ) {}
+      if ( ! rule || ! rule.field || ! ( rule.is || rule.is_not ) ) {
+        return;
+      }
+
+      // The note is for a page without this script.
+      each( box.querySelectorAll( '.roci-form__rule' ), function ( note ) {
+        each( root.querySelectorAll( '[aria-describedby~="' + note.id + '"]' ), function ( node ) {
+          var ids = node.getAttribute( 'aria-describedby' ).split( /\s+/ ).filter( function ( id ) {
+            return id && id !== note.id;
+          } );
+          if ( ids.length ) {
+            node.setAttribute( 'aria-describedby', ids.join( ' ' ) );
+          } else {
+            node.removeAttribute( 'aria-describedby' );
+          }
+        } );
+        note.parentNode.removeChild( note );
+      } );
+
+      items.push( { box: box, rule: rule, forced: false, said: false } );
+    } );
+
+    if ( ! items.length ) {
+      return;
+    }
+
+    function holds( item ) {
+      var controls = controlsOf( root, item.rule.field );
+      if ( ! controls.length ) {
+        return true; // Not in the page, so nobody could answer it.
+      }
+      var decider = ruledBox( controls[ 0 ] );
+      if ( decider && decider.hidden ) {
+        return false;
+      }
+      var hit = answersOf( controls ).some( function ( value ) {
+        return ( item.rule.is || item.rule.is_not ).indexOf( value ) >= 0;
+      } );
+      return item.rule.is ? hit : ! hit;
+    }
+
+    function draw( item ) {
+      var on = item.forced || holds( item );
+      item.box.hidden = ! on;
+      each( item.box.querySelectorAll( 'input, select, textarea' ), function ( control ) {
+        control.disabled = filled && ! on;
+      } );
+    }
+
+    // Without a word: on load, and when the server's answer is drawn.
+    function quietly() {
+      window.clearTimeout( timer );
+      timer = 0;
+      items.forEach( function ( item ) {
+        draw( item );
+        item.said = item.box.hidden;
+      } );
+    }
+
+    // What is different from the last time it was said.
+    function say() {
+      var text = [];
+      timer = 0;
+      [ [ false, 'data-roci-shown' ], [ true, 'data-roci-hidden' ] ].forEach( function ( kind ) {
+        var names = items.filter( function ( item ) {
+          return item.said !== item.box.hidden && kind[ 0 ] === item.box.hidden;
+        } ).map( function ( item ) {
+          return item.box.getAttribute( 'data-roci-name' );
+        } );
+        if ( names.length ) {
+          text.push( ( root.getAttribute( kind[ 1 ] ) || '' ).split( '%s' ).join( names.join( ', ' ) ) );
+        }
+      } );
+      items.forEach( function ( item ) {
+        item.said = item.box.hidden;
+      } );
+      if ( status && text.length ) {
+        status.textContent = text.join( ' ' );
+      }
+    }
+
+    // Whether a field's rule looks at `name`, itself or through the field it looks at.
+    function follows( item, name ) {
+      return items.some( function ( other ) {
+        var up = 0 <= items.indexOf( other ) && items.indexOf( other ) < items.indexOf( item );
+        return up && controlsOf( root, item.rule.field ).some( function ( control ) {
+          return other.box.contains( control );
+        } ) && follows( other, name );
+      } ) || 'roci_fields[' + item.rule.field + ']' === name.replace( /\[\]$/, '' );
+    }
+
+    root.addEventListener( 'change', function ( event ) {
+      var name = event.target && event.target.name ? event.target.name : '';
+      items.forEach( function ( item ) {
+        if ( item.forced && follows( item, name ) ) {
+          item.forced = false;
+        }
+        draw( item );
+      } );
+      window.clearTimeout( timer );
+      timer = window.setTimeout( say, STATUS_WAIT_MS );
+    } );
+
+    // The first pageshow comes after everything has loaded; a change the visitor made
+    // before that is still to be said.
+    window.addEventListener( 'pageshow', function () {
+      filled = true;
+      if ( timer ) {
+        items.forEach( draw );
+      } else {
+        quietly();
+      }
+    } );
+
+    root.rociRules = {
+      // Show the fields the server has something to say about.
+      force: function ( fieldIds ) {
+        items.forEach( function ( item ) {
+          item.forced = false;
+          item.forced = fieldIds.some( function ( fieldId ) {
+            return controlsOf( root, fieldId ).some( function ( control ) {
+              return item.box.contains( control );
+            } );
+          } ) && ! holds( item );
+          draw( item );
+        } );
+        quietly();
+      },
+      // The control itself, or, while it is hidden, the one that decides about it.
+      reach: function ( control ) {
+        for ( var i = 0; i <= items.length; i++ ) {
+          var box  = ruledBox( control );
+          var item = box && box.hidden ? items.filter( function ( one ) {
+            return one.box === box;
+          } )[ 0 ] : null;
+          if ( ! item ) {
+            break;
+          }
+          var controls = controlsOf( root, item.rule.field );
+          control = controls.filter( function ( one ) {
+            return one.checked;
+          } )[ 0 ] || controls[ 0 ];
+        }
+        return control;
+      }
+    };
+
+    // Errors the page came with (a page POST).
+    root.rociRules.force( items.filter( function ( item ) {
+      return item.box.classList.contains( 'roci-form__field--invalid' );
+    } ).map( function ( item ) {
+      return ( item.box.querySelector( '[name^="roci_fields["]' ).name.match( /^roci_fields\[([^\]]*)\]/ ) || [] )[ 1 ];
+    } ) );
   }
 
   // ---------------------------------------------------------------- sending --
@@ -412,6 +629,11 @@
 
     var errors = reply.errors || {};
     var notes  = reply.notes || [];
+
+    if ( root.rociRules ) {
+      root.rociRules.force( Object.keys( errors ) );
+    }
+
     var list   = el( 'ul', 'roci-form__errors-list' );
 
     // 1.4.0: each summary line is the server's own ("{Label}: {message}",
@@ -844,6 +1066,9 @@
 
       // 1.4.0: a fixed field drops its error state as the visitor fixes it.
       bindFixes( root );
+
+      // 1.8.0: fields shown only with some answers.
+      bindRules( root );
 
       // 4 + 5. Submit in the background; one submit per round trip.
       root.addEventListener( 'submit', function ( event ) {

@@ -23,9 +23,15 @@
  * SECRETS. A key or password that someone typed in a form's settings is hidden while
  * the form is read (roci_gf_mask()), so it is neither printed nor stored.
  *
+ * CONDITIONAL LOGIC (1.1.0, 8.39.0). A field's logic becomes its rule (show_if) when it
+ * is one question about one earlier select, radio or checkbox field that was imported:
+ * "is one of" or "is none of" (roci_gf_map_rule()). "Hide" is turned round. Such a field
+ * stays required if it was. Any other logic: always shown, optional, and written out in
+ * the report, as before; also for sections, pages and HTML blocks, which are left out.
+ *
  * File:    inc/forms/forms-import-gf.php
- * Version: 1.0.0
- * Updated: 2026-12-23
+ * Version: 1.1.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -303,6 +309,46 @@ function roci_gf_logic_text( $logic, $labels ) {
     return sprintf( $text, implode( $all ? ' ' . __( 'and', 'rocinante' ) . ' ' : ' ' . __( 'or', 'rocinante' ) . ' ', $rules ) );
 }
 
+/**
+ * roci_gf_map_rule()
+ *
+ * (internal, 1.1.0) A field's conditional logic as a rule of ours, or array() when it
+ * does not fit. The values are places in the option list; the editor's own rules turn
+ * them into option names, as they do the options.
+ *
+ * @param  array   $logic   With at least one rule.
+ * @param  array[] $choices The choice fields imported so far, Gravity Forms field id =>
+ *                          array( id, values: its value => places ).
+ * @return array{field: string, is?: string[], is_not?: string[]}|array{}
+ */
+function roci_gf_map_rule( $logic, $choices ) {
+    $ids       = array();
+    $operators = array();
+    $values    = array();
+
+    foreach ( $logic['rules'] as $rule ) {
+        $id          = roci_gf_text( $rule, 'fieldId' );
+        $value       = roci_gf_text( $rule, 'value' );
+        $ids[]       = $id;
+        $operators[] = roci_gf_text( $rule, 'operator' );
+        if ( ! isset( $choices[ $id ]['values'][ $value ] ) ) {
+            return array(); // Another kind of field, a later one, or no choice of it.
+        }
+        $values = array_merge( $values, $choices[ $id ]['values'][ $value ] );
+    }
+    if ( 1 !== count( array_unique( $ids ) ) || 1 !== count( array_unique( $operators ) ) || ! in_array( $operators[0], array( 'is', 'isnot' ), true ) ) {
+        return array();
+    }
+
+    // "A or B" and "not A and not B" are one question; the other two mixes are not.
+    if ( count( $ids ) > 1 && ( 'is' === $operators[0] ) !== ( 'any' === roci_gf_text( $logic, 'logicType' ) ) ) {
+        return array();
+    }
+    $is = ( 'is' === $operators[0] ) !== ( 'hide' === roci_gf_text( $logic, 'actionType' ) );
+
+    return array( 'field' => $choices[ $ids[0] ]['id'], $is ? 'is' : 'is_not' => array_values( array_unique( $values ) ) );
+}
+
 /** (internal) One row of the report. */
 function roci_gf_row( $state, $from, $to = '', $notes = array() ) {
     return array( 'state' => $state, 'from' => $from, 'to' => $to, 'notes' => array_values( array_filter( $notes, 'strlen' ) ) );
@@ -359,6 +405,7 @@ function roci_gf_map_choices( $field, $type, &$notes ) {
     $commas  = array();
     $twice   = array();
     $default = array();
+    $places  = array();
     $other   = roci_gf_on( $field, 'enableOtherChoice' );
 
     foreach ( isset( $field['choices'] ) && is_array( $field['choices'] ) ? $field['choices'] : array() as $choice ) {
@@ -383,7 +430,9 @@ function roci_gf_map_choices( $field, $type, &$notes ) {
         if ( roci_gf_on( $choice, 'isSelected' ) ) {
             $default[] = '"' . $text . '"';
         }
-        if ( in_array( $text, $texts, true ) ) {
+        $place = array_search( $text, $texts, true );
+        $places[ '' !== $value ? $value : $text ][] = (string) ( false === $place ? count( $texts ) : $place );
+        if ( false !== $place ) {
             $twice[] = '"' . $text . '"';
             continue;
         }
@@ -414,7 +463,7 @@ function roci_gf_map_choices( $field, $type, &$notes ) {
         $notes[] = __( 'its limit on how many can be ticked is not kept', 'rocinante' );
     }
 
-    return array( $texts, $commas || $twice || $default || $other || ( 'checkbox' === $type && ! in_array( $limit, array( '', 'unlimited' ), true ) ) );
+    return array( $texts, $commas || $twice || $default || $other || ( 'checkbox' === $type && ! in_array( $limit, array( '', 'unlimited' ), true ) ), $places );
 }
 
 /**
@@ -489,6 +538,7 @@ function roci_gf_map_fields( $gf, &$labels ) {
     $taken  = array();
     $roles  = array();
     $labels = array();
+    $asked  = array(); // 1.1.0: what a rule can look at, roci_gf_map_rule().
     $gf_all = isset( $gf['fields'] ) && is_array( $gf['fields'] ) ? $gf['fields'] : array();
 
     foreach ( $gf_all as $field ) {
@@ -507,6 +557,9 @@ function roci_gf_map_fields( $gf, &$labels ) {
         $check  = false;
         $extra  = array();
         $parts  = array();
+        $places = array();
+        $logic  = isset( $field['conditionalLogic'] ) ? $field['conditionalLogic'] : null;
+        $logic  = roci_gf_has_logic( $logic ) ? $logic : null;
         /* translators: 1: a field's number, 2: its label, 3: its type in Gravity Forms. */
         $from   = sprintf( __( 'Field %1$d "%2$s" (%3$s)', 'rocinante' ), $gf_id, $label, $gf_typ );
         $unseen = roci_gf_on( $field, 'adminOnly' ) || in_array( roci_gf_text( $field, 'visibility' ), array( 'administrative', 'hidden' ), true );
@@ -549,11 +602,21 @@ function roci_gf_map_fields( $gf, &$labels ) {
                 /* translators: %s: a type of field. */
                 $why = sprintf( __( 'not supported: %s', 'rocinante' ), isset( $kinds[ $type ] ) ? $kinds[ $type ] : $type );
             } elseif ( isset( $simple[ $type ] ) && in_array( $type, array( 'select', 'radio', 'checkbox' ), true ) ) {
-                list( $extra['options'], $look ) = roci_gf_map_choices( $field, $type, $notes );
+                list( $extra['options'], $look, $places ) = roci_gf_map_choices( $field, $type, $notes );
                 $check = $check || $look;
                 $why   = $extra['options'] ? '' : __( 'it has no choices', 'rocinante' );
             }
             if ( '' !== $why ) {
+                if ( $logic ) { // 1.1.0: a section or a page decided about more than itself.
+                    $gone = array(
+                        /* translators: %s: a rule, e.g. only when "Transport" is "Yes". */
+                        'section' => __( 'it was shown %s, with the fields under it; those are always shown now, unless they have a rule of their own', 'rocinante' ),
+                        /* translators: %s: a rule, e.g. only when "Transport" is "Yes". */
+                        'page'    => __( 'the page after it was shown %s; its fields are always shown now, unless they have a rule of their own', 'rocinante' ),
+                    );
+                    /* translators: %s: a rule, e.g. only when "Transport" is "Yes". */
+                    $notes[] = sprintf( isset( $gone[ $type ] ) ? $gone[ $type ] : __( 'it was shown %s', 'rocinante' ), roci_gf_logic_text( $logic, $labels ) );
+                }
                 $rows[] = roci_gf_row( 'skip', $from, '', array_merge( array( $why, roci_gf_on( $field, 'isRequired' ) ? __( 'it was required', 'rocinante' ) : '' ), $notes ) );
                 continue;
             }
@@ -562,26 +625,35 @@ function roci_gf_map_fields( $gf, &$labels ) {
                 $parts = roci_gf_map_name( $field, $label, $notes, $check );
             } elseif ( 'consent' === $type ) {
                 $box       = roci_gf_line( roci_gf_text( $field, 'checkboxLabel' ) );
+                $places    = array( '1' => array( '1' ) );
                 $parts[''] = array( 'type' => 'checkbox', 'label' => '' !== $box ? $box : $label );
             } else {
                 $parts[''] = array( 'type' => $simple[ $type ], 'label' => $label ) + $extra;
             }
 
             // What every field shares.
-            $logic = isset( $field['conditionalLogic'] ) ? $field['conditionalLogic'] : null;
-            $rule  = roci_gf_has_logic( $logic );
+            $rule  = $logic ? roci_gf_map_rule( $logic, $asked ) : array();
+            $lost  = $logic && ! $rule;
             $help  = roci_gf_line( roci_gf_text( $field, 'description' ) );
             $width = roci_gf_map_width( $field, $notes );
             $first = true;
             foreach ( $parts as $part => $made ) {
                 $parts[ $part ] = $made + array(
-                    'required' => roci_gf_on( $field, 'isRequired' ) && ! $rule ? '1' : '',
+                    'required' => roci_gf_on( $field, 'isRequired' ) && ! $lost ? '1' : '',
                     'help'     => $first ? $help : '',
                     'width'    => $width,
-                );
+                ) + ( $rule ? array( 'show_if' => $rule ) : array() );
                 $first = false;
             }
             if ( $rule ) {
+                /* translators: %s: a rule, e.g. only when "Transport" is "Yes". */
+                $notes[] = sprintf( __( 'still shown %s', 'rocinante' ), roci_gf_logic_text( $logic, $labels ) );
+                if ( $asked[ roci_gf_text( $logic['rules'][0], 'fieldId' ) ]['consent'] ) {
+                    $check   = true;
+                    $notes[] = __( 'that is a consent box: check on a real form that the rule does what it did', 'rocinante' );
+                }
+            }
+            if ( $lost ) {
                 $check = true;
                 /* translators: %s: a rule, e.g. only when "Transport" is "Yes". */
                 $notes[] = sprintf( __( 'was shown %s; it is always shown now, and optional', 'rocinante' ), roci_gf_logic_text( $logic, $labels ) );
@@ -682,6 +754,9 @@ function roci_gf_map_fields( $gf, &$labels ) {
 
             $made['role'] = $role;
             $fields[]     = array( 'id' => $id ) + $made;
+        }
+        if ( $places ) {
+            $asked[ $gf_id ] = array( 'id' => $ids[ $gf_id ][''], 'values' => $places, 'consent' => 'consent' === $type );
         }
 
         $rows[] = roci_gf_row( $check ? 'check' : 'ok', $from, implode( ' + ', array_map( 'roci_gf_field_text', array_slice( $fields, - count( $parts ) ) ) ), $notes );

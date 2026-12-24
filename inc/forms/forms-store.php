@@ -19,7 +19,7 @@
  *           submissions are kept under them
  *   option_names  (1.1.0) field id => name => text of every option it ever published:
  *           the names are fixed too, and a retired one is never given to another text
- * and each field's show_if, reserved for conditional logic (nothing reads it yet).
+ * and each field's show_if: its rule, array() without one (8.39.0, forms-registry.php).
  *
  * WHO WINS  a form in code, when both have the same id. The one here can still be
  *           edited, and is not in use while the one in code is there.
@@ -49,8 +49,8 @@
  * already, and is not retired when a form made here is deleted.
  *
  * File:    inc/forms/forms-store.php
- * Version: 1.3.0
- * Updated: 2026-12-23
+ * Version: 1.3.1
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */

@@ -31,9 +31,12 @@
  * admin; a duplicate's Id is required and starts empty; a form whose id the code has
  * too says that it is not in use.
  *
+ * 1.4.0 (8.39.0) — "Show this field only when…" in each field's panel
+ * (roci_form_screen_rule()); the read-only screen of a form in code shows its rules.
+ *
  * File:    inc/forms/forms-screens.php
- * Version: 1.3.0
- * Updated: 2026-12-23
+ * Version: 1.4.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -157,6 +160,9 @@ function roci_forms_admin_script() {
         /* translators: %s: an answer. */
         'gone'    => __( '%s (no longer an option)', 'rocinante' ),
         'noField' => __( 'Choose a field first.', 'rocinante' ),
+        'always'  => __( 'Always show it', 'rocinante' ),
+        /* translators: %s: a field's label. */
+        'goneField' => __( '%s (no longer available)', 'rocinante' ),
         /* translators: %s: the field's label. */
         'sureRemove' => __( 'Remove "%s"? Submissions already stored keep their answers.', 'rocinante' ),
     ) );
@@ -435,6 +441,7 @@ function roci_form_screen_code( $form ) {
             <th scope="col"><?php esc_html_e( 'Id', 'rocinante' ); ?></th>
             <th scope="col"><?php esc_html_e( 'Type', 'rocinante' ); ?></th>
             <th scope="col"><?php esc_html_e( 'Required', 'rocinante' ); ?></th>
+            <th scope="col"><?php esc_html_e( 'Shown', 'rocinante' ); ?></th>
         </tr></thead>
         <tbody>
             <?php foreach ( $form['fields'] as $field ) : ?>
@@ -443,6 +450,18 @@ function roci_form_screen_code( $form ) {
                     <td><code><?php echo esc_html( $field['id'] ); ?></code></td>
                     <td><?php echo esc_html( 'text' === $field['type'] ? __( 'Text, one line', 'rocinante' ) : $kinds[ $field['type'] ] ); ?></td>
                     <td><?php echo esc_html( $field['required'] ? __( 'Yes', 'rocinante' ) : __( 'No', 'rocinante' ) ); ?></td>
+                    <td>
+                        <?php
+                        if ( ! empty( $field['show_if'] ) ) {
+                            /* translators: %s: a rule, e.g. "Transport" is "Yes". */
+                            echo esc_html( sprintf( __( 'Only if %s', 'rocinante' ), roci_form_rule_text( $form, $field ) ) );
+                        } elseif ( ! empty( $field['rule_broken'] ) ) {
+                            esc_html_e( 'Always: its rule can\'t be used, so it was dropped and the field is optional', 'rocinante' );
+                        } else {
+                            echo esc_html( 'hidden' === $field['type'] ? __( 'Never', 'rocinante' ) : __( 'Always', 'rocinante' ) );
+                        }
+                        ?>
+                    </td>
                 </tr>
             <?php endforeach; ?>
         </tbody>
@@ -561,7 +580,7 @@ function roci_form_screen_edit( $post_id ) {
         <div id="roci-fe-fields" role="group" aria-labelledby="roci-fe-fields-title">
             <?php
             foreach ( $model['fields'] as $row => $field ) {
-                roci_form_screen_field( $row, $field, $errors, $locked );
+                roci_form_screen_field( $row, $field, $errors, $locked, $model['fields'] );
                 $n = max( $n, $row );
             }
             ?>
@@ -700,10 +719,11 @@ function roci_form_control_errors( $at, $errors ) {
  * @param array  $errors at => texts.
  * @param array  $args   at (default $key), name (default the form's own), rows
  *                       (a textarea), options (a select), note, readonly,
- *                       required (1.3.0).
+ *                       required (1.3.0), gone (1.4.0: the option that is kept
+ *                       although it can't be chosen any more).
  */
 function roci_form_control( $key, $label, $values, $errors, $args = array() ) {
-    $args += array( 'at' => $key, 'name' => 'roci_form_def[' . $key . ']', 'rows' => 0, 'options' => null, 'note' => '', 'readonly' => false, 'required' => false );
+    $args += array( 'at' => $key, 'name' => 'roci_form_def[' . $key . ']', 'rows' => 0, 'options' => null, 'note' => '', 'readonly' => false, 'required' => false, 'gone' => null );
     $id    = 'roci-fe-' . $args['at'];
     $value = isset( $values[ $key ] ) ? $values[ $key ] : '';
     $atts  = ' id="' . esc_attr( $id ) . '" name="' . esc_attr( $args['name'] ) . '" data-key="' . esc_attr( $key ) . '"' . roci_form_control_errors_atts( $args['at'], $errors, '' !== $args['note'] ) . ( $args['readonly'] ? ' readonly' : '' ) . ( $args['required'] ? ' aria-required="true"' : '' );
@@ -712,7 +732,7 @@ function roci_form_control( $key, $label, $values, $errors, $args = array() ) {
     if ( null !== $args['options'] ) {
         echo '<select' . $atts . '>'; // Escaped above.
         foreach ( $args['options'] as $option => $text ) {
-            echo '<option value="' . esc_attr( $option ) . '"' . selected( (string) $value, (string) $option, false ) . '>' . esc_html( $text ) . '</option>';
+            echo '<option value="' . esc_attr( $option ) . '"' . selected( (string) $value, (string) $option, false ) . ( (string) $args['gone'] === (string) $option && null !== $args['gone'] ? ' data-gone="1"' : '' ) . '>' . esc_html( $text ) . '</option>';
         }
         echo '</select>';
     } elseif ( $args['rows'] ) {
@@ -745,8 +765,9 @@ function roci_form_switch( $key, $label, $values, $at = '', $name = '' ) {
  * @param array      $field  A row of the model.
  * @param array      $errors
  * @param string[]   $locked
+ * @param array      $fields 1.4.0: the model's fields, for the rule.
  */
-function roci_form_screen_field( $n, $field, $errors, $locked ) {
+function roci_form_screen_field( $n, $field, $errors, $locked, $fields = array() ) {
     $type   = $field['type'];
     $fixed  = '' !== $field['orig'] && in_array( $field['orig'], $locked, true );
     $kinds  = roci_form_field_kinds();
@@ -815,13 +836,146 @@ function roci_form_screen_field( $n, $field, $errors, $locked ) {
                 ?>
             </div>
         </details>
-        <div data-roci-show-if hidden><?php // Room for conditional logic (show_if). ?></div>
+        <?php
+        if ( 'hidden' !== $type ) {
+            roci_form_screen_rule( $n, $field, $fields, $errors );
+        }
+        ?>
         <div class="roci-fe-moves">
             <?php foreach ( array( 'up' => __( 'Move up', 'rocinante' ), 'down' => __( 'Move down', 'rocinante' ), 'remove' => __( 'Remove', 'rocinante' ) ) as $do => $text ) : ?>
                 <button type="button" class="button button-small" data-roci-do="<?php echo esc_attr( $do ); ?>"><?php echo esc_html( $text ); ?><span class="screen-reader-text">: <span data-roci-name><?php echo esc_html( '' !== $field['label'] ? $field['label'] : __( 'New field', 'rocinante' ) ); ?></span></span></button>
             <?php endforeach; ?>
         </div>
     </fieldset>
+    <?php
+}
+
+/**
+ * roci_form_choice_answers()
+ *
+ * (internal, 1.4.0) The answers of a choice field by box, as the variants and the rules
+ * name them, and the ticked ones that are gone.
+ *
+ * @param  array|null $field  A row of the model, or null: not there any more.
+ * @param  string[]   $ticked
+ * @return array<string, string> "o3" => text.
+ */
+function roci_form_choice_answers( $field, $ticked ) {
+    $answers = array();
+
+    if ( $field ) {
+        foreach ( $field['options'] as $k => $option ) {
+            if ( '' !== $option['text'] ) {
+                $answers[ 'o' . $k ] = $option['text'];
+            }
+        }
+        if ( 'checkbox' === $field['type'] && ! $answers ) {
+            $answers['1'] = __( 'The box is ticked', 'rocinante' );
+        }
+    }
+    foreach ( $ticked as $value ) {
+        if ( ! isset( $answers[ $value ] ) ) {
+            /* translators: %s: an answer. */
+            $answers[ $value ] = sprintf( __( '%s (no longer an option)', 'rocinante' ), 0 === strpos( $value, 'x:' ) ? substr( $value, 2 ) : __( 'An answer', 'rocinante' ) );
+        }
+    }
+
+    return $answers;
+}
+
+/**
+ * roci_form_screen_answers()
+ *
+ * (internal, 1.4.0) The tick boxes for those answers. The script draws them anew when
+ * the field or its options change.
+ *
+ * @param string   $at      The control's id, after roci-fe-.
+ * @param string   $name    The boxes' name.
+ * @param string   $legend
+ * @param array    $answers roci_form_choice_answers().
+ * @param string[] $ticked
+ * @param array    $errors
+ */
+function roci_form_screen_answers( $at, $name, $legend, $answers, $ticked, $errors ) {
+    ?>
+        <fieldset class="roci-fe-set" id="roci-fe-<?php echo esc_attr( $at ); ?>" tabindex="-1"<?php echo isset( $errors[ $at ] ) ? ' aria-describedby="roci-fe-' . esc_attr( $at ) . '-err"' : ''; ?>>
+            <legend><?php echo esc_html( $legend ); ?></legend>
+            <div data-roci-answers data-name="<?php echo esc_attr( $name ); ?>">
+                <?php if ( ! $answers ) : ?>
+                    <p class="roci-fe-note"><?php esc_html_e( 'Choose a field first.', 'rocinante' ); ?></p>
+                <?php endif; ?>
+                <?php foreach ( $answers as $value => $answer ) : ?>
+                    <label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>"<?php checked( in_array( (string) $value, $ticked, true ) ); ?>> <?php echo esc_html( $answer ); ?></label>
+                <?php endforeach; ?>
+            </div>
+            <?php roci_form_control_errors( $at, $errors ); ?>
+        </fieldset>
+    <?php
+}
+
+/**
+ * roci_form_screen_rule()
+ *
+ * (internal, 1.4.0) "Show this field only when…": the field that decides, is or is not,
+ * and its answers. Only the choice fields above this one can be chosen. A chosen field
+ * that is gone, or below now, stays in the list as "no longer available": the save
+ * refuses it, so that a person decides.
+ *
+ * @param int|string $n
+ * @param array      $field  A row of the model.
+ * @param array      $fields The model's fields.
+ * @param array      $errors
+ */
+function roci_form_screen_rule( $n, $field, $fields, $errors ) {
+    $at      = 'f' . $n . '-';
+    $name    = 'roci_form_def[fields][' . $n . ']';
+    // A row that is not there any more loses its number: the next new field may get it.
+    $on      = '' !== $field['rule_field'] && ! isset( $fields[ $field['rule_field'] ] ) ? 'gone' : $field['rule_field'];
+    $field   = array( 'rule_field' => $on ) + $field;
+    $ticked  = isset( $field['rule_values'] ) ? $field['rule_values'] : array();
+    $choices = array( '' => __( 'Always show it', 'rocinante' ) );
+    $gone    = null;
+    $open    = '' !== $on || isset( $errors[ $at . 'rule_field' ] ) || isset( $errors[ $at . 'rule_values' ] );
+
+    foreach ( $fields as $row => $other ) {
+        if ( (string) $row === (string) $n ) {
+            break;
+        }
+        if ( in_array( $other['type'], array( 'select', 'radio', 'checkbox' ), true ) ) {
+            $choices[ $row ] = '' !== $other['label'] ? $other['label'] : __( 'New field', 'rocinante' );
+        }
+    }
+    if ( ! isset( $choices[ $on ] ) ) {
+        $gone           = $on;
+        /* translators: %s: a field's label. */
+        $choices[ $on ] = sprintf( __( '%s (no longer available)', 'rocinante' ), isset( $fields[ $on ] ) && '' !== $fields[ $on ]['label'] ? $fields[ $on ]['label'] : __( 'A field', 'rocinante' ) );
+    }
+    ?>
+        <details data-roci-rule<?php echo $open ? ' open' : ''; ?>>
+            <summary><?php esc_html_e( 'Show this field only when…', 'rocinante' ); ?><span class="screen-reader-text">: <span data-roci-name><?php echo esc_html( '' !== $field['label'] ? $field['label'] : __( 'New field', 'rocinante' ) ); ?></span></span></summary>
+            <?php
+            roci_form_control( 'rule_field', __( 'The field that decides', 'rocinante' ), $field, $errors, array(
+                'at'      => $at . 'rule_field',
+                'name'    => $name . '[rule_field]',
+                'options' => $choices,
+                'gone'    => $gone,
+                'note'    => __( 'A drop-down list, radio buttons or tick boxes above this field. When this field is not shown, it is never required, and it is left out of the emails and the submission.', 'rocinante' ),
+            ) );
+            ?>
+            <div data-roci-rule-more<?php echo '' === $on ? ' hidden' : ''; ?>>
+                <?php
+                roci_form_control( 'rule_op', __( 'Show it when the answer', 'rocinante' ), $field, $errors, array(
+                    'at'      => $at . 'rule_op',
+                    'name'    => $name . '[rule_op]',
+                    'options' => array(
+                        'is'     => __( 'is one of these', 'rocinante' ),
+                        'is_not' => __( 'is none of these (also before anything is chosen)', 'rocinante' ),
+                    ),
+                ) );
+                roci_form_screen_answers( $at . 'rule_values', $name . '[rule_values][]', __( 'Answers', 'rocinante' ), '' !== $on ? roci_form_choice_answers( isset( $fields[ $on ] ) ? $fields[ $on ] : null, $ticked ) : array(), $ticked, $errors );
+                ?>
+            </div>
+        </details>
     <?php
 }
 
@@ -910,30 +1064,13 @@ function roci_form_screen_variant( $n, $variant, $fields, $errors ) {
     $at      = 'v' . $n . '-';
     $name    = 'roci_form_def[variants][' . $n . ']';
     $choices = array( '' => __( 'Choose a field', 'rocinante' ) );
-    $answers = array();
 
     foreach ( $fields as $row => $field ) {
         if ( in_array( $field['type'], array( 'select', 'radio', 'checkbox' ), true ) ) {
             $choices[ $row ] = '' !== $field['label'] ? $field['label'] : __( 'New field', 'rocinante' );
         }
     }
-    if ( isset( $choices[ $variant['field'] ] ) && '' !== $variant['field'] ) {
-        $field = $fields[ $variant['field'] ];
-        foreach ( $field['options'] as $k => $option ) {
-            if ( '' !== $option['text'] ) {
-                $answers[ 'o' . $k ] = $option['text'];
-            }
-        }
-        if ( 'checkbox' === $field['type'] && ! $answers ) {
-            $answers['1'] = __( 'The box is ticked', 'rocinante' );
-        }
-    }
-    foreach ( $variant['values'] as $value ) {
-        if ( ! isset( $answers[ $value ] ) ) {
-            /* translators: %s: an answer. */
-            $answers[ $value ] = sprintf( __( '%s (no longer an option)', 'rocinante' ), 0 === strpos( $value, 'x:' ) ? substr( $value, 2 ) : __( 'An answer', 'rocinante' ) );
-        }
-    }
+    $answers = roci_form_choice_answers( isset( $choices[ $variant['field'] ] ) && '' !== $variant['field'] ? $fields[ $variant['field'] ] : null, $variant['values'] );
     ?>
     <fieldset class="roci-fe-row" data-roci-variant="<?php echo esc_attr( $n ); ?>">
         <legend tabindex="-1"><span data-roci-name>
@@ -943,19 +1080,8 @@ function roci_form_screen_variant( $n, $variant, $fields, $errors ) {
             ?>
         </span></legend>
         <?php roci_form_control( 'field', __( 'The field that decides', 'rocinante' ), $variant, $errors, array( 'at' => $at . 'field', 'name' => $name . '[field]', 'options' => $choices ) ); ?>
-        <fieldset class="roci-fe-set" id="roci-fe-<?php echo esc_attr( $at ); ?>values" tabindex="-1"<?php echo isset( $errors[ $at . 'values' ] ) ? ' aria-describedby="roci-fe-' . esc_attr( $at ) . 'values-err"' : ''; ?>>
-            <legend><?php esc_html_e( 'Use this reply when the answer is', 'rocinante' ); ?></legend>
-            <div data-roci-answers data-name="<?php echo esc_attr( $name ); ?>[values][]">
-                <?php if ( ! $answers ) : ?>
-                    <p class="roci-fe-note"><?php esc_html_e( 'Choose a field first.', 'rocinante' ); ?></p>
-                <?php endif; ?>
-                <?php foreach ( $answers as $value => $answer ) : ?>
-                    <label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[values][]" value="<?php echo esc_attr( $value ); ?>"<?php checked( in_array( (string) $value, $variant['values'], true ) ); ?>> <?php echo esc_html( $answer ); ?></label>
-                <?php endforeach; ?>
-            </div>
-            <?php roci_form_control_errors( $at . 'values', $errors ); ?>
-        </fieldset>
         <?php
+        roci_form_screen_answers( $at . 'values', $name . '[values][]', __( 'Use this reply when the answer is', 'rocinante' ), $answers, $variant['values'], $errors );
         roci_form_control( 'subject', __( 'Subject', 'rocinante' ), $variant, $errors, array( 'at' => $at . 'subject', 'name' => $name . '[subject]' ) );
         roci_form_control( 'body', __( 'Text', 'rocinante' ), $variant, $errors, array( 'at' => $at . 'body', 'name' => $name . '[body]', 'rows' => 8 ) );
         roci_form_control( 'success_message', __( 'Message after sending', 'rocinante' ), $variant, $errors, array( 'at' => $at . 'success_message', 'name' => $name . '[success_message]', 'rows' => 3, 'note' => __( 'Empty: the form\'s own message.', 'rocinante' ) ) );

@@ -121,6 +121,22 @@ The same form can be on a page more than once, for instance in the page and in a
 
 **Options in the form editor (8.38.0)** are one box each, with the text visitors see. You can reword an option at any time and it stays the same answer. For a different answer, remove the option and add a new one. In code, `options` stays `value => label`.
 
+### Showing a field only when it's needed (8.39.0)
+
+In the form editor, open **Show this field only when…** in the field's panel, choose the field that decides and tick its answers. In code:
+
+```php
+array( 'id' => 'transport', 'type' => 'radio', 'label' => 'Transport', 'options' => array( 'yes' => 'Yes', 'no' => 'No' ) ),
+array( 'id' => 'hotel', 'type' => 'text', 'label' => 'Hotel or area', 'required' => true,
+       'show_if' => array( 'field' => 'transport', 'is' => array( 'yes' ) ) ),
+```
+
+- `is` or `is_not`, with option names (the keys of `options`); a ticked single box is `'1'`. `is_not` also holds before anything is answered.
+- The field that decides comes earlier in the form and is a `select`, `radio` or `checkbox`. One rule per field; a `hidden` field takes none.
+- A field that was not shown is not required, not stored and not in the emails. `{field:id}` reads "—" for it.
+- Without JavaScript every field shows, with a note saying when it is meant.
+- A rule that can't be used leaves its field always shown and optional; Systems Check says so.
+
 ### Moving a form from code to wp-admin (8.38.4)
 
 For a developer, on the server. The form keeps its id, so its shortcode, submissions and limits stay the same.
@@ -148,6 +164,7 @@ wp roci forms import-gf 3 --user=<login>         # one form, as a draft of that 
 ```
 
 - **Read the report first.** "Check" is a decision for you: the part was imported in the safest form, or left out. "Left out" is something our forms don't have.
+- **Conditional logic (8.39.0)** becomes a rule when it is one question about one earlier choice. Any other logic is written out in the report, and that field is always shown and optional.
 - **Fix ids and options in the draft, then publish.** Publishing fixes them.
 - A form is imported once. `--force` makes another draft; nothing is ever overwritten.
 - A real run needs `--user`, because a form needs an author.
