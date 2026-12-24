@@ -20,8 +20,8 @@
  * even when another type declares the field.
  *
  * File:    inc/schema/business-types.php
- * Version: 1.1.0
- * Updated: 2026-12-21
+ * Version: 1.2.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -97,4 +97,56 @@ function roci_business_type_is_lodging( $slug = null ) {
     ) );
 
     return '' !== $schema && in_array( $schema, $lodging, true );
+}
+
+/**
+ * The business types that can name the same business (1.2.0, El Rocinante 8.40.0).
+ *
+ * schema.org's LocalBusiness tree: the types above $type, up to LocalBusiness, and every
+ * type below it. A site typed LodgingBusiness and a paste typed LocalBusiness, or Hotel,
+ * describe one business twice; a Restaurant beside it is another business and is not in
+ * the list. $type itself is not either. Thing, Place and Organization are too wide to
+ * mean anything here, so they are left out.
+ *
+ * @param  string $type A schema.org type.
+ * @return string[]     Empty for a type outside the tree.
+ */
+function roci_schema_business_family( $type ) {
+    $below = array(
+        'LocalBusiness'               => 'AnimalShelter ArchiveOrganization AutomotiveBusiness ChildCare Dentist DryCleaningOrLaundry EmergencyService EmploymentAgency EntertainmentBusiness FinancialService FoodEstablishment GovernmentOffice HealthAndBeautyBusiness HomeAndConstructionBusiness InternetCafe LegalService Library LodgingBusiness MedicalBusiness ProfessionalService RadioStation RealEstateAgent RecyclingCenter SelfStorage ShoppingCenter SportsActivityLocation Store TelevisionStation TouristInformationCenter TravelAgency',
+        'AutomotiveBusiness'          => 'AutoBodyShop AutoDealer AutoPartsStore AutoRental AutoRepair AutoWash GasStation MotorcycleDealer MotorcycleRepair',
+        'EmergencyService'            => 'FireStation Hospital PoliceStation',
+        'EntertainmentBusiness'       => 'AdultEntertainment AmusementPark ArtGallery Casino ComedyClub MovieTheater NightClub',
+        'FinancialService'            => 'AccountingService AutomatedTeller BankOrCreditUnion InsuranceAgency',
+        'FoodEstablishment'           => 'Bakery BarOrPub Brewery CafeOrCoffeeShop Distillery FastFoodRestaurant IceCreamShop Restaurant Winery',
+        'GovernmentOffice'            => 'PostOffice',
+        'HealthAndBeautyBusiness'     => 'BeautySalon DaySpa HairSalon HealthClub NailSalon TattooParlor',
+        'HomeAndConstructionBusiness' => 'Electrician GeneralContractor HVACBusiness HousePainter Locksmith MovingCompany Plumber RoofingContractor',
+        'LegalService'                => 'Attorney Notary',
+        'LodgingBusiness'             => 'BedAndBreakfast Campground Hostel Hotel Motel Resort VacationRental',
+        'Resort'                      => 'SkiResort',
+        'MedicalBusiness'             => 'MedicalClinic Optician Pharmacy Physician',
+        'SportsActivityLocation'      => 'BowlingAlley ExerciseGym GolfCourse PublicSwimmingPool SportsClub StadiumOrArena TennisComplex',
+        'Store'                       => 'BikeStore BookStore ClothingStore ComputerStore ConvenienceStore DepartmentStore ElectronicsStore Florist FurnitureStore GardenStore GroceryStore HardwareStore HobbyShop HomeGoodsStore JewelryStore LiquorStore MensClothingStore MobilePhoneStore MovieRentalStore MusicStore OfficeEquipmentStore OutletStore PawnShop PetStore ShoeStore SportingGoodsStore TireShop ToyStore WholesaleStore',
+    );
+
+    $above = array();
+    foreach ( $below as $parent => $list ) {
+        $below[ $parent ] = explode( ' ', $list );
+        $above           += array_fill_keys( $below[ $parent ], $parent );
+    }
+
+    $family = array();
+    for ( $up = $type; isset( $above[ $up ] ); $up = $above[ $up ] ) {
+        $family[] = $above[ $up ];
+    }
+    for ( $down = array( $type ); $down; ) {
+        $next = array_shift( $down );
+        if ( isset( $below[ $next ] ) ) {
+            $family = array_merge( $family, $below[ $next ] );
+            $down   = array_merge( $down, $below[ $next ] );
+        }
+    }
+
+    return array_values( array_unique( $family ) );
 }

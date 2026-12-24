@@ -19,9 +19,13 @@
  * on an indexable page (filter roci_robots_extra_directives), core's directive
  * lost with the unhooked wp_robots().
  *
+ * v1.8.0 (El Rocinante 8.40.0): the Page Slug field always shows the post's real
+ * slug, and follows the editor's own slug setting while the screen is open
+ * (dist/js/seo-panel.js). Before, it kept an old slug, and saving put it back.
+ *
  * File:    inc/metabox/metabox-seo-fields.php
- * Version: 1.7.1
- * Updated: 2026-12-10
+ * Version: 1.8.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -69,7 +73,7 @@ add_filter( 'rwmb_meta_boxes', function( $meta_boxes ) {
             'id'         => 'roci_meta_description',
             'name'       => __( 'Meta Description', 'rocinante' ),
             'type'       => 'textarea',
-            'desc'       => __( 'Recommended 150-160 characters.', 'rocinante' ),
+            'desc'       => __( 'Recommended 120-160 characters.', 'rocinante' ),
             'rows'       => 3,
             'attributes' => array(
                 'maxlength' => 160,
@@ -82,7 +86,7 @@ add_filter( 'rwmb_meta_boxes', function( $meta_boxes ) {
             'id'                => 'roci_slug',
             'name'              => __( 'Page Slug', 'rocinante' ),
             'type'              => 'text',
-            'desc'              => __( 'Overrides the default WordPress permalink slug for this page. Use lowercase, hyphens only, no spaces.', 'rocinante' ),
+            'desc'              => __( 'The last part of this page\'s address, the same slug as in the editor\'s own settings: the last change wins. Use lowercase, hyphens only, no spaces.', 'rocinante' ),
             'size'              => 80,
             'sanitize_callback' => 'sanitize_title',
             'attributes'        => array(
@@ -184,7 +188,7 @@ add_filter( 'rwmb_meta_boxes', function( $meta_boxes ) {
 
 
 // ============================================================
-// SLUG FIELD — pre-populate with current post_name
+// SLUG FIELD — show the current post_name
 // ============================================================
 //
 // Uses the display-time filter (rwmb_{field_id}_field_meta), NOT the
@@ -195,23 +199,24 @@ add_filter( 'rwmb_meta_boxes', function( $meta_boxes ) {
 // serialized field config to wp_postmeta. The display-time filter is
 // the correct hook for pre-populating the edit form and cannot write
 // to the database by construction.
+//
+// ⚠ THE POST'S SLUG, NEVER THE STORED META (v1.8.0). roci_save_slug_field()
+// writes whatever this field holds to post_name. The meta goes stale as soon as
+// the slug is changed anywhere else (Quick Edit, the editor's sidebar), so showing
+// it meant the next save put the old slug back. The meta still answers for a post
+// that has no slug yet.
 
 add_filter( 'rwmb_roci_slug_field_meta', function( $value, $field, $saved ) {
-    if ( ! $value && ! $saved ) {
-        $post_id = 0;
-        if ( isset( $_GET['post'] ) ) {
-            $post_id = absint( $_GET['post'] );
-        } elseif ( isset( $GLOBALS['post'] ) && $GLOBALS['post'] instanceof WP_Post ) {
-            $post_id = $GLOBALS['post']->ID;
-        }
-        if ( $post_id ) {
-            $post = get_post( $post_id );
-            if ( $post && $post->post_name ) {
-                return $post->post_name;
-            }
-        }
+    $post_id = 0;
+    if ( isset( $_GET['post'] ) ) {
+        $post_id = absint( $_GET['post'] );
+    } elseif ( isset( $GLOBALS['post'] ) && $GLOBALS['post'] instanceof WP_Post ) {
+        $post_id = $GLOBALS['post']->ID;
     }
-    return $value;
+
+    $post = $post_id ? get_post( $post_id ) : null;
+
+    return $post && $post->post_name ? $post->post_name : $value;
 }, 10, 3 );
 
 

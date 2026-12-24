@@ -27,13 +27,17 @@
  * jw_faq_schema(), a WebSite, the business node — and the page then publishes
  * two. roci_schema_parent_nodes() lists what the parent prints for a post;
  * roci_schema_duplicate_warnings() compares a paste with it. The SEO Health
- * panel shows the same warnings live (its JS mirrors the node walk in
- * roci_schema_json_node_types(); change the two together). A warning never
+ * panel shows the same warnings live (dist/js/seo-panel.js mirrors the node walk
+ * in roci_schema_json_node_types(); change the two together). A warning never
  * blocks a save, and the paste still prints.
  *
+ * v1.3.0 (El Rocinante 8.40.0): roci_schema_duplicate_types() also counts the
+ * business node's relatives, so a pasted LocalBusiness is found on a site whose
+ * type is LodgingBusiness. roci_schema_parent_nodes() itself is unchanged.
+ *
  * File:    inc/schema/schema-tokens.php
- * Version: 1.2.0
- * Updated: 2026-12-19
+ * Version: 1.3.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -298,6 +302,28 @@ function roci_schema_parent_nodes( $post_id ) {
 
 
 /**
+ * The types that repeat something the theme prints for a post, each with the reason
+ * (v1.3.0): roci_schema_parent_nodes(), plus the relatives of each business type in it
+ * (roci_schema_business_family()). A child's own node, added by the filter, brings its
+ * relatives too.
+ *
+ * @param  int $post_id Post ID.
+ * @return array<string, string>
+ */
+function roci_schema_duplicate_types( $post_id ) {
+    $types = roci_schema_parent_nodes( $post_id );
+
+    if ( function_exists( 'roci_schema_business_family' ) ) {
+        foreach ( $types as $type => $reason ) {
+            $types += array_fill_keys( roci_schema_business_family( (string) $type ), $reason );
+        }
+    }
+
+    return $types;
+}
+
+
+/**
  * Warnings for a pasted schema that repeats a parent node, or does not parse
  * (v1.2.0). Warn, never block: the caller shows them; nothing is stripped.
  *
@@ -319,7 +345,7 @@ function roci_schema_duplicate_warnings( $json, $post_id ) {
 
     $warnings = array();
 
-    foreach ( roci_schema_parent_nodes( $post_id ) as $type => $reason ) {
+    foreach ( roci_schema_duplicate_types( $post_id ) as $type => $reason ) {
         if ( in_array( $type, $types, true ) ) {
             /* translators: 1: why the theme prints the node, 2: the schema type, e.g. FAQPage. */
             $warnings[] = sprintf( __( 'Duplicate %2$s: %1$s Remove the %2$s node from this Schema JSON-LD field.', 'rocinante' ), $reason, $type );

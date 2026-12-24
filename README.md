@@ -82,6 +82,24 @@ A message the provider accepted and then bounced is not in the list: check the p
 
 **Rollback:** reactivate the plugin. Delete it after a week or so with no mail failures.
 
+## SEO Health
+
+The last tab of the SEO Settings box on every edit screen with it, and `wp roci seo-health <id>... | --type=<post_type> | --all [--format=table|json]` for saved pages (8.40.0, read-only).
+
+| Check | Pass | Note | Fail |
+|---|---|---|---|
+| Query in Meta Title | the phrase | every word, another order | a word is missing |
+| Query in Meta Description | every word | half or more | fewer |
+| Query in Slug | half the words or more | | fewer |
+| Meta Title length | 50–60 | under 50 | over 60 |
+| Meta Description length | 120–160 | under 120 | over 160 |
+| Featured Image dimensions | 1200 px wide or more | narrower | |
+| OG Image dimensions | 1200×630 or more | | smaller |
+
+- Capitals, accents and punctuation don't matter when the query is matched.
+- An empty title, description or OG image is a note naming what prints instead, and a fail when nothing does.
+- A page that prints "noindex" gets a warning in the first row.
+
 ## Forms
 
 A child theme that declares `add_theme_support( 'roci-forms' )` has forms. **Forms are made in wp-admin under Forms → All forms (8.37.0; the menu since 8.38.2), or in code; code wins on a shared id.** **Duplicate** (8.38.3), on every form, makes a separate draft with the same fields and settings; its id starts empty, and someone has to type one before it can be published. An id that a form in code uses can't be given to a form made in wp-admin. Place one with `[roci_form id="…"]`.

@@ -10,9 +10,13 @@
  * chain (roci_og_title/roci_og_description falling back to the meta
  * title/description); the Google tab reads the meta fields directly.
  *
+ * v1.3.0 (El Rocinante 8.40.0): markup only. The script is dist/js/seo-panel.js,
+ * shared with the SEO Health tab, so the counters under the Google preview and the
+ * checklist answer with one rule. $default_og_image is no longer read here.
+ *
  * File:    inc/metabox/metabox-seo-preview.php
- * Version: 1.2.2
- * Updated: 2026-12-10
+ * Version: 1.3.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -156,198 +160,12 @@ function roci_seo_preview_html( $default_og_image ) {
                 <div class="roci-image-source" id="roci-tw-img-source"></div>
             </div>
 
-            <!-- SEO Health placeholder — populated by metabox-seo-health.php -->
+            <!-- SEO Health placeholder — filled by dist/js/seo-panel.js -->
             <div class="roci-preview-panel" id="roci-tab-health">
                 <div id="roci-health-panel"></div>
             </div>
 
         </div>
-
-        <script>
-        document.addEventListener("DOMContentLoaded", function() {
-
-            var titleField   = document.getElementById("roci_meta_title");
-            var descField    = document.getElementById("roci_meta_description");
-            var ogTitleField = document.getElementById("roci_og_title");
-            var ogDescField  = document.getElementById("roci_og_description");
-            var siteUrl      = window.location.hostname;
-            var defaultOgImg = "' . esc_js( $default_og_image ) . '";
-
-            window.rociCurrentOgImageUrl     = "";
-            window.rociCurrentOgImageData    = null;
-            window.rociCurrentFeaturedImgUrl = "";
-            window.rociCurrentFeaturedImgData = null;
-
-            function getActiveImage() {
-                if ( window.rociCurrentOgImageUrl ) {
-                    return { url: window.rociCurrentOgImageUrl, source: "Using: OG Image field" };
-                } else if ( window.rociCurrentFeaturedImgUrl ) {
-                    return { url: window.rociCurrentFeaturedImgUrl, source: "Using: Featured Image (fallback)" };
-                } else if ( defaultOgImg ) {
-                    return { url: defaultOgImg, source: "Using: Site default OG image (fallback)" };
-                }
-                return { url: "", source: "No image set" };
-            }
-
-            function setImageInElement( wrapId, sourceId, imageData ) {
-                var wrap   = document.getElementById( wrapId );
-                var source = document.getElementById( sourceId );
-                if ( wrap ) {
-                    wrap.innerHTML = imageData.url
-                        ? "<img src=\'" + imageData.url + "\' alt=\'\'>"
-                        : "<span>No image set</span>";
-                }
-                if ( source ) source.textContent = imageData.source;
-            }
-
-            window.rociUpdatePreviews = function() {
-                var title = titleField ? titleField.value.trim() : "";
-                var desc  = descField  ? descField.value.trim()  : "";
-
-                if ( !title ) {
-                    var wpTitle = document.getElementById("title");
-                    title = wpTitle ? wpTitle.value.trim() : "Page Title";
-                }
-                if ( !desc ) desc = "No meta description set.";
-
-                // Social tabs follow header.php: the OG override first,
-                // then whatever the Google tab already resolved to.
-                var ogTitle = ogTitleField ? ogTitleField.value.trim() : "";
-                var ogDesc  = ogDescField  ? ogDescField.value.trim()  : "";
-
-                var socialTitle = ogTitle ? ogTitle : title;
-                var socialDesc  = ogDesc  ? ogDesc  : desc;
-
-                var imageData = getActiveImage();
-
-                // Google
-                var el = function(id) { return document.getElementById(id); };
-                if (el("roci-preview-gtitle")) el("roci-preview-gtitle").textContent = title;
-                if (el("roci-preview-gdesc"))  el("roci-preview-gdesc").textContent  = desc;
-                if (el("roci-preview-url"))    el("roci-preview-url").textContent    = siteUrl;
-
-                if (el("roci-title-count") && titleField) {
-                    var tlen = titleField.value.length;
-                    el("roci-title-count").textContent = tlen + " / 80 characters";
-                    el("roci-title-count").className   = "roci-char-count " + (tlen > 80 ? "over" : tlen >= 70 ? "good" : "low");
-                }
-                if (el("roci-desc-count") && descField) {
-                    var dlen = descField.value.length;
-                    el("roci-desc-count").textContent = dlen + " / 160 characters";
-                    el("roci-desc-count").className   = "roci-char-count " + (dlen > 160 ? "over" : dlen >= 150 ? "good" : "low");
-                }
-
-                setImageInElement("roci-google-img-wrap", "roci-google-img-source", imageData);
-
-                // Facebook
-                if (el("roci-fb-title"))  el("roci-fb-title").textContent  = socialTitle;
-                if (el("roci-fb-desc"))   el("roci-fb-desc").textContent   = socialDesc;
-                if (el("roci-fb-domain")) el("roci-fb-domain").textContent = siteUrl;
-                setImageInElement("roci-fb-image-wrap", "roci-fb-img-source", imageData);
-
-                // Twitter
-                if (el("roci-tw-title"))  el("roci-tw-title").textContent  = socialTitle;
-                if (el("roci-tw-desc"))   el("roci-tw-desc").textContent   = socialDesc;
-                if (el("roci-tw-domain")) el("roci-tw-domain").textContent = siteUrl;
-                setImageInElement("roci-tw-image-wrap", "roci-tw-img-source", imageData);
-
-                // Trigger health update if available
-                if ( typeof window.rociUpdateHealth === "function" ) {
-                    window.rociUpdateHealth();
-                }
-            };
-
-            // Watch OG Image field
-            function watchOgImageField() {
-                var input = document.querySelector("input.rwmb-image_advanced[name=\"roci_og_image\"]");
-                if ( !input ) return;
-
-                function parseOgImage() {
-                    var attachments = input.getAttribute("data-attachments");
-                    if ( !attachments ) {
-                        window.rociCurrentOgImageUrl  = "";
-                        window.rociCurrentOgImageData = null;
-                        window.rociUpdatePreviews();
-                        return;
-                    }
-                    try {
-                        var data = JSON.parse( attachments );
-                        if ( data && data.length > 0 ) {
-                            window.rociCurrentOgImageData = data[0];
-                            window.rociCurrentOgImageUrl  = data[0].sizes && data[0].sizes.large
-                                ? data[0].sizes.large.url
-                                : data[0].url;
-                        } else {
-                            window.rociCurrentOgImageUrl  = "";
-                            window.rociCurrentOgImageData = null;
-                        }
-                    } catch(e) {
-                        window.rociCurrentOgImageUrl  = "";
-                        window.rociCurrentOgImageData = null;
-                    }
-                    window.rociUpdatePreviews();
-                }
-
-                new MutationObserver( parseOgImage ).observe( input, {
-                    attributes: true,
-                    attributeFilter: ["data-attachments", "value"]
-                });
-                parseOgImage();
-            }
-
-            // Watch Featured Image
-            function watchFeaturedImage() {
-                function parseFeaturedImage() {
-                    var img = document.querySelector(".editor-post-featured-image__preview-image");
-                    window.rociCurrentFeaturedImgUrl = img ? img.src : "";
-                    window.rociUpdatePreviews();
-                }
-
-                var featWrap = document.querySelector(".editor-post-featured-image");
-                if ( featWrap ) {
-                    new MutationObserver( parseFeaturedImage ).observe( featWrap, {
-                        childList: true, subtree: true, attributes: true
-                    });
-                }
-
-                new MutationObserver(function() {
-                    var img = document.querySelector(".editor-post-featured-image__preview-image");
-                    if ( img && img.src !== window.rociCurrentFeaturedImgUrl ) {
-                        window.rociCurrentFeaturedImgUrl = img.src;
-                        window.rociUpdatePreviews();
-                    }
-                }).observe( document.body, { childList: true, subtree: true });
-
-                parseFeaturedImage();
-            }
-
-            // Tabs
-            var tabs = document.querySelectorAll(".roci-preview-tab");
-            tabs.forEach(function(tab) {
-                tab.addEventListener("click", function() {
-                    tabs.forEach(function(t) { t.classList.remove("active"); });
-                    document.querySelectorAll(".roci-preview-panel").forEach(function(p) { p.classList.remove("active"); });
-                    tab.classList.add("active");
-                    var panel = document.getElementById("roci-tab-" + tab.dataset.tab);
-                    if (panel) panel.classList.add("active");
-                    if ( tab.dataset.tab === "health" && typeof window.rociUpdateHealth === "function" ) {
-                        window.rociUpdateHealth();
-                    }
-                });
-            });
-
-            // Init
-            if (titleField)   titleField.addEventListener("input", window.rociUpdatePreviews);
-            if (descField)    descField.addEventListener("input", window.rociUpdatePreviews);
-            if (ogTitleField) ogTitleField.addEventListener("input", window.rociUpdatePreviews);
-            if (ogDescField)  ogDescField.addEventListener("input", window.rociUpdatePreviews);
-
-            watchOgImageField();
-            watchFeaturedImage();
-            window.rociUpdatePreviews();
-
-        });
-        </script>
         ',
     );
 }

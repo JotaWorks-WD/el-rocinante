@@ -4,6 +4,48 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.40.0] — 2026-12-24
+
+**FEAT/FIX: the SEO Health checklist reads what is really set, and `wp roci seo-health` prints it for saved pages.**
+
+**In plain English (2026-12-24):** The SEO checklist on each page now reads your images and settings correctly, accepts small punctuation differences in your search phrase, and gives clearer advice.
+
+**Child action:** None.
+
+MINOR. The edit screen only: no page, tag or email changes. Verdicts change, mostly from a fail to a note.
+
+### The checklist
+
+- **Search phrase.** Capitals, accents and punctuation no longer matter: "Santa Rosa beach tours" is found in "Santa Rosa: Beach Tours". Endings may go on ("charter" in "charters"), but a word is no longer found in the middle of another.
+  - Meta title: the phrase passes; every word in another order is a note; otherwise a fail.
+  - Meta description: every word passes, in any order; half or more is a note; fewer is a fail.
+  - Slug: unchanged.
+- **Meta title length:** 50–60 passes, shorter is a note, over 60 fails. The Google tab's counter and colours follow the same rule; it still counted to 80.
+- **Meta description length:** 120–160 passes, shorter is a note, over 160 fails. It was 150–160 only.
+- **Fallbacks are notes.** An empty title, description or share image says what is used in its place, and the phrase is looked for in the text that will print. It is a fail only when nothing prints at all.
+- **Featured image** is read from the editor's own value. It was read from the picture in the sidebar, so it failed whenever that panel was closed, and always in the classic editor. WebP goes by the file's type, not its address, and the size is checked now: 1200 px wide or more passes, less is a note.
+- **The slug and the OG image follow every change**, without a reload. A new post has its slug after the first save.
+- **No pasted schema** is a note: the theme prints its own.
+- **Pasted schema** that names the same business with a related type is found too: a `LocalBusiness` or `Hotel` on the front page of a `LodgingBusiness` site.
+- **A page that prints "noindex"** says so in the first row.
+- Everything is drawn as text, so HTML typed in a field stays text.
+
+### The Page Slug field put an old slug back
+
+- **What happened:** the field kept the slug the page had when it was opened, and saving wrote it to the page. A slug changed in the editor's own settings, or in Quick Edit, came back to the old one on the next save.
+- **Now** the field always shows the page's current slug, and the two are kept the same while you edit: the last change wins. This also works with the preview panels switched off.
+
+### `wp roci seo-health`
+
+- **`wp roci seo-health <id>... | --type=<post_type> | --all [--format=table|json]`** prints every verdict with what it read, from the saved page. It writes nothing. A verdict that differs from the box means the box holds something not saved yet.
+
+### For developers
+
+- **One set of rules:** limits and texts in `inc/metabox/seo-health-rules.php`, for the command and the box. `dist/js/seo-panel.js` repeats the logic for live typing and replaces both inline scripts.
+- **New** `roci_schema_duplicate_types( $post_id )` and `roci_schema_business_family( $type )`. The filter `roci_schema_parent_nodes` is unchanged.
+
+---
+
 ## [8.39.0] — 2026-12-24
 
 **FEAT: a form field can be shown only when an earlier choice has a given answer.**
