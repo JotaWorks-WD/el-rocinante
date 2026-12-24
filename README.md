@@ -198,6 +198,14 @@ Under **Forms → Submissions** since 8.38.2, with the unread number on the menu
 
 The **Forms** box on the dashboard (administrators) shows unread and total submissions per form, without spam and trash. In the Submissions list, unread rows are bold; opening one marks it as read. "Mark as unread" and "Mark all as read" are there too. Each submission keeps the answers as they read on the day it was sent.
 
+**On a submission (8.41.0):**
+
+- **Send again:** your email, to the form's own addresses or to one you type (it replaces them all, copies too). The subject starts with "[Resent]". From the list, "Resend email" does up to 20 at a time and asks first. The visitor's auto-reply can go again from the submission's own screen, as the form words it today, also within the 24 hours. Held, spam and trashed submissions are refused; release a held one first.
+- **Notes:** private, with author and time. They can be included if the customer asks for their data.
+- **Handled:** a mark of its own, also in bulk, with a "Not handled" view. It changes nothing about unread or held.
+
+A submission of a form that was deleted has no address to go to: type one under "Send again".
+
 ### Emails (8.35.0)
 
 All optional, per form:

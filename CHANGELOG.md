@@ -4,6 +4,27 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.41.0] — 2026-12-24
+
+**FEAT/FIX: send a submission's emails again, private notes, a Handled mark, and emails built from what the visitor really sent.**
+
+**In plain English (2026-12-24):** You can now resend a form's email, add private notes to a submission, and mark submissions as handled.
+
+**Child action:** None.
+
+MINOR. The Submissions screens and the business email of a released submission. Nothing changes for visitors, and a new submission's emails are the same as before.
+
+- **Send again, the email to you:** on a submission, or for up to 20 from the list, after a page that asks. It goes to the form's present addresses with their copies, or to one typed address instead of all of them. The subject starts with "[Resent]" and the text says when the message first arrived. Not for held, spam or trashed submissions.
+- **Send again, the auto-reply:** one submission at a time, as the form words it today. It skips the 24-hour limit, and the 24 hours start again when it goes out.
+- **Every attempt is listed** on the submission: when, who, to whom and the result. One that fails never turns an earlier "Sent" into "Failed". No lead event is sent.
+- **Notes:** private, each with its author and time. They are part of WordPress's personal-data export and are erased with the submission.
+- **Handled:** a mark beside the status, set one by one or in bulk, with a "Not handled" view. Unread, held and all the counts work as before.
+- **FIX: releasing a held submission mailed today's form.** An answer to a field deleted since was left out without a word, a field added since showed as "—", and labels had today's wording. The email now has the stored answers, labels and order.
+- **FIX: a switched-off form's submissions were mailed to the site's default address.** They now go to the form's own. If the form was deleted, nothing is sent, and the notice, the Mail column and the submission say why.
+- **FIX: the views above the list** (All, Unread, …) dropped the Form filter, and choosing a form dropped the view. Both are kept, and the numbers are the chosen form's.
+
+---
+
 ## [8.40.1] — 2026-12-24
 
 **FIX: fairer SEO Health rules for share images and featured images, and a command that starts with published pages.**

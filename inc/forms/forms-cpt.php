@@ -99,14 +99,45 @@
  * 1.9.0 (8.39.0) — a field that was not shown (show_if) gets no row in
  * _roci_form_values: not "No", not empty.
  *
+ * 1.10.0 (8.41.0) — who may work with submissions is asked in one place
+ * (roci_submissions_can()); the Form filter keeps the view; Handled in the Status column.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.9.0
+ * Version: 1.10.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
 
 defined( 'ABSPATH' ) || exit;
+
+/**
+ * roci_submissions_capability()
+ *
+ * (1.10.0) What it takes to see and work with submissions. The ONE place: the post type,
+ * the actions, the widget and the menu number all ask here.
+ *
+ * @return string
+ */
+function roci_submissions_capability() {
+    return 'manage_options';
+}
+
+/**
+ * roci_submissions_can()
+ *
+ * (1.10.0) Whether this person may, for all submissions or for one that exists.
+ *
+ * @param  int $post_id 0 for submissions as a whole.
+ * @return bool
+ */
+function roci_submissions_can( $post_id = 0 ) {
+    if ( ! current_user_can( roci_submissions_capability() ) ) {
+        return false;
+    }
+
+    return ! $post_id || ( 'roci_submission' === get_post_type( $post_id ) && current_user_can( 'edit_post', $post_id ) );
+}
 
 /**
  * roci_register_submission_cpt()
@@ -116,7 +147,7 @@ function roci_register_submission_cpt() {
         return;
     }
 
-    $admin = 'manage_options';
+    $admin = roci_submissions_capability();
 
     register_post_type( 'roci_submission', array(
         'labels'              => array(
@@ -467,6 +498,9 @@ function roci_submission_column( $column, $post_id ) {
             $statuses = roci_submission_statuses();
             $status   = (string) get_post_meta( $post_id, '_roci_form_status', true );
             echo esc_html( isset( $statuses[ $status ] ) ? $statuses[ $status ] : $status );
+            if ( is_array( get_post_meta( $post_id, '_roci_handled', true ) ) ) {
+                echo '<br>' . esc_html__( 'Handled', 'rocinante' ); // 1.10.0
+            }
             break;
 
         case 'roci_verdict':
@@ -531,7 +565,11 @@ function roci_submission_filter_dropdown( $post_type ) {
     }
 
     $current = isset( $_GET['roci_form'] ) ? sanitize_key( wp_unslash( $_GET['roci_form'] ) ) : '';
+    $view    = roci_submission_current_view();
     ?>
+    <?php if ( 'all' !== $view ) : // 1.10.0: filtering stays in the view. ?>
+        <input type="hidden" name="roci_view" value="<?php echo esc_attr( $view ); ?>">
+    <?php endif; ?>
     <label class="screen-reader-text" for="roci-form-filter"><?php esc_html_e( 'Filter by form', 'rocinante' ); ?></label>
     <select name="roci_form" id="roci-form-filter">
         <option value=""><?php esc_html_e( 'All forms', 'rocinante' ); ?></option>
@@ -602,6 +640,12 @@ function roci_submission_row_actions( $actions, $post ) {
         $actions['roci_unread'] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Mark as unread', 'rocinante' ) . '</a>';
     }
 
+    // 1.10.0: a mark beside the status (forms-tools.php).
+    if ( '' === roci_submission_resend_problem( $post->ID ) ) {
+        $do = is_array( get_post_meta( $post->ID, '_roci_handled', true ) ) ? 'unhandled' : 'handled';
+        $actions[ 'roci_' . $do ] = '<a href="' . esc_url( roci_submission_tool_url( $do, $post->ID ) ) . '">' . esc_html( 'handled' === $do ? __( 'Mark as handled', 'rocinante' ) : __( 'Mark as not handled', 'rocinante' ) ) . '</a>';
+    }
+
     // 8.16.0: Release / Mark as spam on held rows, Not spam on spam rows.
     foreach ( roci_submission_review_actions() as $action => $def ) {
         if ( $def['from'] === $status ) {
@@ -640,7 +684,7 @@ function roci_submission_mark_read_action() {
 
     check_admin_referer( 'roci_submission_read_' . $post_id );
 
-    if ( ! $post_id || 'roci_submission' !== get_post_type( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
+    if ( ! $post_id || ! roci_submissions_can( $post_id ) ) {
         wp_die( esc_html__( 'You cannot change this submission.', 'rocinante' ) );
     }
 
@@ -658,6 +702,11 @@ function roci_submission_bulk_actions( $actions ) {
     unset( $actions['edit'] );
     $actions['roci_mark_read'] = __( 'Mark as read', 'rocinante' );
     $actions['roci_mark_unread'] = __( 'Mark as unread', 'rocinante' ); // 1.8.0
+
+    // 1.10.0 (handled in forms-tools.php).
+    $actions['roci_handled']   = __( 'Mark as handled', 'rocinante' );
+    $actions['roci_unhandled'] = __( 'Mark as not handled', 'rocinante' );
+    $actions['roci_resend']    = __( 'Resend email', 'rocinante' );
 
     // 8.16.0 (handled in forms-review.php; each skips rows it does not apply to).
     $actions['roci_release'] = __( 'Release', 'rocinante' );
@@ -677,7 +726,7 @@ function roci_submission_handle_bulk( $redirect, $action, $ids ) {
     }
 
     foreach ( (array) $ids as $id ) {
-        if ( current_user_can( 'edit_post', $id ) ) {
+        if ( roci_submissions_can( (int) $id ) ) {
             roci_submission_mark( (int) $id, 'roci_mark_read' === $action );
         }
     }
@@ -772,7 +821,7 @@ function roci_submission_read_all_question( $form, $ids, $back ) {
  * the question was asked ("upto") stays unread: nobody has seen it.
  */
 function roci_submission_read_all_action() {
-    if ( ! current_user_can( 'manage_options' ) ) {
+    if ( ! roci_submissions_can() ) {
         wp_die( esc_html__( 'You cannot change submissions.', 'rocinante' ), 403 );
     }
 
@@ -969,7 +1018,7 @@ function roci_submission_admin_notices() {
                 number_format_i18n( $blocked['counts']['flagged'] )
             ) )
                 // 8.16.0: zero the totals and restart the date (nonced, manage_options).
-                . ( current_user_can( 'manage_options' ) ? ' <a href="' . esc_url( roci_forms_reset_blocked_url() ) . '">' . esc_html__( 'Reset counters', 'rocinante' ) . '</a>' : '' )
+                . ( roci_submissions_can() ? ' <a href="' . esc_url( roci_forms_reset_blocked_url() ) . '">' . esc_html__( 'Reset counters', 'rocinante' ) . '</a>' : '' )
                 . '</p></div>';
         }
     }

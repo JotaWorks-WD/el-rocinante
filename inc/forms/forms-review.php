@@ -43,8 +43,14 @@
  * 1.4.0 (8.39.0) — a released submission is mailed without the fields that were not
  * shown: they have a rule (show_if) and no stored row.
  *
+ * 1.5.0 (8.41.0) — a submission is mailed from its STORED answers (roci_submission_form()):
+ * a field deleted since is in the email, one added since is not, labels read as they did.
+ * A form that is switched off keeps its own recipients; one that was deleted has none, and
+ * the site's default address is no longer used for it. The views keep the Form filter; the
+ * Not handled view.
+ *
  * File:    inc/forms/forms-review.php
- * Version: 1.4.0
+ * Version: 1.5.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -104,89 +110,64 @@ function roci_submission_values( $post_id ) {
 /**
  * roci_submission_form()
  *
- * The form a submission came from: the registered one, or — if the site no
- * longer declares it — a stand-in built from the stored labels, so a release
- * can still be mailed (no auto-reply, the default recipient and subject).
+ * The form a submission came from, with the fields AS THEY WERE SENT (1.5.0): the stored rows
+ * in their order, their labels and their texts. Recipients, subject and auto-reply are
+ * today's, also for a form that is switched off or in the trash. A field of today's form
+ * without a stored row (added since, or not shown to the visitor) is marked skipped: no email
+ * prints it.
+ *
+ * A form that no longer exists gives a stand-in with 'gone' => true: no recipient, no
+ * auto-reply, the id as its name.
  *
  * @param  int $post_id
  * @return array
  */
 function roci_submission_form( $post_id ) {
     $form_id = (string) get_post_meta( $post_id, '_roci_form_id', true );
-    $form    = roci_get_form( $form_id );
+    $known   = roci_submission_known_form( $form_id );
+    $today   = $known ? $known['fields'] : array();
+    $rows    = array_filter( (array) get_post_meta( $post_id, '_roci_form_values', true ), 'is_array' );
+    $fields  = array();
 
-    if ( $form ) {
-        // 1.2.0: the answers as they read when they were sent, not as today's form
-        // words them.
-        $rows = (array) get_post_meta( $post_id, '_roci_form_values', true );
-        foreach ( $rows as $id => $row ) {
-            if ( isset( $form['fields'][ $id ] ) && is_array( $row ) && isset( $row['display'] ) ) {
-                $form['fields'][ $id ]['shown'] = (string) $row['display'];
-            }
+    foreach ( $rows as $id => $row ) {
+        $value = isset( $row['value'] ) ? (string) $row['value'] : '';
+        $field = isset( $today[ $id ] ) ? $today[ $id ] : array( 'id' => (string) $id, 'type' => 'text', 'options' => array() );
+
+        if ( false !== strpos( $value, "\n" ) ) {
+            $field['type'] = 'textarea';
+        } elseif ( ! isset( $today[ $id ] ) && isset( $row['display'] ) ) {
+            $field['type'] = 'radio'; // 8.33.0: a choice or a date, whichever it was.
+        } elseif ( '' !== $value && ! isset( $row['display'] ) && in_array( $field['type'], array( 'select', 'radio', 'checkbox', 'date' ), true ) && ! isset( $field['options'][ $value ] ) ) {
+            $field['type'] = 'text'; // It was typed: the field became a choice later.
         }
-        // 1.4.0: every field that was shown has a row, an empty one too.
-        foreach ( $form['fields'] as $id => $field ) {
-            if ( ! empty( $field['show_if'] ) && ! isset( $rows[ $id ] ) ) {
-                $form['fields'][ $id ]['skipped'] = true;
-            }
-        }
 
-        return $form;
-    }
-
-    $fields = array();
-    foreach ( (array) get_post_meta( $post_id, '_roci_form_values', true ) as $id => $row ) {
-        $value         = is_array( $row ) && isset( $row['value'] ) ? (string) $row['value'] : '';
         $fields[ $id ] = array(
-            'id'      => (string) $id,
-            'type'    => false !== strpos( $value, "\n" ) ? 'textarea' : 'text',
-            'label'   => is_array( $row ) && isset( $row['label'] ) ? (string) $row['label'] : (string) $id,
+            'label'   => isset( $row['label'] ) ? (string) $row['label'] : (string) $id,
             'role'    => '',
-            'options' => array(),
-        );
+            'show_if' => array(),
+            'shown'   => roci_submission_answer( $row, isset( $today[ $id ] ) ? $today[ $id ] : null ),
+        ) + $field;
+    }
 
-        // 8.33.0: a stored choice or date keeps its readable text.
-        if ( is_array( $row ) && isset( $row['display'] ) && '' !== $value ) {
-            $fields[ $id ]['type']    = 'radio';
-            $fields[ $id ]['options'] = array( $value => (string) $row['display'] );
+    $roles = roci_submission_roles( $post_id, $known ? $known['roles'] : array() );
+    foreach ( $roles as $role => $id ) {
+        $fields[ $id ]['role'] = $role;
+        if ( 'email' === $role ) {
+            $fields[ $id ]['type'] = 'email';
         }
     }
 
-    // The role values are stored on their own keys: hand them back to the
-    // fields whose value matches, so Reply-To and the subject's name work.
-    foreach ( array( 'name' => '_roci_form_name', 'email' => '_roci_form_email', 'site' => '_roci_form_site' ) as $role => $key ) {
-        $stored = (string) get_post_meta( $post_id, $key, true );
-        foreach ( (array) get_post_meta( $post_id, '_roci_form_values', true ) as $id => $row ) {
-            if ( '' !== $stored && is_array( $row ) && isset( $row['value'] ) && (string) $row['value'] === $stored && '' === $fields[ $id ]['role'] ) {
-                $fields[ $id ]['role'] = $role;
-                break;
-            }
-        }
+    foreach ( array_diff_key( $today, $fields ) as $id => $field ) {
+        $fields[ $id ] = array( 'skipped' => true, 'role' => '' ) + $field;
     }
 
-    // 8.33.0: a first and a last name are stored joined on _roci_form_name.
-    $name = (string) get_post_meta( $post_id, '_roci_form_name', true );
-    if ( '' !== $name && ! in_array( 'name', wp_list_pluck( $fields, 'role' ), true ) ) {
-        $stored = roci_submission_values( $post_id );
-        $ids    = array_keys( $stored );
-        foreach ( $ids as $i => $id ) {
-            if ( isset( $ids[ $i + 1 ] ) && $stored[ $id ] . ' ' . $stored[ $ids[ $i + 1 ] ] === $name ) {
-                $fields[ $id ]['role']              = 'first_name';
-                $fields[ $ids[ $i + 1 ] ]['role'] = 'last_name';
-                break;
-            }
-        }
-    }
-
-    $roles = array();
-    foreach ( $fields as $id => $field ) {
-        if ( '' !== $field['role'] ) {
-            $roles[ $field['role'] ] = $id;
-        }
+    if ( $known ) {
+        return array( 'fields' => $fields, 'roles' => $roles ) + $known;
     }
 
     return array(
         'id'                 => $form_id,
+        'gone'               => true,
         'label'              => '' !== $form_id ? $form_id : __( 'Form', 'rocinante' ),
         'fields'             => $fields,
         'roles'              => $roles,
@@ -199,6 +180,57 @@ function roci_submission_form( $post_id ) {
         'autoreply_body'     => '',
         'autoreply_variants' => array(),
     );
+}
+
+/**
+ * roci_submission_roles()
+ *
+ * (internal, 1.5.0) Which stored answer is the visitor's name, email and site. Their values
+ * are stored on their own keys, so the answer that equals one has the role: the field that
+ * has it today when it fits, else the first that does. A first and a last name are stored
+ * joined.
+ *
+ * @param  int   $post_id
+ * @param  array $today The form's present roles: role => field id.
+ * @return array<string, string> role => field id, only of stored answers.
+ */
+function roci_submission_roles( $post_id, $today ) {
+    $values = roci_submission_values( $post_id );
+    $ids    = array_keys( $values );
+    $roles  = array();
+    $name   = (string) get_post_meta( $post_id, '_roci_form_name', true );
+
+    if ( '' !== $name && ! isset( $today['name'] ) && isset( $today['first_name'], $values[ $today['first_name'] ] ) ) {
+        $last = isset( $today['last_name'], $values[ $today['last_name'] ] ) ? $today['last_name'] : '';
+        if ( $name === trim( $values[ $today['first_name'] ] . ' ' . ( '' !== $last ? $values[ $last ] : '' ) ) ) {
+            $roles = array( 'first_name' => $today['first_name'] ) + ( '' !== $last ? array( 'last_name' => $last ) : array() );
+        }
+    }
+
+    foreach ( array( 'name' => '_roci_form_name', 'email' => '_roci_form_email', 'site' => '_roci_form_site' ) as $role => $key ) {
+        $stored = (string) get_post_meta( $post_id, $key, true );
+        if ( '' === $stored || ( 'name' === $role && $roles ) ) {
+            continue;
+        }
+        foreach ( isset( $today[ $role ] ) ? array_merge( array( $today[ $role ] ), $ids ) : $ids as $id ) {
+            if ( isset( $values[ $id ] ) && $values[ $id ] === $stored && ! in_array( $id, $roles, true ) ) {
+                $roles[ $role ] = $id;
+                break;
+            }
+        }
+    }
+
+    if ( '' !== $name && ! isset( $roles['name'] ) && ! isset( $roles['first_name'] ) ) {
+        foreach ( $ids as $i => $id ) {
+            if ( isset( $ids[ $i + 1 ] ) && $values[ $id ] . ' ' . $values[ $ids[ $i + 1 ] ] === $name ) {
+                $roles['first_name'] = $id;
+                $roles['last_name']  = $ids[ $i + 1 ];
+                break;
+            }
+        }
+    }
+
+    return $roles;
 }
 
 /**
@@ -354,7 +386,7 @@ function roci_submission_not_spam( $post_id ) {
 function roci_submission_review_do( $action, $post_id ) {
     $post_id = (int) $post_id;
 
-    if ( ! $post_id || 'roci_submission' !== get_post_type( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
+    if ( ! $post_id || ! roci_submissions_can( $post_id ) ) {
         return false;
     }
 
@@ -388,17 +420,37 @@ function roci_submission_review_action() {
 
     check_admin_referer( 'roci_submission_' . $action . '_' . $post_id );
 
-    if ( ! $post_id || 'roci_submission' !== get_post_type( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
+    if ( ! $post_id || ! roci_submissions_can( $post_id ) ) {
         wp_die( esc_html__( 'You cannot change this submission.', 'rocinante' ) );
     }
 
     $done = roci_submission_review_do( $action, $post_id ) ? 1 : 0;
 
     $back = wp_get_referer() ? wp_get_referer() : admin_url( 'edit.php?post_type=roci_submission' );
-    wp_safe_redirect( add_query_arg( array( 'roci_reviewed' => $done, 'roci_did' => $action ), remove_query_arg( array( 'roci_reviewed', 'roci_did' ), $back ) ) );
+    wp_safe_redirect( roci_submission_review_back( $back, $action, $done ? array( $post_id ) : array() ) );
     exit;
 }
 add_action( 'admin_post_roci_submission_review', 'roci_submission_review_action' );
+
+/**
+ * (internal, 1.5.0) Where to go after a review action, with what it did: how many changed
+ * and, of the released ones, how many could not be mailed.
+ *
+ * @param  string $url
+ * @param  string $action
+ * @param  int[]  $done The submissions it changed.
+ * @return string
+ */
+function roci_submission_review_back( $url, $action, $done ) {
+    $unsent = 'release' !== $action ? array() : array_filter( $done, function ( $id ) {
+        return 'failed' === roci_submission_mail_state( $id )['state'];
+    } );
+
+    return add_query_arg(
+        array( 'roci_reviewed' => count( $done ), 'roci_did' => $action ) + ( $unsent ? array( 'roci_unsent' => count( $unsent ) ) : array() ),
+        remove_query_arg( array( 'roci_reviewed', 'roci_did', 'roci_unsent', 'roci_tool', 'roci_n', 'roci_failed', 'roci_refused' ), $url )
+    );
+}
 
 /**
  * The three as bulk actions (core has checked the bulk-posts nonce; the
@@ -416,14 +468,14 @@ function roci_submission_review_bulk( $redirect, $action, $ids ) {
         return $redirect;
     }
 
-    $done = 0;
+    $done = array();
     foreach ( (array) $ids as $id ) {
         if ( roci_submission_review_do( $map[ $action ], (int) $id ) ) {
-            $done++;
+            $done[] = (int) $id;
         }
     }
 
-    return add_query_arg( array( 'roci_reviewed' => $done, 'roci_did' => $map[ $action ] ), remove_query_arg( array( 'roci_reviewed', 'roci_did' ), $redirect ) );
+    return roci_submission_review_back( $redirect, $map[ $action ], $done );
 }
 add_filter( 'handle_bulk_actions-edit-roci_submission', 'roci_submission_review_bulk', 10, 3 );
 
@@ -455,6 +507,17 @@ function roci_submission_review_notice() {
     $class = $n ? 'notice-success' : 'notice-warning';
     $text  = $n ? sprintf( $texts[ $action ], number_format_i18n( $n ) ) : __( 'Nothing changed: only held submissions can be released or marked as spam, and only spam can be moved back.', 'rocinante' );
 
+    $unsent = isset( $_GET['roci_unsent'] ) ? absint( $_GET['roci_unsent'] ) : 0;
+    if ( $unsent && 'release' === $action ) {
+        $class = 'notice-warning';
+        $text  = sprintf(
+            /* translators: 1: number of submissions released, 2: how many of them were not emailed. */
+            _n( '%1$s submission released. Not emailed: %2$s. The Mail column says why; "Send again" on the submission can use another address.', '%1$s submissions released. Not emailed: %2$s. The Mail column says why; "Send again" on a submission can use another address.', $n, 'rocinante' ),
+            number_format_i18n( $n ),
+            number_format_i18n( $unsent )
+        );
+    }
+
     echo '<div class="notice ' . esc_attr( $class ) . ' is-dismissible"><p>' . esc_html( $text ) . '</p></div>';
 }
 add_action( 'admin_notices', 'roci_submission_review_notice' );
@@ -479,6 +542,12 @@ function roci_submission_view_meta_query( $view ) {
             return array( 'key' => '_roci_form_status', 'value' => 'held' );
         case 'unread':
             return array( 'key' => '_roci_form_status', 'value' => 'new' );
+        case 'unhandled': // 1.5.0: passed, without the mark.
+            return array(
+                'relation' => 'AND',
+                array( 'key' => '_roci_form_status', 'value' => array( 'new', 'read' ), 'compare' => 'IN' ),
+                array( 'key' => '_roci_handled', 'compare' => 'NOT EXISTS' ),
+            );
         case 'passed':
             return array( 'key' => '_roci_form_status', 'value' => array( 'new', 'read' ), 'compare' => 'IN' );
         case 'spam':
@@ -517,11 +586,39 @@ function roci_submission_counts() {
 /** (1.2.0) Count again next time. */
 function roci_submission_counts_clear() {
     delete_transient( 'roci_submission_counts' );
+    delete_transient( 'roci_submission_handled' );
+}
+
+/**
+ * roci_submission_unhandled_count()
+ *
+ * (1.5.0) Submissions in the Not handled view: the passed ones less the marked ones, which
+ * are counted by a query of their own, for the list only.
+ *
+ * @param  string|null $form Of one form only.
+ * @return int
+ */
+function roci_submission_unhandled_count( $form = null ) {
+    global $wpdb;
+
+    $handled = get_transient( 'roci_submission_handled' );
+
+    if ( ! is_array( $handled ) ) {
+        $handled = array();
+        foreach ( (array) $wpdb->get_results( "SELECT f.meta_value AS form, COUNT(DISTINCT p.ID) AS n FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} h ON h.post_id = p.ID AND h.meta_key = '_roci_handled' INNER JOIN {$wpdb->postmeta} f ON f.post_id = p.ID AND f.meta_key = '_roci_form_id' INNER JOIN {$wpdb->postmeta} s ON s.post_id = p.ID AND s.meta_key = '_roci_form_status' WHERE p.post_type = 'roci_submission' AND p.post_status = 'publish' AND s.meta_value IN ( 'new', 'read' ) GROUP BY f.meta_value" ) as $row ) {
+            $handled[ (string) $row->form ] = (int) $row->n;
+        }
+        set_transient( 'roci_submission_handled', $handled, HOUR_IN_SECONDS );
+    }
+
+    $marked = null === $form ? array_sum( $handled ) : ( isset( $handled[ $form ] ) ? $handled[ $form ] : 0 );
+
+    return max( 0, roci_submission_count( 'passed', $form ) - $marked );
 }
 
 /** (internal, 1.2.0) On added / updated / deleted_post_meta: a status changed. */
 function roci_submission_counts_on_meta( $meta_id, $post_id, $key ) {
-    if ( '_roci_form_status' === $key || '_roci_form_id' === $key ) {
+    if ( in_array( $key, array( '_roci_form_status', '_roci_form_id', '_roci_handled' ), true ) ) {
         roci_submission_counts_clear();
     }
 }
@@ -587,27 +684,32 @@ function roci_submissions_waiting() {
 /**
  * roci_submission_current_view()
  *
- * @return string all | unread | flagged | passed | spam
+ * @return string all | unread | unhandled | flagged | passed | spam
  */
 function roci_submission_current_view() {
     $view = isset( $_GET['roci_view'] ) ? sanitize_key( wp_unslash( $_GET['roci_view'] ) ) : 'all';
 
-    return in_array( $view, array( 'unread', 'flagged', 'passed', 'spam' ), true ) ? $view : 'all';
+    return in_array( $view, array( 'unread', 'unhandled', 'flagged', 'passed', 'spam' ), true ) ? $view : 'all';
 }
 
 /**
  * The views above the list: All | Unread (1.2.0) | Flagged (held) | Passed | Spam (+ core's
- * Trash link when there is one).
+ * Trash link when there is one). 1.5.0: Not handled; a list filtered to one form stays
+ * filtered, and the numbers are that form's.
  *
  * @param  array $views
  * @return array
  */
 function roci_submission_views( $views ) {
     $trash   = isset( $views['trash'] ) ? $views['trash'] : '';
+    $form    = roci_submission_list_form();
+    $filter  = '' !== $form ? '&roci_form=' . $form : '';
+    $of      = '' !== $form ? $form : null;
     $current = isset( $_GET['post_status'] ) && 'trash' === $_GET['post_status'] ? '' : roci_submission_current_view();
     $labels  = array(
         'all'     => __( 'All', 'rocinante' ),
         'unread'  => __( 'Unread', 'rocinante' ),
+        'unhandled' => __( 'Not handled', 'rocinante' ),
         'flagged' => __( 'Flagged (held)', 'rocinante' ),
         'passed'  => __( 'Passed', 'rocinante' ),
         'spam'    => __( 'Spam', 'rocinante' ),
@@ -615,12 +717,17 @@ function roci_submission_views( $views ) {
     $out     = array();
 
     foreach ( $labels as $view => $label ) {
-        $url  = admin_url( 'edit.php?post_type=roci_submission' . ( 'all' === $view ? '' : '&roci_view=' . $view ) );
+        $url  = admin_url( 'edit.php?post_type=roci_submission' . ( 'all' === $view ? '' : '&roci_view=' . $view ) . $filter );
+        $n    = 'unhandled' === $view ? roci_submission_unhandled_count( $of ) : roci_submission_count( $view, $of );
         $attr = $view === $current ? ' class="current" aria-current="page"' : '';
 
-        $out[ 'roci_' . $view ] = '<a href="' . esc_url( $url ) . '"' . $attr . '>' . esc_html( $label ) . ' <span class="count">(' . esc_html( number_format_i18n( roci_submission_count( $view ) ) ) . ')</span></a>';
+        $out[ 'roci_' . $view ] = '<a href="' . esc_url( $url ) . '"' . $attr . '>' . esc_html( $label ) . ' <span class="count">(' . esc_html( number_format_i18n( $n ) ) . ')</span></a>';
     }
 
+    if ( '' !== $trash && '' !== $form ) {
+        $n     = count( get_posts( array( 'post_type' => 'roci_submission', 'post_status' => 'trash', 'numberposts' => -1, 'fields' => 'ids', 'suppress_filters' => true, 'meta_query' => array( array( 'key' => '_roci_form_id', 'value' => $form ) ) ) ) );
+        $trash = $n || '' === $current ? '<a href="' . esc_url( admin_url( 'edit.php?post_status=trash&post_type=roci_submission' . $filter ) ) . '"' . ( '' === $current ? ' class="current" aria-current="page"' : '' ) . '>' . esc_html__( 'Trash', 'rocinante' ) . ' <span class="count">(' . esc_html( number_format_i18n( $n ) ) . ')</span></a>' : '';
+    }
     if ( '' !== $trash ) {
         $out['trash'] = $trash;
     }
@@ -636,7 +743,7 @@ add_filter( 'views_edit-roci_submission', 'roci_submission_views' );
 function roci_submission_menu_bubble() {
     global $menu, $submenu;
 
-    if ( ! roci_forms_enabled() || ! current_user_can( 'manage_options' ) || ! is_array( $menu ) ) {
+    if ( ! roci_forms_enabled() || ! roci_submissions_can() || ! is_array( $menu ) ) {
         return;
     }
 
@@ -696,7 +803,7 @@ function roci_forms_reset_blocked_url() {
 function roci_forms_reset_blocked_action() {
     check_admin_referer( 'roci_forms_reset_blocked' );
 
-    if ( ! current_user_can( 'manage_options' ) ) {
+    if ( ! roci_submissions_can() ) {
         wp_die( esc_html__( 'You cannot reset these counters.', 'rocinante' ) );
     }
 

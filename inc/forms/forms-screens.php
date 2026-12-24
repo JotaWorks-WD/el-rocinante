@@ -35,7 +35,7 @@
  * (roci_form_screen_rule()); the read-only screen of a form in code shows its rules.
  *
  * File:    inc/forms/forms-screens.php
- * Version: 1.4.0
+ * Version: 1.4.1
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -383,7 +383,7 @@ function roci_forms_list_row( $id, $label, $post_id, $status, $stats ) {
         <td><?php echo esc_html( $post_id ? __( 'Here', 'rocinante' ) : __( 'The theme\'s code', 'rocinante' ) ); ?></td>
         <td><?php echo esc_html( 'publish' !== $status ? __( 'Draft', 'rocinante' ) : ( $idle ? __( 'Not in use', 'rocinante' ) : __( 'Live', 'rocinante' ) ) ); ?></td>
         <td>
-            <?php if ( $count && current_user_can( 'manage_options' ) ) : ?>
+            <?php if ( $count && roci_submissions_can() ) : ?>
                 <a href="<?php echo esc_url( admin_url( 'edit.php?post_type=roci_submission&roci_form=' . rawurlencode( $id ) ) ); ?>"><?php echo esc_html( number_format_i18n( $count ) ); ?><span class="screen-reader-text"> <?php echo esc_html( $label ); ?></span></a>
             <?php else : ?>
                 <?php echo esc_html( number_format_i18n( $count ) ); ?>

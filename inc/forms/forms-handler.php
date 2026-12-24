@@ -159,8 +159,11 @@
  * (roci_form_mark_skipped()): no line in the notification, no row in the submission.
  * An answer is empty only when nothing is left of it: "0" is an answer.
  *
+ * 1.13.0 (8.41.0) — roci_form_notification() builds the business email, so sending one again
+ * (forms-tools.php) uses the same; a form that was deleted has no recipient.
+ *
  * File:    inc/forms/forms-handler.php
- * Version: 1.12.0
+ * Version: 1.13.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -954,6 +957,9 @@ function roci_form_role_value( $form, $values, $role ) {
  * Business email → admin_email), then roci_form_recipient. array() when nothing
  * valid is set.
  *
+ * 1.13.0: a deleted form ('gone', roci_submission_form()) has only what the filter gives:
+ * nobody chose the site's default address for it.
+ *
  * @param  array $form
  * @param  array $values field id => value, for the filter.
  * @return string[]
@@ -961,7 +967,7 @@ function roci_form_role_value( $form, $values, $role ) {
 function roci_form_recipients( $form, $values = array() ) {
     $to = implode( ', ', roci_forms_address_list( $form['recipient'] ) );
 
-    if ( '' === $to ) {
+    if ( '' === $to && empty( $form['gone'] ) ) {
         $to = roci_mail_recipient();
     }
 
@@ -1009,6 +1015,20 @@ function roci_form_header_name( $name ) {
 }
 
 /**
+ * roci_form_no_recipient_text()
+ *
+ * (1.13.0) Why a form's notification has nowhere to go.
+ *
+ * @param  array $form
+ * @return string
+ */
+function roci_form_no_recipient_text( $form ) {
+    return ! empty( $form['gone'] )
+        ? __( 'Its form was deleted, so it has no address: type one under "Send again".', 'rocinante' )
+        : __( 'No valid recipient address (Theme Settings → Mail).', 'rocinante' );
+}
+
+/**
  * roci_send_form_notification()
  *
  * The plain-text email to the business: every field (1.12.0: that was shown), the page it came from,
@@ -1033,13 +1053,43 @@ function roci_form_header_name( $name ) {
  * @return bool  Whether wp_mail() accepted it (false with no valid recipient).
  */
 function roci_send_form_notification( $form, $values, $post_id, $held, $reasons = null ) {
+    $mail = roci_form_notification( $form, $values, $post_id, $held, $reasons );
+
+    if ( ! $mail['to'] ) {
+        roci_form_record_mail( $post_id, false, roci_form_no_recipient_text( $form ) );
+        return false;
+    }
+
+    $result = roci_mail_send_capturing( 1 === count( $mail['to'] ) ? $mail['to'][0] : $mail['to'], $mail['subject'], $mail['body'], $mail['headers'] );
+
+    roci_form_record_mail( $post_id, $result['ok'], $result['error'] );
+
+    return $result['ok'];
+}
+
+/**
+ * roci_form_notification()
+ *
+ * (1.13.0) The email roci_send_form_notification() describes, built and not sent.
+ *
+ * @param  array      $form
+ * @param  array      $values
+ * @param  int        $post_id
+ * @param  bool       $held
+ * @param  array|null $reasons
+ * @param  array|null $again   When it is sent again: 'to' => '' for the form's recipients and
+ *                             their copies, or the one address that replaces them all.
+ * @return array{to: string[], subject: string, body: string, headers: string[]} An empty
+ *                             'to': there is nobody to send it to.
+ */
+function roci_form_notification( $form, $values, $post_id, $held, $reasons = null, $again = null ) {
     $no_js   = $held && ( null === $reasons || in_array( 'no_js', (array) $reasons, true ) );
     $flagged = $held ? array_values( array_diff( (array) $reasons, array( 'no_js' ) ) ) : array();
-    $to = roci_form_recipients( $form, $values );
+    $only    = $again && '' !== $again['to'];
+    $to      = $only ? array( $again['to'] ) : roci_form_recipients( $form, $values );
 
     if ( ! $to ) {
-        roci_form_record_mail( $post_id, false, __( 'No valid recipient address (Theme Settings → Mail).', 'rocinante' ) );
-        return false;
+        return array( 'to' => array(), 'subject' => '', 'body' => '', 'headers' => array() );
     }
 
     $site  = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
@@ -1062,9 +1112,18 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
         $subject = __( '[Flagged]', 'rocinante' ) . ' ' . $subject;
     }
 
+    if ( $again ) {
+        $subject = __( '[Resent]', 'rocinante' ) . ' ' . $subject;
+    }
+
     $subject = roci_forms_one_line( $subject ); // 1.11.0: with tags or not, whatever the filter returned.
 
     $lines = array();
+    if ( $again ) {
+        /* translators: %s: date and time. */
+        $lines[] = sprintf( __( 'Sent again. This is not a new message: it first arrived on %s.', 'rocinante' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) get_post_time( 'U', true, $post_id ) ) );
+        $lines[] = '';
+    }
     foreach ( $form['fields'] as $id => $field ) {
         if ( ! empty( $field['skipped'] ) ) {
             continue;
@@ -1097,7 +1156,7 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
 
     // 1.10.0: copies, never to an address already on the message.
     $seen = array_map( 'strtolower', $to );
-    foreach ( array( 'cc' => 'Cc', 'bcc' => 'Bcc' ) as $key => $header ) {
+    foreach ( $only ? array() : array( 'cc' => 'Cc', 'bcc' => 'Bcc' ) as $key => $header ) {
         foreach ( roci_forms_address_list( isset( $form[ $key ] ) ? $form[ $key ] : '' ) as $address ) {
             if ( ! in_array( strtolower( $address ), $seen, true ) ) {
                 $seen[]    = strtolower( $address );
@@ -1106,11 +1165,7 @@ function roci_send_form_notification( $form, $values, $post_id, $held, $reasons 
         }
     }
 
-    $result = roci_mail_send_capturing( 1 === count( $to ) ? $to[0] : $to, $subject, implode( "\n", $lines ), $headers );
-
-    roci_form_record_mail( $post_id, $result['ok'], $result['error'] );
-
-    return $result['ok'];
+    return array( 'to' => $to, 'subject' => $subject, 'body' => implode( "\n", $lines ), 'headers' => $headers );
 }
 
 /**

@@ -98,9 +98,11 @@
  *
  * 1.9.1 (8.38.4) — requires forms-import-code-cli.php under WP-CLI.
  *
+ * 1.10.0 (8.41.0) — requires forms-tools.php (send again, notes, handled).
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.9.1
- * Updated: 2026-12-23
+ * Version: 1.10.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -297,6 +299,7 @@ require_once get_template_directory() . '/inc/forms/forms-rest.php';
 require_once get_template_directory() . '/inc/forms/forms-autoreply.php';
 require_once get_template_directory() . '/inc/forms/forms-cpt.php';
 require_once get_template_directory() . '/inc/forms/forms-review.php';
+require_once get_template_directory() . '/inc/forms/forms-tools.php';
 require_once get_template_directory() . '/inc/forms/forms-held-alert.php';
 require_once get_template_directory() . '/inc/forms/forms-privacy.php';
 

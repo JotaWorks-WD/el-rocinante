@@ -16,8 +16,8 @@
  * 1.0.1 (8.38.2) — the empty state names the Forms menu.
  *
  * File:    inc/forms/forms-dashboard.php
- * Version: 1.0.1
- * Updated: 2026-12-23
+ * Version: 1.0.2
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
 
 /** On wp_dashboard_setup. */
 function roci_forms_dashboard() {
-    if ( roci_forms_enabled() && current_user_can( 'manage_options' ) ) {
+    if ( roci_forms_enabled() && roci_submissions_can() ) {
         wp_add_dashboard_widget( 'roci_forms_widget', __( 'Forms', 'rocinante' ), 'roci_forms_widget' );
     }
 }

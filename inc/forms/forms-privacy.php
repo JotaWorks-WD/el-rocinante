@@ -33,9 +33,11 @@
  *
  * 1.3.3 (8.38.0) — the export shows an older drop-down answer as text too.
  *
+ * 1.4.0 (8.41.0) — the export includes the notes on a submission (forms-tools.php).
+ *
  * File:    inc/forms/forms-privacy.php
- * Version: 1.3.3
- * Updated: 2026-12-23
+ * Version: 1.4.0
+ * Updated: 2026-12-24
  *
  * @package ElRocinante
  */
@@ -216,6 +218,14 @@ function roci_forms_export_personal_data( $email, $page = 1 ) {
             $items[] = array(
                 'name'  => isset( $row['label'] ) ? (string) $row['label'] : '',
                 'value' => roci_submission_answer( $row, isset( $form['fields'][ $field ] ) ? $form['fields'][ $field ] : null ), // As it read: 8.33.0, 8.38.0
+            );
+        }
+
+        foreach ( roci_submission_notes( $id ) as $note ) {
+            $items[] = array(
+                /* translators: %s: date. */
+                'name'  => sprintf( __( 'Our note, %s', 'rocinante' ), wp_date( get_option( 'date_format' ), (int) $note['time'] ) ),
+                'value' => (string) $note['text'],
             );
         }
 
