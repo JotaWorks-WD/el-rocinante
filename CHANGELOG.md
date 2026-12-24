@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.42.0] — 2026-12-24
+
+**FEAT: find submissions by what is in them and by date, and download them as a spreadsheet.**
+
+**In plain English (2026-12-24):** Submissions can now be searched, filtered by date and downloaded as a spreadsheet.
+
+**Child action:** None.
+
+MINOR. The Submissions screens only. Nothing changes for visitors or in any email.
+
+- **Search:** the search box on Submissions finds a name, an email address, the text of any answer, a note, and a phone number however it is typed. The labels of a form's questions are not searched, so "hotel" does not find every submission of a form that asks for one.
+- **Older submissions** join the search 200 a day. `wp roci forms index-submissions` adds them all at once (`--dry-run` only counts). Until then they are found by name, as before, and the screen says how many are left.
+- **Dates:** From and To replace the list of months, and work together with the form, the views and the search. The numbers beside the views follow.
+- **Download CSV:** exactly the submissions listed, on every page. One form gives one column per question; all forms together give one "Answers" column. Spam is only in the file from the Spam view. A value that starts with =, +, - or @ gets an apostrophe in front, so a spreadsheet cannot run it as a formula; phone numbers such as +506… show it. Nothing is left on the server.
+- **Notes:** a single note can be deleted by its author or an administrator, after a question. The submission says who deleted one, and when.
+- **"Mark all as read"** is not offered while a search or a date narrows the list, because it would mark more than is shown.
+
+---
+
 ## [8.41.0] — 2026-12-24
 
 **FEAT/FIX: send a submission's emails again, private notes, a Handled mark, and emails built from what the visitor really sent.**

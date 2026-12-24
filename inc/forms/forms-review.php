@@ -49,8 +49,10 @@
  * the site's default address is no longer used for it. The views keep the Form filter; the
  * Not handled view.
  *
+ * 1.6.0 (8.42.0) — the views keep the search and the dates too, with numbers to match.
+ *
  * File:    inc/forms/forms-review.php
- * Version: 1.5.0
+ * Version: 1.6.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -695,7 +697,7 @@ function roci_submission_current_view() {
 /**
  * The views above the list: All | Unread (1.2.0) | Flagged (held) | Passed | Spam (+ core's
  * Trash link when there is one). 1.5.0: Not handled; a list filtered to one form stays
- * filtered, and the numbers are that form's.
+ * filtered, and the numbers are that form's. 1.6.0: a search and dates stay too.
  *
  * @param  array $views
  * @return array
@@ -703,7 +705,9 @@ function roci_submission_current_view() {
 function roci_submission_views( $views ) {
     $trash   = isset( $views['trash'] ) ? $views['trash'] : '';
     $form    = roci_submission_list_form();
-    $filter  = '' !== $form ? '&roci_form=' . $form : '';
+    $filter  = roci_submission_list_filter();
+    $filter  = $filter ? '&' . http_build_query( $filter, '', '&' ) : '';
+    $narrow  = roci_submission_list_narrowed();
     $of      = '' !== $form ? $form : null;
     $current = isset( $_GET['post_status'] ) && 'trash' === $_GET['post_status'] ? '' : roci_submission_current_view();
     $labels  = array(
@@ -718,14 +722,18 @@ function roci_submission_views( $views ) {
 
     foreach ( $labels as $view => $label ) {
         $url  = admin_url( 'edit.php?post_type=roci_submission' . ( 'all' === $view ? '' : '&roci_view=' . $view ) . $filter );
-        $n    = 'unhandled' === $view ? roci_submission_unhandled_count( $of ) : roci_submission_count( $view, $of );
+        if ( $narrow ) {
+            $n = count( roci_submission_list_ids( $view ) );
+        } else {
+            $n = 'unhandled' === $view ? roci_submission_unhandled_count( $of ) : roci_submission_count( $view, $of );
+        }
         $attr = $view === $current ? ' class="current" aria-current="page"' : '';
 
         $out[ 'roci_' . $view ] = '<a href="' . esc_url( $url ) . '"' . $attr . '>' . esc_html( $label ) . ' <span class="count">(' . esc_html( number_format_i18n( $n ) ) . ')</span></a>';
     }
 
-    if ( '' !== $trash && '' !== $form ) {
-        $n     = count( get_posts( array( 'post_type' => 'roci_submission', 'post_status' => 'trash', 'numberposts' => -1, 'fields' => 'ids', 'suppress_filters' => true, 'meta_query' => array( array( 'key' => '_roci_form_id', 'value' => $form ) ) ) ) );
+    if ( '' !== $trash && '' !== $filter ) {
+        $n     = count( roci_submission_list_ids( null, 'trash' ) );
         $trash = $n || '' === $current ? '<a href="' . esc_url( admin_url( 'edit.php?post_status=trash&post_type=roci_submission' . $filter ) ) . '"' . ( '' === $current ? ' class="current" aria-current="page"' : '' ) . '>' . esc_html__( 'Trash', 'rocinante' ) . ' <span class="count">(' . esc_html( number_format_i18n( $n ) ) . ')</span></a>' : '';
     }
     if ( '' !== $trash ) {

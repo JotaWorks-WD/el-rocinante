@@ -100,8 +100,10 @@
  *
  * 1.10.0 (8.41.0) — requires forms-tools.php (send again, notes, handled).
  *
+ * 1.11.0 (8.42.0) — requires forms-search.php, forms-export.php and forms-index-cli.php.
+ *
  * File:    inc/forms/forms-loader.php
- * Version: 1.10.0
+ * Version: 1.11.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -300,6 +302,7 @@ require_once get_template_directory() . '/inc/forms/forms-autoreply.php';
 require_once get_template_directory() . '/inc/forms/forms-cpt.php';
 require_once get_template_directory() . '/inc/forms/forms-review.php';
 require_once get_template_directory() . '/inc/forms/forms-tools.php';
+require_once get_template_directory() . '/inc/forms/forms-search.php';
 require_once get_template_directory() . '/inc/forms/forms-held-alert.php';
 require_once get_template_directory() . '/inc/forms/forms-privacy.php';
 
@@ -309,10 +312,12 @@ if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
     require_once get_template_directory() . '/inc/forms/forms-import-gf.php';
     require_once get_template_directory() . '/inc/forms/forms-import-gf-cli.php';
     require_once get_template_directory() . '/inc/forms/forms-import-code-cli.php';
+    require_once get_template_directory() . '/inc/forms/forms-index-cli.php';
 }
 
 if ( is_admin() ) {
     require_once get_template_directory() . '/inc/forms/forms-screens.php';
     require_once get_template_directory() . '/inc/forms/forms-dashboard.php';
+    require_once get_template_directory() . '/inc/forms/forms-export.php';
     require_once get_template_directory() . '/inc/forms/forms-import-gf-screen.php';
 }

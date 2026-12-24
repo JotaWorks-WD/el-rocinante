@@ -206,6 +206,21 @@ The **Forms** box on the dashboard (administrators) shows unread and total submi
 
 A submission of a form that was deleted has no address to go to: type one under "Send again".
 
+A note can be deleted by its author or an administrator, not edited. The submission then says who did it, and when.
+
+**Finding and downloading (8.42.0):**
+
+- **Search** finds names, emails, the text of any answer, notes, and phone numbers however they are typed. It does not search the questions.
+- **From / To** work together with the form filter, the views and the search.
+- **Download CSV** gives exactly what is listed, on every page. Spam only from the Spam view, nothing from the trash. A value that starts with `=`, `+`, `-` or `@` has an apostrophe in front, so a spreadsheet does not run it as a formula.
+
+Submissions from before 8.42.0 join the search 200 a day. To add them all at once:
+
+```bash
+wp roci forms index-submissions --dry-run   # counts only
+wp roci forms index-submissions
+```
+
 ### Emails (8.35.0)
 
 All optional, per form:

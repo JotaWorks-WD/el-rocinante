@@ -18,15 +18,19 @@
  *
  * NOTES  one _roci_note row each: time, user, text. Private, but part of what is known about a
  *   person: they are in WordPress's personal-data export (forms-privacy.php) and go with the
- *   submission when it is erased.
+ *   submission when it is erased. Never edited, only added and deleted; each time the search
+ *   text is written again (forms-search.php).
  *
  * HANDLED  _roci_handled = array( time, user ), absent when not. A mark, NOT a status:
  *   unread, held and the counts know nothing of it. Only for a new or read submission.
  *
  * WHO  roci_submissions_can() (forms-cpt.php), and a nonce on everything that changes or sends.
  *
+ * 1.1.0 (8.42.0) — a single note can be deleted, by its author or an administrator, after
+ * a page that asks; _roci_note_deleted keeps who and when, never the text.
+ *
  * File:    inc/forms/forms-tools.php
- * Version: 1.0.0
+ * Version: 1.1.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -221,7 +225,52 @@ function roci_submission_add_note( $post_id, $text ) {
         return false;
     }
 
-    return (bool) add_post_meta( $post_id, '_roci_note', wp_slash( array( 'time' => time(), 'user' => get_current_user_id(), 'text' => $text ) ) );
+    if ( ! add_post_meta( $post_id, '_roci_note', wp_slash( array( 'time' => time(), 'user' => get_current_user_id(), 'text' => $text ) ) ) ) {
+        return false;
+    }
+    roci_submission_index( $post_id );
+
+    return true;
+}
+
+/** (internal, 1.1.0) What names a note in an address: it has no id of its own. */
+function roci_submission_note_key( $note ) {
+    return md5( serialize( $note ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- hashed, never read back.
+}
+
+/**
+ * roci_submission_can_delete_note()
+ *
+ * (1.1.0) Its author, or an administrator. Whether they may work with the submission at all
+ * is roci_submissions_can()'s to say.
+ *
+ * @param  array $note
+ * @return bool
+ */
+function roci_submission_can_delete_note( $note ) {
+    $me = get_current_user_id();
+
+    return ( $me && $me === (int) $note['user'] ) || roci_submissions_is_admin();
+}
+
+/**
+ * roci_submission_delete_note()
+ *
+ * (1.1.0) Delete one note and record who did it. No capability check of its own. Two notes
+ * alike in time, author and text (a double click) are one here: both go.
+ *
+ * @param  int   $post_id
+ * @param  array $note As roci_submission_notes() gives it.
+ * @return bool
+ */
+function roci_submission_delete_note( $post_id, $note ) {
+    if ( ! delete_post_meta( $post_id, '_roci_note', wp_slash( $note ) ) ) {
+        return false;
+    }
+    add_post_meta( $post_id, '_roci_note_deleted', array( 'time' => time(), 'user' => get_current_user_id() ) );
+    roci_submission_index( $post_id );
+
+    return true;
 }
 
 /**
@@ -311,6 +360,58 @@ function roci_submission_tool_action() {
     }
 }
 add_action( 'admin_post_roci_submission_tool', 'roci_submission_tool_action' );
+
+/**
+ * (1.1.0) Delete one note: a GET asks, on a page of its own; only the nonced POST deletes.
+ */
+function roci_submission_note_delete_action() {
+    $id  = isset( $_REQUEST['id'] ) ? absint( $_REQUEST['id'] ) : 0;
+    $key = isset( $_REQUEST['note'] ) && is_string( $_REQUEST['note'] ) ? sanitize_key( wp_unslash( $_REQUEST['note'] ) ) : '';
+
+    if ( ! $id || ! roci_submissions_can( $id ) ) {
+        wp_die( esc_html__( 'You cannot change this submission.', 'rocinante' ), 403 );
+    }
+
+    $back = admin_url( 'post.php?action=edit&post=' . $id );
+    $note = null;
+    foreach ( roci_submission_notes( $id ) as $one ) {
+        if ( roci_submission_note_key( $one ) === $key ) {
+            $note = $one;
+        }
+    }
+
+    if ( ! $note ) { // Deleted already, in another window.
+        wp_safe_redirect( add_query_arg( array( 'roci_tool' => 'note_deleted', 'roci_n' => 0 ), $back ) );
+        exit;
+    }
+    if ( ! roci_submission_can_delete_note( $note ) ) {
+        wp_die( esc_html__( 'Only its author or an administrator can delete a note.', 'rocinante' ), 403 );
+    }
+
+    if ( isset( $_POST['note'] ) ) {
+        check_admin_referer( 'roci_submission_note_delete_' . $id );
+        wp_safe_redirect( add_query_arg( array( 'roci_tool' => 'note_deleted', 'roci_n' => (int) roci_submission_delete_note( $id, $note ) ), $back ) );
+        exit;
+    }
+
+    ob_start();
+    ?>
+    <h1><?php esc_html_e( 'Delete this note?', 'rocinante' ); ?></h1>
+    <?php /* translators: 1: date and time, 2: user display name. */ ?>
+    <p><strong><?php echo esc_html( roci_submission_by_line( __( '%1$s, %2$s', 'rocinante' ), $note ) ); ?></strong><br><?php echo nl2br( esc_html( $note['text'] ) ); ?></p>
+    <p><?php esc_html_e( 'It cannot be brought back. The submission will say who deleted a note, and when.', 'rocinante' ); ?></p>
+    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+        <input type="hidden" name="action" value="roci_submission_note_delete">
+        <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
+        <input type="hidden" name="note" value="<?php echo esc_attr( $key ); ?>">
+        <?php wp_nonce_field( 'roci_submission_note_delete_' . $id ); ?>
+        <button type="submit" class="button"><?php esc_html_e( 'Yes, delete it', 'rocinante' ); ?></button>
+        <a class="button" href="<?php echo esc_url( $back ); ?>"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></a>
+    </form>
+    <?php
+    wp_die( ob_get_clean(), esc_html__( 'Delete note', 'rocinante' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above.
+}
+add_action( 'admin_post_roci_submission_note_delete', 'roci_submission_note_delete_action' );
 
 /** (internal) The typed address, as typed: roci_submission_resend() judges it. */
 function roci_submission_posted_address() {
@@ -457,6 +558,9 @@ function roci_submission_tool_notice() {
         case 'note':
             $lines[] = $n ? __( 'Note added.', 'rocinante' ) : __( 'The note was empty, so nothing was added.', 'rocinante' );
             break;
+        case 'note_deleted':
+            $lines[] = $n ? __( 'Note deleted.', 'rocinante' ) : __( 'That note was already gone.', 'rocinante' );
+            break;
         case 'resend':
         case 'autoreply':
             if ( $n ) {
@@ -518,7 +622,18 @@ add_action( 'admin_footer-post.php', 'roci_submission_tool_forms' );
 function roci_submission_notes_box( $post ) {
     foreach ( roci_submission_notes( $post->ID ) as $note ) {
         /* translators: 1: date and time, 2: user display name. */
-        echo '<p><strong>' . esc_html( roci_submission_by_line( __( '%1$s, %2$s', 'rocinante' ), $note ) ) . '</strong><br>' . nl2br( esc_html( $note['text'] ) ) . '</p>';
+        $by   = roci_submission_by_line( __( '%1$s, %2$s', 'rocinante' ), $note );
+        $link = '';
+        if ( roci_submission_can_delete_note( $note ) ) {
+            $url = admin_url( 'admin-post.php?action=roci_submission_note_delete&id=' . (int) $post->ID . '&note=' . roci_submission_note_key( $note ) );
+            /* translators: %s: when a note was written, and by whom. */
+            $link = '<br><a href="' . esc_url( $url ) . '" aria-label="' . esc_attr( sprintf( __( 'Delete the note of %s', 'rocinante' ), $by ) ) . '">' . esc_html__( 'Delete', 'rocinante' ) . '</a>';
+        }
+        echo '<p><strong>' . esc_html( $by ) . '</strong><br>' . nl2br( esc_html( $note['text'] ) ) . $link . '</p>';
+    }
+    foreach ( array_filter( (array) get_post_meta( $post->ID, '_roci_note_deleted', false ), 'is_array' ) as $gone ) {
+        /* translators: 1: date and time, 2: user display name. */
+        echo '<p class="description">' . esc_html( roci_submission_by_line( __( 'A note was deleted %1$s by %2$s.', 'rocinante' ), $gone ) ) . '</p>';
     }
     ?>
     <p>

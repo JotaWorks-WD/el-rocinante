@@ -102,8 +102,12 @@
  * 1.10.0 (8.41.0) — who may work with submissions is asked in one place
  * (roci_submissions_can()); the Form filter keeps the view; Handled in the Status column.
  *
+ * 1.11.0 (8.42.0) — a stored submission gets its search text; the list asks
+ * roci_submission_list_args() (forms-search.php) and has From and To instead of the months;
+ * no "Mark all as read" while a search or a date narrows it.
+ *
  * File:    inc/forms/forms-cpt.php
- * Version: 1.10.0
+ * Version: 1.11.0
  * Updated: 2026-12-24
  *
  * @package ElRocinante
@@ -137,6 +141,18 @@ function roci_submissions_can( $post_id = 0 ) {
     }
 
     return ! $post_id || ( 'roci_submission' === get_post_type( $post_id ) && current_user_can( 'edit_post', $post_id ) );
+}
+
+/**
+ * roci_submissions_is_admin()
+ *
+ * (1.11.0) An administrator, whatever roci_submissions_capability() becomes: for what a
+ * member of staff may do with their own work only.
+ *
+ * @return bool
+ */
+function roci_submissions_is_admin() {
+    return current_user_can( 'manage_options' );
 }
 
 /**
@@ -266,7 +282,12 @@ function roci_store_submission( $form, $values, $held, $source, $verdict = null 
         ) + ( $held && in_array( 'no_js', $reasons, true ) ? array( '_roci_hold_reason' => 'no_js' ) : array() ), // 8.13.1
     ) ), true );
 
-    return is_wp_error( $post_id ) ? 0 : (int) $post_id;
+    if ( is_wp_error( $post_id ) || ! $post_id ) {
+        return 0;
+    }
+    roci_submission_index( (int) $post_id ); // 1.11.0
+
+    return (int) $post_id;
 }
 
 /**
@@ -578,11 +599,12 @@ function roci_submission_filter_dropdown( $post_type ) {
         <?php endforeach; ?>
     </select>
     <?php
+    roci_submission_date_fields(); // 1.11.0
 }
 add_action( 'restrict_manage_posts', 'roci_submission_filter_dropdown' );
 
 /**
- * The list query: the Form filter and the meta sorts.
+ * The list query: the filters, the search and the meta sorts.
  *
  * @param WP_Query $query
  */
@@ -591,25 +613,13 @@ function roci_submission_list_query( $query ) {
         return;
     }
 
-    // The filters are a meta_query, so they never collide with a meta sort below.
-    $clauses = array();
-
-    $form = isset( $_GET['roci_form'] ) ? sanitize_key( wp_unslash( $_GET['roci_form'] ) ) : '';
-    if ( '' !== $form ) {
-        $clauses[] = array(
-            'key'   => '_roci_form_id',
-            'value' => $form,
-        );
+    // 1.11.0: form, view, search and dates, as the CSV has them (forms-search.php). The
+    // filters are a meta_query, so they never collide with a meta sort below. The Trash
+    // view lists all. "m" was core's list of months.
+    foreach ( roci_submission_list_args( 'trash' === $query->get( 'post_status' ) ? null : roci_submission_current_view() ) as $key => $value ) {
+        $query->set( $key, $value );
     }
-
-    // 8.16.0: the view (All = everything but spam); the Trash view lists all.
-    if ( 'trash' !== $query->get( 'post_status' ) ) {
-        $clauses[] = roci_submission_view_meta_query( roci_submission_current_view() );
-    }
-
-    if ( $clauses ) {
-        $query->set( 'meta_query', array( 'relation' => 'AND' ) + $clauses );
-    }
+    $query->set( 'm', '' );
 
     $orderby = $query->get( 'orderby' );
     if ( 'roci_form' === $orderby || 'roci_status' === $orderby ) {
@@ -743,6 +753,7 @@ function roci_submission_list_form() {
 /**
  * (1.8.0) "Mark all as read" beside the filters, while something is unread. It opens
  * the question on a page of its own (1.8.1), so it works, and asks, without JavaScript.
+ * 1.11.0: not while a search or a date narrows the list: it would mark more than is shown.
  *
  * @param string $which top | bottom
  */
@@ -750,7 +761,7 @@ function roci_submission_read_all_button( $which ) {
     $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
     $form   = roci_submission_list_form();
 
-    if ( 'top' === $which && $screen && 'edit-roci_submission' === $screen->id && roci_submission_count( 'unread', '' !== $form ? $form : null ) ) {
+    if ( 'top' === $which && $screen && 'edit-roci_submission' === $screen->id && ! roci_submission_list_narrowed() && roci_submission_count( 'unread', '' !== $form ? $form : null ) ) {
         echo '<div class="alignleft actions"><a class="button" href="' . esc_url( admin_url( 'admin-post.php?action=roci_submissions_read_all' . ( '' !== $form ? '&roci_form=' . $form : '' ) ) ) . '">' . esc_html__( 'Mark all as read', 'rocinante' ) . '</a></div>';
     }
 }
@@ -861,7 +872,8 @@ function roci_submission_list_style() {
     $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 
     if ( $screen && 'edit-roci_submission' === $screen->id ) {
-        echo '<style>.type-roci_submission .column-title strong,.type-roci_submission .row-title{font-weight:400}.type-roci_submission.roci-unread td,.type-roci_submission.roci-unread .column-title strong,.type-roci_submission.roci-unread .row-title{font-weight:700}.type-roci_submission.roci-unread .row-actions{font-weight:400}</style>';
+        // 1.11.0: the row above the list grows with its filters.
+        echo '<style>.post-type-roci_submission .tablenav.top{height:auto;min-height:30px}.post-type-roci_submission .tablenav.top .actions{margin-bottom:6px}.post-type-roci_submission .tablenav.top .actions label:not(.screen-reader-text){float:left;margin:0 6px 0 4px;line-height:30px}.post-type-roci_submission .tablenav.top input[type=date]{float:left;margin-right:6px}.roci-export .description{display:inline-block;max-width:44em;margin-left:4px}.type-roci_submission .column-title strong,.type-roci_submission .row-title{font-weight:400}.type-roci_submission.roci-unread td,.type-roci_submission.roci-unread .column-title strong,.type-roci_submission.roci-unread .row-title{font-weight:700}.type-roci_submission.roci-unread .row-actions{font-weight:400}</style>';
     }
 }
 add_action( 'admin_head-edit.php', 'roci_submission_list_style' );
