@@ -62,9 +62,12 @@
  * 1.42.0 (8.44.0): requires inc/mail/mail-log.php and mail-log-screen.php
  * (always loaded): the log of every email the site sends.
  *
+ * 1.42.1 (8.44.1): inc/mail/mail-webhook.php, delivery reports, is loaded by
+ * mail-failures.php; comments only here.
+ *
  * File:    functions.php
- * Version: 1.42.0
- * Updated: 2026-12-24
+ * Version: 1.42.1
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -926,7 +929,8 @@ require_once get_template_directory() . '/inc/mail/mail.php';
 
 // The mail log (v8.44.0): every email through wp_mail(), in its own table. Mail
 // failures (v8.32.0): the ones that did not go out, with an alert in wp-admin.
-// Always loaded, no flag; mail-failures.php loads the log.
+// Always loaded, no flag; mail-failures.php loads the log and the webhook
+// (v8.44.1), whose route exists only with ROCI_MAIL_WEBHOOK_SECRET.
 
 require_once get_template_directory() . '/inc/mail/mail-failures.php';
 require_once get_template_directory() . '/inc/mail/mail-log-screen.php';

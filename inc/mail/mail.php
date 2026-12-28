@@ -53,9 +53,13 @@
  * 1.3.0 (8.44.0): roci_mail_send_capturing() takes what the email is, for the
  * mail log (inc/mail/mail-log.php); `wp roci mail-status` adds its totals.
  *
+ * 1.4.0 (8.44.1): every email's Message-ID ends in the site's own host, not the
+ * server's (roci_mail_message_id()); `wp roci mail-status` adds the last
+ * delivery report; `wp help roci mail-test` lists [<to>].
+ *
  * File:    inc/mail/mail.php
- * Version: 1.3.0
- * Updated: 2026-12-24
+ * Version: 1.4.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -283,6 +287,32 @@ function roci_mail_phpmailer( $phpmailer ) {
     $phpmailer->SMTPDebug  = 0; // Never echo the SMTP conversation (it carries the login).
 }
 add_action( 'phpmailer_init', 'roci_mail_phpmailer' );
+
+/**
+ * roci_mail_message_id()
+ *
+ * phpmailer_init, in every state of roci_mail_state(): a new Message-ID on the
+ * site's own host (without www.) instead of the server's name. PHPMailer keeps
+ * the last one between sends, so ours is replaced; one a plugin set stays.
+ *
+ * @param PHPMailer\PHPMailer\PHPMailer $phpmailer
+ */
+function roci_mail_message_id( $phpmailer ) {
+    static $ours = '';
+
+    $host = preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) );
+
+    if ( ! preg_match( '/^[a-z0-9-]+(\.[a-z0-9-]+)*$/', $host ) || ! property_exists( $phpmailer, 'MessageID' ) ) {
+        return;
+    }
+    if ( '' !== (string) $phpmailer->MessageID && $ours !== $phpmailer->MessageID ) {
+        return;
+    }
+
+    $ours                 = '<' . bin2hex( random_bytes( 16 ) ) . '@' . $host . '>';
+    $phpmailer->MessageID = $ours;
+}
+add_action( 'phpmailer_init', 'roci_mail_message_id' );
 
 /**
  * roci_mail_default_from_email()
@@ -570,9 +600,17 @@ function roci_mail_cli_status() {
     WP_CLI::log( sprintf( __( 'Notifications to: %s', 'rocinante' ), '' !== roci_mail_recipient() ? roci_mail_recipient() : __( '(none)', 'rocinante' ) ) );
     WP_CLI::log( roci_mail_failures_summary() );
     WP_CLI::log( roci_mail_log_summary() );
+    WP_CLI::log( roci_mail_webhook_summary() );
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
-    WP_CLI::add_command( 'roci mail-test', 'roci_mail_cli_test' );
-    WP_CLI::add_command( 'roci mail-status', 'roci_mail_cli_status' );
+    WP_CLI::add_command( 'roci mail-test', 'roci_mail_cli_test', array(
+        'shortdesc' => 'Send a test email; print success or the error.',
+        'synopsis'  => array(
+            array( 'type' => 'positional', 'name' => 'to', 'optional' => true, 'description' => 'An address. Without one: where form notifications go.' ),
+        ),
+    ) );
+    WP_CLI::add_command( 'roci mail-status', 'roci_mail_cli_status', array(
+        'shortdesc' => 'The state of the site\'s mail, its failures, the mail log and delivery reports.',
+    ) );
 }

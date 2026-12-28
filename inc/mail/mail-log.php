@@ -9,7 +9,7 @@
  *
  * THE TABLE, {prefix}roci_mail_log, one row per RECIPIENT (to, cc and bcc):
  *   token       32 random hex characters, the same on every row of one email
- *   message_id  PHPMailer's Message-ID, without < >, once it was handed over
+ *   message_id  the Message-ID (mail.php sets it), without < >, once handed over
  *   type        roci_mail_log_types()
  *   recipient   the address only, lower case
  *   subject, result (roci_mail_log_results()), error
@@ -21,6 +21,8 @@
  *
  * A ROW'S LIFE: written as 'unfinished' on phpmailer_init, just before the
  * send, then 'sent' or 'failed'. A send that dies half way stays 'unfinished'.
+ * With delivery reports on (inc/mail/mail-webhook.php) it then becomes
+ * 'delivered', 'delayed', 'bounced', 'invalid', 'blocked', 'complaint' or 'error'.
  * When the server refuses only some recipients PHPMailer still delivers to the
  * others and reports a failure: only the refused ones are marked failed.
  *
@@ -43,15 +45,18 @@
  * A PUSH CHANNEL can be added with the filter roci_mail_alert_channels: a list
  * of callables, each given the problem rows. None by default.
  *
- * WHAT IT CANNOT SEE: what a provider did after accepting the message, and
- * mail sent without wp_mail(). It needs WordPress 5.9 (wp_mail_succeeded).
+ * WHAT IT CANNOT SEE: what a provider did after accepting the message, unless
+ * delivery reports are on, and mail sent without wp_mail(). It needs WordPress 5.9 (wp_mail_succeeded).
  *
  * REMOVE WHAT IT STORED: drop the table; delete the options
- * roci_mail_log_db_version, roci_mail_log_imported, roci_mail_failures_cleared.
+ * roci_mail_log_db_version, roci_mail_log_imported, roci_mail_failures_cleared,
+ * roci_mail_webhook_last.
+ *
+ * 1.1.0 (8.44.1) — the results a provider reports, in the totals when there are any.
  *
  * File:    inc/mail/mail-log.php
- * Version: 1.0.0
- * Updated: 2026-12-24
+ * Version: 1.1.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -223,6 +228,14 @@ function roci_mail_log_results() {
         'failed'     => array( __( 'Failed', 'rocinante' ), 'attention' ),
         'not_sent'   => array( __( 'Not sent', 'rocinante' ), 'attention' ),
         'unfinished' => array( __( 'Unfinished', 'rocinante' ), 'attention' ),
+        // Reported by the email service (mail-webhook.php).
+        'delivered'  => array( __( 'Delivered', 'rocinante' ), 'ready' ),
+        'delayed'    => array( __( 'Delayed', 'rocinante' ), 'off' ),
+        'bounced'    => array( __( 'Bounced', 'rocinante' ), 'attention' ),
+        'invalid'    => array( __( 'Invalid address', 'rocinante' ), 'attention' ),
+        'blocked'    => array( __( 'Blocked', 'rocinante' ), 'attention' ),
+        'complaint'  => array( __( 'Spam complaint', 'rocinante' ), 'attention' ),
+        'error'      => array( __( 'Error', 'rocinante' ), 'attention' ),
     );
 }
 
@@ -782,8 +795,10 @@ function roci_mail_log_summary() {
     }
 
     $parts = array();
-    foreach ( array( 'sent' => 0, 'failed' => 0, 'unfinished' => 0 ) as $result => $none ) {
-        $parts[] = roci_mail_log_result_label( $result ) . ': ' . number_format_i18n( isset( $count[ $result ] ) ? $count[ $result ] : $none );
+    foreach ( array_keys( array( 'sent' => 0, 'failed' => 0, 'unfinished' => 0 ) + roci_mail_log_results() ) as $result ) {
+        if ( isset( $count[ $result ] ) || in_array( $result, array( 'sent', 'failed', 'unfinished' ), true ) ) {
+            $parts[] = roci_mail_log_result_label( $result ) . ': ' . number_format_i18n( isset( $count[ $result ] ) ? $count[ $result ] : 0 );
+        }
     }
 
     /* translators: 1: number of days, 2: the totals, e.g. "Sent: 40, Failed: 1". */
@@ -997,7 +1012,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
         'shortdesc' => 'Every email the site sent: time, type, recipient, subject, result.',
         'synopsis'  => array(
             array( 'type' => 'assoc', 'name' => 'type', 'optional' => true, 'description' => 'notification, auto-reply, held-alert, resend, test, preview, wordpress or notice.' ),
-            array( 'type' => 'assoc', 'name' => 'result', 'optional' => true, 'description' => 'sent, failed, not_sent, unfinished, or problem for every problem.' ),
+            array( 'type' => 'assoc', 'name' => 'result', 'optional' => true, 'description' => 'sent, failed, not_sent, unfinished, delivered, delayed, bounced, invalid, blocked, complaint, error, or problem for every problem.' ),
             array( 'type' => 'assoc', 'name' => 'since', 'optional' => true, 'description' => 'A date, e.g. 2026-12-01 or "7 days ago".' ),
             array( 'type' => 'assoc', 'name' => 'search', 'optional' => true, 'description' => 'Part of an address or a subject.' ),
             array( 'type' => 'assoc', 'name' => 'format', 'optional' => true, 'default' => 'table', 'options' => array( 'table', 'json' ) ),

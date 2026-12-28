@@ -51,9 +51,11 @@
  * 1.5.0 (8.44.0) — Mail failures counts every problem in the mail log; it stops
  * needing attention once all are marked as seen.
  *
+ * 1.5.1 (8.44.1) — its text covers bounces, blocks and spam complaints.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.5.0
- * Updated: 2026-12-24
+ * Version: 1.5.1
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -304,7 +306,7 @@ function roci_systems_mail() {
 
     if ( $failures ) {
         /* translators: %d: number of messages. */
-        $text = sprintf( _n( '%d message could not be sent recently.', '%d messages could not be sent recently.', $failures, 'rocinante' ), $failures );
+        $text = sprintf( _n( '%d message was not sent, did not arrive or was marked as spam recently.', '%d messages were not sent, did not arrive or were marked as spam recently.', $failures, 'rocinante' ), $failures );
 
         // 1.5.0: all of them are counted; once every one is marked as seen they are not a fault.
         $sub['mail-failures'] = roci_mail_failures_count( roci_mail_failures_cleared() )

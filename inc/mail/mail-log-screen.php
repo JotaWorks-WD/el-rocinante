@@ -7,9 +7,11 @@
  * admin.php?page=roci-mail-log. The list is class-roci-mail-log-table.php, the
  * data inc/mail/mail-log.php.
  *
+ * 1.1.0 (8.44.1) — a submission says when the visitor's address may be wrong.
+ *
  * File:    inc/mail/mail-log-screen.php
- * Version: 1.0.0
- * Updated: 2026-12-24
+ * Version: 1.1.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -48,13 +50,14 @@ function roci_mail_log_screen_load() {
  *
  * (internal) A row's result: a dot, the word, and what went wrong.
  *
- * @param  array $row
+ * @param  array  $row
+ * @param  string $note Added to the word.
  * @return string Escaped.
  */
-function roci_mail_log_result_html( $row ) {
+function roci_mail_log_result_html( $row, $note = '' ) {
     $results = roci_mail_log_results();
     $light   = isset( $results[ $row['result'] ] ) ? $results[ $row['result'] ][1] : 'attention';
-    $html    = roci_systems_light( $light ) . esc_html( roci_mail_log_result_label( $row['result'] ) );
+    $html    = roci_systems_light( $light ) . esc_html( roci_mail_log_result_label( $row['result'] ) . ( '' !== $note ? ' — ' . $note : '' ) );
     $why     = 'unfinished' === $row['result'] ? __( 'The send stopped half way, or is still going. It may not have arrived.', 'rocinante' ) : $row['error'];
 
     return '' !== $why ? $html . '<br><span class="description">' . esc_html( $why ) . '</span>' : $html;
@@ -94,7 +97,7 @@ function roci_mail_log_screen() {
         <p class="description">
             <?php
             /* translators: %d: number of days. */
-            echo esc_html( sprintf( __( 'Every email this site sends, one line per recipient, for %d days. "Sent" means the mail server accepted it; it can still bounce later. The text of an email is never kept here.', 'rocinante' ), roci_mail_log_days() ) );
+            echo esc_html( sprintf( __( 'Every email this site sends, one line per recipient, for %d days. "Sent" means the mail server accepted it; it can still bounce later. "Delivered", "Delayed" and "Bounced" come from the email service, when delivery reports are set up. The text of an email is never kept here.', 'rocinante' ), roci_mail_log_days() ) );
             ?>
         </p>
 
@@ -114,6 +117,26 @@ function roci_mail_log_screen() {
         </form>
     </div>
     <?php
+}
+
+/**
+ * roci_mail_log_visitor_note()
+ *
+ * (internal) For a bounced email to the visitor (the auto-reply, or it sent
+ * again): that the address they typed may be wrong. '' for any other row.
+ *
+ * @param  array $row
+ * @return string
+ */
+function roci_mail_log_visitor_note( $row ) {
+    if ( ! in_array( $row['result'], array( 'bounced', 'invalid' ), true ) ) {
+        return '';
+    }
+
+    $visitor = 'auto-reply' === $row['type']
+        || ( 'resend' === $row['type'] && strtolower( trim( (string) get_post_meta( $row['submission'], '_roci_form_email', true ) ) ) === $row['recipient'] );
+
+    return $visitor ? __( 'the visitor\'s address may be wrong', 'rocinante' ) : '';
 }
 
 /**
@@ -142,7 +165,7 @@ function roci_mail_log_submission_box( $post_id ) {
             <?php foreach ( $rows as $row ) : ?>
                 <li>
                     <?php echo esc_html( roci_mail_failures_time( $row['sent_at'] ) . ' · ' . roci_mail_log_type_label( $row['type'] ) . ( '' !== $row['recipient'] ? ' · ' . $row['recipient'] : '' ) ); ?>
-                    · <?php echo roci_mail_log_result_html( $row ); // Escaped in the builder. ?>
+                    · <?php echo roci_mail_log_result_html( $row, roci_mail_log_visitor_note( $row ) ); // Escaped in the builder. ?>
                 </li>
             <?php endforeach; ?>
         </ul>

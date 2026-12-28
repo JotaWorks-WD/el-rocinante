@@ -4,6 +4,29 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.44.1] — 2026-12-28
+
+**FEAT: delivery reports: bounces, blocks and spam complaints in the mail log.**
+
+**In plain English (2026-12-28):** The site now hears back from the email service when a message bounces or is blocked, and shows it in the mail log.
+
+**Child action:** None. To receive delivery reports, add ROCI_MAIL_WEBHOOK_SECRET to wp-config and create the webhook in Brevo.
+
+PATCH. Without that constant the endpoint does not exist. Steps: the README, "Delivery reports from Brevo".
+
+- **New results in the mail log:** Delivered, Delayed, Bounced, Invalid address, Blocked, Spam complaint and Error, with the reason the email service gave.
+- **A dead address counts as bounced** even when Brevo calls it a soft bounce, if the reason starts with a permanent (5xx) code.
+- **Problems show where failures already did:** the notice, the dashboard widget, Systems Check and `wp roci mail-failures`. Their wording now covers mail that did not arrive or was marked as spam.
+- **On a submission,** a bounced auto-reply reads "Bounced — the visitor's address may be wrong".
+- **Sites can share one Brevo account.** An event counts only when its code or Message-ID, and its recipient, are in this site's own log. Any other is ignored and nothing of it is stored.
+- **The endpoint,** `POST /wp-json/roci/v1/mail-events`, takes the secret as a Bearer token. `?key=` works too but is weaker, because web servers log addresses. Large bodies and floods are refused.
+- **Stored:** the result, the reason and the time. Never the event itself, or its link to a web copy of the email.
+- **Message-ID:** every email's now ends in the site's own domain instead of the server's name. One set by a plugin is kept.
+- **Integrations** has a row for the webhook, with its address and the steps, and `wp roci mail-status` shows when the last report arrived.
+- **FIX:** `wp help roci mail-test` lists the optional address.
+
+---
+
 ## [8.44.0] — 2026-12-24
 
 **FEAT: a log of every email the site sends.**

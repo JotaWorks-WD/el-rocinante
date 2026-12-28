@@ -62,13 +62,36 @@ The From settings replace only WordPress's default `wordpress@…` sender; mail 
 
 Since **8.32.0**, WordPress reports every message it could not hand over, whichever plugin or form sent it. Administrators see a notice in wp-admin and a dashboard widget until they dismiss them; the next failure brings them back. **Theme Settings → Mail → Mail failures** shows the last five and "Mark all as seen", which is for everybody and deletes nothing. On the server: `wp roci mail-failures` (`--clear` marks them as seen).
 
-A message the provider accepted and then bounced is not in the list: check the provider's own log.
+A message the provider accepted and then bounced is in the list only with delivery reports on (below). Without them, check the provider's own log.
+
+### Delivery reports from Brevo
+
+Since **8.44.1**, Brevo can tell the site what became of each message: delivered, delayed, bounced, blocked or marked as spam. It is off until you set it up, once per site:
+
+1. **Make a secret,** on the server or any computer: `openssl rand -hex 32`.
+2. **Add it to `wp-config.php`,** above `/* That's all, stop editing! */`, on the server only. It needs 32 characters or more, and each site its own:
+
+   ```php
+   define( 'ROCI_MAIL_WEBHOOK_SECRET', 'the-secret' );
+   ```
+
+3. **Create the webhook in Brevo:** Transactional → Settings → Webhook → Add.
+   - Address: `https://your-domain/wp-json/roci/v1/mail-events`. Theme Settings → Integrations shows it.
+   - Authentication: token / Bearer, with the secret as the token.
+   - Events: request, delivered, soft bounce, hard bounce, blocked, spam, invalid, deferred, error.
+4. **Send a test:** `wp roci mail-test you@example.com`.
+5. **Check** that the Mail log says **Delivered** after a minute or so. `wp roci mail-status` shows when the last report arrived, and the Integrations row turns to "Set".
+
+- **Several sites on one Brevo account:** each needs its own webhook and secret. Every webhook gets all the sites' events; a site ignores the ones that aren't its own and stores nothing of them.
+- **If Brevo cannot send the header,** `…/mail-events?key=the-secret` works too. It is weaker: web servers write addresses, secret included, to their logs.
+- **A 401 in Brevo's log:** the secret differs, or something in front of WordPress drops the Authorization header. **A 404:** the constant is missing or too short.
+- **Turning it off:** delete the webhook in Brevo, then the constant.
 
 ### Mail log
 
 Since **8.44.0**, every email the site sends is listed in **Forms → Mail log** (Theme Settings → Mail log on a site without forms): time, type, recipient, subject and result, one line per recipient. Filter by type, result or date, or search by address or subject. The text of an email is never stored.
 
-- **Sent** means the mail server accepted it; it can still bounce later. **Failed** shows the server's answer. **Unfinished** means the send stopped half way, and may not have arrived.
+- **Sent** means the mail server accepted it; it can still bounce later. With delivery reports it becomes **Delivered**, **Delayed**, **Bounced**, **Invalid address**, **Blocked**, **Spam complaint** or **Error**. **Failed** shows the server's answer. **Unfinished** means the send stopped half way, and may not have arrived.
 - Kept 90 days, failures included, and at most 20,000 lines (`roci_mail_log_retention_days` changes the days).
 - On the server: `wp roci mail-log`, e.g. `wp roci mail-log --result=problem --since="7 days ago"` (also `--type`, `--search`, `--format=json`); totals in `wp roci mail-status`.
 - While an SMTP plugin sends the mail, the log may not be complete. The screen says so.
@@ -316,7 +339,7 @@ Since **8.43.0**, Theme Settings → Integrations opens with every outside servi
 | Row id | Edited in |
 |---|---|
 | `ga4` `gtm` `fb-pixel` `custom-scripts` | Integrations tab |
-| `bot-check` `smtp` | `wp-config.php` |
+| `bot-check` `smtp` `mail-webhook` (8.44.1) | `wp-config.php` |
 | `from-address` `form-recipient` | Mail tab |
 | `indexnow` | automatic; `ROCI_INDEXNOW_KEY` overrides it |
 | `google-business` `bing-places` | Social tab |

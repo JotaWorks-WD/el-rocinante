@@ -17,8 +17,8 @@
  *   - Never a value: a constant is named, and "set" or "not set" is said.
  *   - Each value is edited in ONE place. This list links there; it has no input.
  *   - THE ROW IDS ARE A CONTRACT (a site's register of keys uses them): ga4, gtm,
- *     fb-pixel, custom-scripts, bot-check, smtp, from-address, form-recipient,
- *     indexnow, google-business, bing-places, maps. Do not rename one.
+ *     fb-pixel, custom-scripts, bot-check, smtp, mail-webhook, from-address,
+ *     form-recipient, indexnow, google-business, bing-places, maps. Do not rename one.
  *
  * A CHILD'S ROWS: the filter roci_integrations_rows, given array(). Per id:
  *   label      required
@@ -33,9 +33,11 @@
  * a wrong shape, is left out with a debug notice. Display only: this tab saves
  * nothing for a child.
  *
+ * 1.1.0 (8.44.1) — the row mail-webhook: Brevo's delivery reports.
+ *
  * File:    inc/systems/integrations.php
- * Version: 1.0.0
- * Updated: 2026-12-24
+ * Version: 1.1.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -245,6 +247,23 @@ function roci_integrations_smtp() {
         : array( 'unused', __( 'The ROCI_SMTP_* constants are not set, so the server\'s own mail is used.', 'rocinante' ) );
 }
 
+/** (internal) Brevo's delivery reports, inc/mail/mail-webhook.php. */
+function roci_integrations_mail_webhook() {
+    if ( ! array_filter( roci_integrations_constants( array( 'ROCI_MAIL_WEBHOOK_SECRET' ) ) ) ) {
+        return array( 'unused', __( 'Without it, the mail log cannot tell when a message bounces or is blocked.', 'rocinante' ) );
+    }
+    if ( '' === roci_mail_webhook_secret() ) {
+        return array( 'check', __( 'ROCI_MAIL_WEBHOOK_SECRET is shorter than 32 characters, so it is not used.', 'rocinante' ) );
+    }
+
+    $last = roci_mail_webhook_last();
+
+    return $last
+        /* translators: %s: date and time. */
+        ? array( 'set', sprintf( __( 'Last event: %s.', 'rocinante' ), roci_mail_failures_time( $last ) ) )
+        : array( 'check', __( 'Set up the webhook in Brevo. No event has arrived yet.', 'rocinante' ) );
+}
+
 /** (internal) */
 function roci_integrations_from_address() {
     $from = roci_mail_setting( 'from_email' );
@@ -336,7 +355,7 @@ function roci_integrations_maps() {
 
 /** (internal) The parent's row ids. A child's row cannot take one. */
 function roci_integrations_ids() {
-    return array( 'ga4', 'gtm', 'fb-pixel', 'custom-scripts', 'bot-check', 'smtp', 'from-address', 'form-recipient', 'indexnow', 'google-business', 'bing-places', 'maps' );
+    return array( 'ga4', 'gtm', 'fb-pixel', 'custom-scripts', 'bot-check', 'smtp', 'mail-webhook', 'from-address', 'form-recipient', 'indexnow', 'google-business', 'bing-places', 'maps' );
 }
 
 /**
@@ -365,6 +384,7 @@ function roci_integrations_status() {
         /* translators: %s: Cloudflare Turnstile or Google reCAPTCHA v3. */
         'bot-check'      => array( '' !== $bot ? sprintf( __( 'Bot check (%s)', 'rocinante' ), $bot ) : __( 'Bot check', 'rocinante' ), roci_integrations_bot_check(), $config, '', $forms ? roci_integrations_bot_constants() : array() ),
         'smtp'           => array( __( 'Email sending (SMTP)', 'rocinante' ), roci_integrations_smtp(), $config, '', roci_integrations_constants( array( 'ROCI_SMTP_HOST', 'ROCI_SMTP_USER', 'ROCI_SMTP_PASS' ) ) ),
+        'mail-webhook'   => array( __( 'Delivery reports (Brevo webhook)', 'rocinante' ), roci_integrations_mail_webhook(), $config, '', roci_integrations_constants( array( 'ROCI_MAIL_WEBHOOK_SECRET' ) ) ),
         'from-address'   => array( __( 'From address', 'rocinante' ), roci_integrations_from_address(), __( 'Mail tab', 'rocinante' ), $tab( 'mail', 'roci_mail_from_email' ) ),
         'form-recipient' => array( __( 'Form notifications to', 'rocinante' ), roci_integrations_form_recipient(), $forms ? roci_integrations_recipient_source() : __( 'Mail tab', 'rocinante' ), $tab( 'mail', 'roci_mail_recipient' ) ),
         'indexnow'       => array( __( 'IndexNow', 'rocinante' ), roci_integrations_indexnow(), roci_integrations_indexnow_source(), function_exists( 'roci_indexnow_screen_url' ) ? roci_indexnow_screen_url() : '' ),
@@ -390,6 +410,8 @@ function roci_integrations_status() {
     if ( 'unused' !== $out['indexnow']['state'] ) {
         $out['indexnow']['hint'] = __( 'Automatic. To use a key of your own, set ROCI_INDEXNOW_KEY in wp-config.php.', 'rocinante' );
     }
+    /* translators: 1: a constant's name, 2: a web address. */
+    $out['mail-webhook']['hint'] = sprintf( __( 'Add %1$s to wp-config.php, 32 characters or more. Address: %2$s. In Brevo: Transactional → Settings → Webhook → Add, choose token/Bearer authentication, tick request, delivered, soft bounce, hard bounce, blocked, spam, invalid, deferred, error.', 'rocinante' ), 'ROCI_MAIL_WEBHOOK_SECRET', roci_mail_webhook_url() );
 
     return $out + roci_integrations_child_rows();
 }

@@ -31,16 +31,21 @@
  *   wp roci mail-status (one line) and
  *   wp roci mail-failures [--format=<table|json|csv>] [--clear]
  *
- * WHAT IT CANNOT SEE: a message the provider accepted and then bounced or
- * blocked (the provider's own log has those), and mail sent by a plugin that
- * bypasses wp_mail() without firing wp_mail_failed.
+ * AFTER THE SEND: a message the provider accepted and then bounced, blocked or
+ * got a spam complaint for is here too, once delivery reports are set up
+ * (inc/mail/mail-webhook.php). Without them only the provider's own log has it.
+ *
+ * WHAT IT CANNOT SEE: mail sent by a plugin that bypasses wp_mail() without
+ * firing wp_mail_failed.
  *
  * PERSONAL DATA: WordPress's export and erase tools find the whole mail log
  * here: rows sent to the address, and rows about that person's submissions.
  *
+ * 2.1.0 (8.44.1) — bounces, blocks and spam complaints; loads mail-webhook.php.
+ *
  * File:    inc/mail/mail-failures.php
- * Version: 2.0.0
- * Updated: 2026-12-24
+ * Version: 2.1.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -48,6 +53,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/mail-log.php';
+require_once __DIR__ . '/mail-webhook.php';
 
 /** Entries kept in the option, and the most a list here shows. */
 const ROCI_MAIL_FAILURES_MAX = 100;
@@ -323,7 +329,7 @@ function roci_mail_failures_recovery_text( $last ) {
     if ( ! $time && roci_mail_log_ready() ) {
         $table = roci_mail_log_table();
         $time  = (int) $wpdb->get_var( $wpdb->prepare( // phpcs:ignore WordPress.DB
-            "SELECT MIN(sent_at) FROM {$table} WHERE result = 'sent' AND ( sent_at > %d OR ( sent_at = %d AND id > %d ) ) AND token <> ( SELECT token FROM {$table} WHERE id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL
+            "SELECT MIN(sent_at) FROM {$table} WHERE result IN ( 'sent', 'delayed', 'delivered' ) AND ( sent_at > %d OR ( sent_at = %d AND id > %d ) ) AND token <> ( SELECT token FROM {$table} WHERE id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL
             $last['time'],
             $last['time'],
             $last['id'],
@@ -401,13 +407,13 @@ function roci_mail_failures_notice() {
         <p><strong>
             <?php
             /* translators: %s: number of emails. */
-            echo esc_html( sprintf( _n( '%s email from this site was not sent.', '%s emails from this site were not sent.', $count, 'rocinante' ), number_format_i18n( $count ) ) );
+            echo esc_html( sprintf( _n( '%s email from this site was not sent, did not arrive or was marked as spam.', '%s emails from this site were not sent, did not arrive or were marked as spam.', $count, 'rocinante' ), number_format_i18n( $count ) ) );
             ?>
         </strong></p>
         <p>
             <?php
             /* translators: 1: date and time, 2: recipient, 3: subject, 4: the error text. */
-            echo esc_html( sprintf( __( 'Last: %1$s, to %2$s, "%3$s". Error: %4$s', 'rocinante' ), roci_mail_failures_time( $last['time'] ), $to, $last['subject'], $last['error'] ) );
+            echo esc_html( sprintf( __( 'Last: %1$s, to %2$s, "%3$s". Error: %4$s', 'rocinante' ), roci_mail_failures_time( $last['time'] ), $to, $last['subject'], '' !== $last['error'] ? $last['error'] : roci_mail_log_result_label( $last['result'] ) ) );
             ?>
             <?php echo esc_html( roci_mail_failures_recovery_text( $last ) ); ?>
         </p>
@@ -499,7 +505,7 @@ function roci_mail_failures_section() {
     <h2 class="roci-section-title" id="roci-mail-failures"><?php esc_html_e( 'Mail failures', 'rocinante' ); ?></h2>
     <p class="roci-note"><?php echo esc_html( roci_mail_failures_summary() ); ?></p>
     <p class="roci-note">
-        <?php esc_html_e( 'Every message WordPress could not hand over, from any plugin or form; the last five are below. A message the mail provider accepted and then bounced is not here: check the provider\'s own log.', 'rocinante' ); ?>
+        <?php esc_html_e( 'Every message WordPress could not hand over, from any plugin or form; the last five are below. A message that was accepted and then bounced is here only when delivery reports are set up (Theme Settings → Integrations); otherwise check the provider\'s own log.', 'rocinante' ); ?>
         <a href="<?php echo esc_url( roci_mail_log_url() ); ?>"><?php esc_html_e( 'Open the mail log', 'rocinante' ); ?></a>
     </p>
     <?php if ( $items ) : ?>
@@ -710,7 +716,7 @@ function roci_mail_failures_cli( $args, $assoc_args ) {
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
     WP_CLI::add_command( 'roci mail-failures', 'roci_mail_failures_cli', array(
-        'shortdesc' => 'Mail WordPress could not send: time, recipient, subject, error, result.',
+        'shortdesc' => 'Mail that was not sent, bounced, was blocked or marked as spam: time, recipient, subject, error, result.',
         'synopsis'  => array(
             array( 'type' => 'assoc', 'name' => 'format', 'optional' => true, 'default' => 'table', 'options' => array( 'table', 'json', 'csv' ) ),
             array( 'type' => 'flag', 'name' => 'clear', 'optional' => true, 'description' => 'Mark them all as seen (nothing is deleted).' ),
