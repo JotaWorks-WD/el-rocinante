@@ -34,9 +34,10 @@
  * nothing for a child.
  *
  * 1.1.0 (8.44.1) — the row mail-webhook: Brevo's delivery reports.
+ * 1.1.1 (8.44.2) — its steps follow Brevo's current menus and names.
  *
  * File:    inc/systems/integrations.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-12-28
  *
  * @package ElRocinante
@@ -411,7 +412,7 @@ function roci_integrations_status() {
         $out['indexnow']['hint'] = __( 'Automatic. To use a key of your own, set ROCI_INDEXNOW_KEY in wp-config.php.', 'rocinante' );
     }
     /* translators: 1: a constant's name, 2: a web address. */
-    $out['mail-webhook']['hint'] = sprintf( __( 'Add %1$s to wp-config.php, 32 characters or more. Address: %2$s. In Brevo: Transactional → Settings → Webhook → Add, choose token/Bearer authentication, tick request, delivered, soft bounce, hard bounce, blocked, spam, invalid, deferred, error.', 'rocinante' ), 'ROCI_MAIL_WEBHOOK_SECRET', roci_mail_webhook_url() );
+    $out['mail-webhook']['hint'] = sprintf( __( 'Add %1$s to wp-config.php, 32 characters or more. Address: %2$s. In Brevo: account name → Integrations → Webhooks → Outbound → Add webhook → Event category: Transactional. Choose token (Bearer) authentication and tick Sent, Delivered, Soft bounce, Hard bounce, Invalid email, Deferred, Complaint (spam), Blocked and Error. Each site needs its own secret and its own webhook.', 'rocinante' ), 'ROCI_MAIL_WEBHOOK_SECRET', roci_mail_webhook_url() );
 
     return $out + roci_integrations_child_rows();
 }

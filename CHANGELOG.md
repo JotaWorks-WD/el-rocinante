@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.44.2] — 2026-12-28
+
+**FEAT: "Mark all as seen" where the mail problems are shown.**
+
+**In plain English (2026-12-28):** Mail problems can now be cleared from the dashboard and the mail log, and the setup steps match Brevo's current menus.
+
+**Child action:** None.
+
+PATCH.
+
+- **The notice** has "Mark all as seen" next to "Dismiss until the next failure", and says how they differ: Dismiss hides it for you only, Mark all as seen clears it for the whole site.
+- **Forms → Mail log** says how many problems are not seen yet, marks those rows "Not seen yet", and has the button, which asks first. "Problems only" still lists the ones already seen: nothing is deleted.
+- **The dashboard widget** has the button too.
+- **After it,** the notice and the widget go, and Systems Check → Damage Report is Ready again. You stay on the screen you were on.
+- **FIX:** dismissing the notice also took the Mail failures widget off the Dashboard and out of Screen Options. It now stays until the problems are marked as seen.
+- **DOCS:** the steps for delivery reports follow Brevo's current menus and event names, in the README and on Theme Settings → Integrations.
+
+---
+
 ## [8.44.1] — 2026-12-28
 
 **FEAT: delivery reports: bounces, blocks and spam complaints in the mail log.**

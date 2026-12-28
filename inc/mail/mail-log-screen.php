@@ -8,9 +8,10 @@
  * data inc/mail/mail-log.php.
  *
  * 1.1.0 (8.44.1) — a submission says when the visitor's address may be wrong.
+ * 1.2.0 (8.44.2) — how many problems are not seen yet, and Mark all as seen.
  *
  * File:    inc/mail/mail-log-screen.php
- * Version: 1.1.0
+ * Version: 1.2.0
  * Updated: 2026-12-28
  *
  * @package ElRocinante
@@ -63,6 +64,34 @@ function roci_mail_log_result_html( $row, $note = '' ) {
     return '' !== $why ? $html . '<br><span class="description">' . esc_html( $why ) . '</span>' : $html;
 }
 
+/**
+ * roci_mail_log_unseen_line()
+ *
+ * (internal) Above the list: the problems not marked as seen, with the button,
+ * whatever the filters; or, on "Problems only", that all of them are.
+ *
+ * @param bool $problems Whether the list shows problems only.
+ */
+function roci_mail_log_unseen_line( $problems ) {
+    $new = roci_mail_failures_count( roci_mail_failures_cleared() );
+
+    if ( $new ) {
+        ?>
+        <div class="roci-mail-log-unseen" style="display:flex;flex-wrap:wrap;align-items:center;gap:.5em 1em">
+            <strong>
+                <?php
+                /* translators: %s: number of problems. */
+                echo esc_html( sprintf( _n( '%s problem not seen yet.', '%s problems not seen yet.', $new, 'rocinante' ), number_format_i18n( $new ) ) );
+                ?>
+            </strong>
+            <?php roci_mail_failures_clear_form( __( 'Mark all mail problems as seen, for the whole site? Nothing is deleted.', 'rocinante' ) ); ?>
+        </div>
+        <?php
+    } elseif ( $problems && roci_mail_failures_count() ) {
+        echo '<p><strong>' . esc_html__( 'All problems are marked as seen. They stay in the log.', 'rocinante' ) . '</strong></p>';
+    }
+}
+
 /** Print the screen. */
 function roci_mail_log_screen() {
     if ( ! current_user_can( 'manage_options' ) ) {
@@ -109,6 +138,8 @@ function roci_mail_log_screen() {
                 ?>
             </strong></p>
         <?php endif; ?>
+
+        <?php roci_mail_log_unseen_line( 'problem' === $f['result'] ); ?>
 
         <form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
             <input type="hidden" name="page" value="roci-mail-log">

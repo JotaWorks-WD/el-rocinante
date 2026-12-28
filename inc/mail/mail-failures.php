@@ -23,10 +23,13 @@
  * deleted.
  *
  * WHERE IT SHOWS (manage_options):
- *   an admin notice on every screen, and Dashboard → "Mail failures", while
- *   there are problems this user has not seen
- *   Theme Settings → Mail → Mail failures: the last ones, and Mark all as seen
+ *   an admin notice on every screen, while there are problems this user has not
+ *   seen
+ *   Dashboard → "Mail failures", while there are problems not marked as seen for
+ *   everybody: dismissing the notice does not take it away
+ *   Theme Settings → Mail → Mail failures: the last ones
  *   Forms → Mail log: all of them
+ *   "Mark all as seen" is on all four
  *   Insights → Overview: a panel (when Insights is loaded)
  *   wp roci mail-status (one line) and
  *   wp roci mail-failures [--format=<table|json|csv>] [--clear]
@@ -42,9 +45,11 @@
  * here: rows sent to the address, and rows about that person's submissions.
  *
  * 2.1.0 (8.44.1) — bounces, blocks and spam complaints; loads mail-webhook.php.
+ * 2.2.0 (8.44.2) — Mark all as seen on the notice, the widget and the mail log;
+ * the widget stays after a dismissal.
  *
  * File:    inc/mail/mail-failures.php
- * Version: 2.1.0
+ * Version: 2.2.0
  * Updated: 2026-12-28
  *
  * @package ElRocinante
@@ -417,10 +422,12 @@ function roci_mail_failures_notice() {
             ?>
             <?php echo esc_html( roci_mail_failures_recovery_text( $last ) ); ?>
         </p>
-        <p>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.5em 1em">
             <a href="<?php echo esc_url( roci_mail_failures_url() ); ?>"><?php esc_html_e( 'See the mail failures', 'rocinante' ); ?></a>
-            | <a href="<?php echo esc_url( $dismiss ); ?>"><?php esc_html_e( 'Dismiss until the next failure', 'rocinante' ); ?></a>
-        </p>
+            <a href="<?php echo esc_url( $dismiss ); ?>"><?php esc_html_e( 'Dismiss until the next failure', 'rocinante' ); ?></a>
+            <?php roci_mail_failures_clear_form(); ?>
+        </div>
+        <p class="description"><?php esc_html_e( 'Dismiss hides this for you only. Mark all as seen clears it for the whole site.', 'rocinante' ); ?></p>
     </div>
     <?php
 }
@@ -447,8 +454,26 @@ function roci_mail_failures_handle_dismiss() {
 add_action( 'admin_post_roci_mail_failures_dismiss', 'roci_mail_failures_handle_dismiss' );
 
 /**
- * admin-post.php?action=roci_mail_failures_clear — the Mail tab's
- * Mark all as seen.
+ * roci_mail_failures_clear_form()
+ *
+ * Internal. The "Mark all as seen" button as a form of its own, so never inside
+ * another form (the Mail tab, which is one, has its own button).
+ *
+ * @param string $ask A question to answer first; '' for none.
+ */
+function roci_mail_failures_clear_form( $ask = '' ) {
+    ?>
+    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"<?php echo '' !== $ask ? ' onsubmit="' . esc_attr( 'return window.confirm(' . wp_json_encode( $ask ) . ');' ) . '"' : ''; ?>>
+        <input type="hidden" name="action" value="roci_mail_failures_clear">
+        <?php wp_nonce_field( 'roci_mail_failures_clear', '_roci_mail_failures_nonce' ); ?>
+        <button type="submit" class="button"><?php esc_html_e( 'Mark all as seen', 'rocinante' ); ?></button>
+    </form>
+    <?php
+}
+
+/**
+ * admin-post.php?action=roci_mail_failures_clear — every Mark all as seen.
+ * Back to the screen it was pressed on.
  */
 function roci_mail_failures_handle_clear() {
     if ( ! current_user_can( 'manage_options' ) ) {
@@ -458,7 +483,9 @@ function roci_mail_failures_handle_clear() {
     check_admin_referer( 'roci_mail_failures_clear', '_roci_mail_failures_nonce' );
     roci_mail_failures_clear();
 
-    wp_safe_redirect( admin_url( 'admin.php?page=roci-theme-settings&tab=mail#roci-mail-failures' ) );
+    // The Mail tab's button goes back to its section, not to the top.
+    $back = (string) wp_get_referer();
+    wp_safe_redirect( '' !== $back && false === strpos( $back, 'page=roci-theme-settings' ) ? $back : admin_url( 'admin.php?page=roci-theme-settings&tab=mail#roci-mail-failures' ) );
     exit;
 }
 add_action( 'admin_post_roci_mail_failures_clear', 'roci_mail_failures_handle_clear' );
@@ -522,11 +549,12 @@ add_action( 'roci_mail_tab_extra', 'roci_mail_failures_section', 5 );
 /**
  * roci_mail_failures_dashboard()
  *
- * On wp_dashboard_setup: the widget, only while there are problems this user
- * has not seen.
+ * On wp_dashboard_setup: the widget (and so its box in Screen Options), only
+ * while there are problems not marked as seen for everybody. This user's own
+ * dismissal of the notice does not count.
  */
 function roci_mail_failures_dashboard() {
-    if ( current_user_can( 'manage_options' ) && roci_mail_failures_count( roci_mail_failures_seen() ) ) {
+    if ( current_user_can( 'manage_options' ) && roci_mail_failures_count( roci_mail_failures_cleared() ) ) {
         wp_add_dashboard_widget( 'roci_mail_failures_widget', __( 'Mail failures', 'rocinante' ), 'roci_mail_failures_widget' );
     }
 }
@@ -535,13 +563,15 @@ add_action( 'wp_dashboard_setup', 'roci_mail_failures_dashboard' );
 /**
  * roci_mail_failures_widget()
  *
- * The summary, the last five not seen, and a link to the list.
+ * The summary, the last five not marked as seen, a link to the list and Mark
+ * all as seen.
  */
 function roci_mail_failures_widget() {
     ?>
     <p><?php echo esc_html( roci_mail_failures_summary() ); ?></p>
-    <?php echo roci_mail_failures_table( array_slice( roci_mail_failures( roci_mail_failures_seen() ), 0, 5 ) ); // Escaped in the builder. ?>
+    <?php echo roci_mail_failures_table( array_slice( roci_mail_failures( roci_mail_failures_cleared() ), 0, 5 ) ); // Escaped in the builder. ?>
     <p><a href="<?php echo esc_url( roci_mail_failures_url() ); ?>"><?php esc_html_e( 'See the mail failures', 'rocinante' ); ?></a></p>
+    <?php roci_mail_failures_clear_form(); ?>
     <?php
 }
 

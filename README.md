@@ -60,7 +60,12 @@ The From settings replace only WordPress's default `wordpress@…` sender; mail 
 
 ### Mail failures
 
-Since **8.32.0**, WordPress reports every message it could not hand over, whichever plugin or form sent it. Administrators see a notice in wp-admin and a dashboard widget until they dismiss them; the next failure brings them back. **Theme Settings → Mail → Mail failures** shows the last five and "Mark all as seen", which is for everybody and deletes nothing. On the server: `wp roci mail-failures` (`--clear` marks them as seen).
+Since **8.32.0**, WordPress reports every message it could not hand over, whichever plugin or form sent it. Administrators see a notice in wp-admin and a dashboard widget; the next failure brings them back. **Theme Settings → Mail → Mail failures** shows the last five.
+
+- **Dismiss until the next failure** (on the notice) hides the notice for you only. The widget stays.
+- **Mark all as seen** clears the notice and the widget for the whole site, and Systems Check goes back to Ready. It deletes nothing. Since **8.44.2** it is on the notice, the widget and Forms → Mail log, as well as in Theme Settings → Mail.
+
+On the server: `wp roci mail-failures` (`--clear` marks them as seen).
 
 A message the provider accepted and then bounced is in the list only with delivery reports on (below). Without them, check the provider's own log.
 
@@ -75,14 +80,14 @@ Since **8.44.1**, Brevo can tell the site what became of each message: delivered
    define( 'ROCI_MAIL_WEBHOOK_SECRET', 'the-secret' );
    ```
 
-3. **Create the webhook in Brevo:** Transactional → Settings → Webhook → Add.
+3. **Create the webhook in Brevo:** account name → Integrations → Webhooks → Outbound → Add webhook → Event category: Transactional.
    - Address: `https://your-domain/wp-json/roci/v1/mail-events`. Theme Settings → Integrations shows it.
    - Authentication: token / Bearer, with the secret as the token.
-   - Events: request, delivered, soft bounce, hard bounce, blocked, spam, invalid, deferred, error.
+   - Events, as Brevo names them: Sent, Delivered, Soft bounce, Hard bounce, Invalid email, Deferred, Complaint (its word for spam), Blocked, Error.
 4. **Send a test:** `wp roci mail-test you@example.com`.
 5. **Check** that the Mail log says **Delivered** after a minute or so. `wp roci mail-status` shows when the last report arrived, and the Integrations row turns to "Set".
 
-- **Several sites on one Brevo account:** each needs its own webhook and secret. Every webhook gets all the sites' events; a site ignores the ones that aren't its own and stores nothing of them.
+- **Each site needs its own secret and its own webhook,** also when several share one Brevo account. Every webhook gets all the sites' events; a site ignores the ones that aren't its own and stores nothing of them.
 - **If Brevo cannot send the header,** `…/mail-events?key=the-secret` works too. It is weaker: web servers write addresses, secret included, to their logs.
 - **A 401 in Brevo's log:** the secret differs, or something in front of WordPress drops the Authorization header. **A 404:** the constant is missing or too short.
 - **Turning it off:** delete the webhook in Brevo, then the constant.

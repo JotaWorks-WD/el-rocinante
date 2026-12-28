@@ -7,9 +7,11 @@
  * (site time), a submission (?submission=, from its own screen), and a search
  * by address or subject. Read only: no bulk or row actions.
  *
+ * 1.1.0 (8.44.2) — a problem not marked as seen says so.
+ *
  * File:    inc/mail/class-roci-mail-log-table.php
- * Version: 1.0.0
- * Updated: 2026-12-24
+ * Version: 1.1.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -121,7 +123,9 @@ class Roci_Mail_Log_Table extends WP_List_Table {
     }
 
     protected function column_result( $item ) {
-        return roci_mail_log_result_html( $item );
+        $new = $item['problem_at'] > roci_mail_failures_cleared();
+
+        return roci_mail_log_result_html( $item ) . ( $new ? '<br><strong>' . esc_html__( 'Not seen yet', 'rocinante' ) . '</strong>' : '' );
     }
 
     protected function column_type( $item ) {
