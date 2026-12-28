@@ -46,9 +46,13 @@
  *
  * Every add and delete purges the page cache: roci_purge_page_cache( 'redirect' ).
  *
+ * 1.2.0 (8.45.0): roci_redirect_keys(), so many URLs can be matched without
+ * rebuilding the index; an add or a delete tells the 404 log's states
+ * (inc/404-log/decisions.php).
+ *
  * File:    inc/404-log/redirects.php
- * Version: 1.1.0
- * Updated: 2026-12-21
+ * Version: 1.2.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -417,6 +421,7 @@ function roci_redirect_add( $source, $target, $type = 301 ) {
     );
 
     roci_redirects_save( $rules );
+    roci_404_on_redirect( $src['path'], $src['query'] ); // 8.45.0.
     roci_purge_page_cache( 'redirect' );
 
     return $id;
@@ -444,10 +449,31 @@ function roci_redirect_delete( $ids ) {
 
     if ( $deleted ) {
         roci_redirects_save( $rules );
+        roci_404_state_flush(); // 8.45.0.
         roci_purge_page_cache( 'redirect' );
     }
 
     return $deleted;
+}
+
+/**
+ * roci_redirect_keys()
+ *
+ * Internal (8.45.0). The rules' sources as comparison keys.
+ *
+ * @param  array $rules
+ * @return array<string, string> key => rule id.
+ */
+function roci_redirect_keys( $rules ) {
+    $keys = array();
+    foreach ( $rules as $id => $rule ) {
+        $src = roci_redirect_normalize_source( isset( $rule['source'] ) ? $rule['source'] : '' );
+        if ( ! is_wp_error( $src ) ) {
+            $keys[ roci_redirect_key( $src['path'], $src['query'] ) ] = $id;
+        }
+    }
+
+    return $keys;
 }
 
 /**
@@ -458,9 +484,10 @@ function roci_redirect_delete( $ids ) {
  *
  * @param  string $uri
  * @param  array  $rules Default roci_redirects().
+ * @param  array  $keys  roci_redirect_keys( $rules ), when matching many (8.45.0).
  * @return string|null The rule's id.
  */
-function roci_redirect_match( $uri, $rules = null ) {
+function roci_redirect_match( $uri, $rules = null, $keys = null ) {
     $rules = null === $rules ? roci_redirects() : $rules;
 
     if ( ! $rules ) {
@@ -472,13 +499,7 @@ function roci_redirect_match( $uri, $rules = null ) {
     $query = roci_redirect_clean_query( isset( $parts['query'] ) ? $parts['query'] : '' );
     $want  = '' !== $query ? array( roci_redirect_key( $path, $query ), roci_redirect_key( $path ) ) : array( roci_redirect_key( $path ) );
 
-    $keys = array();
-    foreach ( $rules as $id => $rule ) {
-        $src = roci_redirect_normalize_source( isset( $rule['source'] ) ? $rule['source'] : '' );
-        if ( ! is_wp_error( $src ) ) {
-            $keys[ roci_redirect_key( $src['path'], $src['query'] ) ] = $id;
-        }
-    }
+    $keys = null === $keys ? roci_redirect_keys( $rules ) : $keys;
 
     foreach ( $want as $key ) {
         if ( isset( $keys[ $key ] ) ) {

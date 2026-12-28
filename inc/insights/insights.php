@@ -29,8 +29,8 @@
  * visually hidden table is wrapped in <div class="screen-reader-text"> and
  * left plain (#28) — a table ignores the class's width / overflow clip.
  *
- * DASHBOARD — "Visitors" (replaces stats.php's widget, same id) and "404s
- * this week", each for the capability and only with its module.
+ * DASHBOARD — "Visitors" (replaces stats.php's widget, same id) and "Missing
+ * pages to check", each for the capability and only with its module.
  *
  * LOOK — WordPress-native: white cards with a #c3c4c7 border and 4px radius,
  * the admin colour scheme's --wp-admin-theme-color for accents and focus,
@@ -45,9 +45,14 @@
  * 1.3.1 (8.36.0) — the screen headings carry their ship name
  * (roci_display_label()); the menu titles do not.
  *
+ * 1.4.0 (8.45.0): the 404 numbers count what is left to check — the menu
+ * badge, the dashboard widget ("Missing pages to check", same id) and the
+ * Overview panel, all from roci_404_to_check(). Made-up referrers are left
+ * out of "Top referrer".
+ *
  * File:    inc/insights/insights.php
- * Version: 1.3.1
- * Updated: 2026-12-22
+ * Version: 1.4.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -143,6 +148,39 @@ function roci_insights_menu() {
     }
 }
 add_action( 'admin_menu', 'roci_insights_menu' );
+
+/**
+ * roci_insights_menu_badge()
+ *
+ * On admin_menu, after the menu is registered (8.45.0): the number of missing
+ * pages to check, on Insights and on 404 log. Not in the titles passed to
+ * core: it builds the screens' IDs from the top menu's title, so they would
+ * change with the number.
+ */
+function roci_insights_menu_badge() {
+    global $menu, $submenu;
+
+    if ( ! function_exists( 'roci_404_badge' ) || ! current_user_can( roci_insights_capability() ) ) {
+        return;
+    }
+
+    $badge = roci_404_badge();
+    if ( '' === $badge ) {
+        return;
+    }
+
+    foreach ( (array) $menu as $i => $item ) {
+        if ( isset( $item[2] ) && 'roci-insights' === $item[2] ) {
+            $menu[ $i ][0] .= $badge; // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+        }
+    }
+    foreach ( isset( $submenu['roci-insights'] ) ? $submenu['roci-insights'] : array() as $i => $item ) {
+        if ( 'roci-insights-404-log' === $item[2] ) {
+            $submenu['roci-insights'][ $i ][0] .= $badge; // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+        }
+    }
+}
+add_action( 'admin_menu', 'roci_insights_menu_badge', 20 );
 
 /**
  * roci_insights_404_url()
@@ -342,7 +380,7 @@ function roci_insights_404_summary( $from, $to ) {
     $refs   = $wpdb->get_results( $wpdb->prepare( "SELECT referrer, SUM(hits) AS hits FROM {$table} WHERE day BETWEEN %s AND %s AND referrer <> '' GROUP BY referrer", $from, $to ), ARRAY_A ); // phpcs:ignore WordPress.DB
     $tally  = array();
     foreach ( (array) $refs as $ref ) {
-        $domain = roci_insights_domain( $ref['referrer'] );
+        $domain = roci_404_referrer_real( $ref['referrer'] ) ? roci_insights_domain( $ref['referrer'] ) : '';
         if ( '' !== $domain ) {
             $tally[ $domain ] = ( isset( $tally[ $domain ] ) ? $tally[ $domain ] : 0 ) + (int) $ref['hits'];
         }
@@ -354,44 +392,6 @@ function roci_insights_404_summary( $from, $to ) {
     }
 
     return $out;
-}
-
-/**
- * roci_insights_404_top()
- *
- * The most-hit URLs in $from..$to.
- *
- * @param  string $from
- * @param  string $to
- * @param  int    $limit
- * @return array Each array( 'url' => string, 'hits' => int ).
- */
-function roci_insights_404_top( $from, $to, $limit = 5 ) {
-    global $wpdb;
-
-    if ( ! roci_insights_404_ready() ) {
-        return array();
-    }
-
-    $table = roci_404_log_table();
-    $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT MAX(url) AS url, SUM(hits) AS hits FROM {$table} WHERE day BETWEEN %s AND %s GROUP BY url_hash ORDER BY hits DESC, url_hash ASC LIMIT %d", $from, $to, (int) $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB
-
-    return array_map( function ( $r ) {
-        return array( 'url' => (string) $r['url'], 'hits' => (int) $r['hits'] );
-    }, (array) $rows );
-}
-
-/**
- * roci_insights_week()
- *
- * Internal. The last 7 days, today included: array( from, to ).
- *
- * @return string[]
- */
-function roci_insights_week() {
-    $today = current_time( 'Y-m-d' );
-
-    return array( gmdate( 'Y-m-d', strtotime( $today . ' -6 days' ) ), $today );
 }
 
 
@@ -447,6 +447,15 @@ function roci_insights_styles() {
 <?php if ( roci_insights_has( '404' ) ) : // 8.17.0: redirects; nothing new without the 404 log. ?>
         .roci-badge--redirected{background:#edfaef;border-color:#00a32a;color:#005c12}
         .roci-redirect-form .form-table{margin-top:0}
+        .roci-ins .wp-list-table .column-decision{width:17em}
+        .roci-ins .column-decision .button{margin:0 2px 4px 0}
+        .roci-404-like{font-size:12px}
+        .roci-404-why{display:block;margin:0 0 4px;color:#50575e}
+        .roci-404-why--found strong{color:#b32d2e}
+        .roci-404-form{display:inline}
+        .roci-404-add{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+        .roci-404-sample{margin:0 0 12px;overflow-wrap:anywhere}
+        .roci-ins .notice.inline .roci-404-form{display:block;margin-bottom:12px}
 <?php endif; ?>
         .roci-ins .wp-list-table .column-hits,.roci-ins-num{text-align:right;font-variant-numeric:tabular-nums}
         .roci-ins .wp-list-table .column-hits{width:6em}
@@ -553,16 +562,18 @@ function roci_insights_chart( $days, $title ) {
 /**
  * roci_insights_top_list()
  *
- * Internal. The top-URLs list: the URL truncated (full in title) and its
- * hits.
+ * Internal. The top-URLs list: the URL truncated (full in title), the page
+ * that links to it if one does, and its hits.
  *
- * @param  array $top roci_insights_404_top().
+ * @param  array $top Rows of roci_404_to_check().
  * @return string
  */
 function roci_insights_top_list( $top ) {
     $html = '<ul class="roci-ins-top">';
     foreach ( $top as $row ) {
-        $html .= '<li><code class="roci-trunc" title="' . esc_attr( $row['url'] ) . '">' . esc_html( roci_insights_truncate( $row['url'], 48 ) ) . '</code><span class="roci-ins-hits">'
+        /* translators: %s: a page's address. */
+        $from  = $row['links'] && 'found' === $row['links'][0]['state'] ? '<br><strong>' . esc_html( sprintf( __( 'Linked from %s', 'rocinante' ), $row['links'][0]['page_path'] ) ) . '</strong>' : '';
+        $html .= '<li><span><code class="roci-trunc" title="' . esc_attr( $row['url'] ) . '">' . esc_html( roci_insights_truncate( $row['url'], 48 ) ) . '</code>' . $from . '</span><span class="roci-ins-hits">'
             /* translators: %s: number of hits. */
             . esc_html( sprintf( _n( '%s hit', '%s hits', $row['hits'], 'rocinante' ), number_format_i18n( $row['hits'] ) ) ) . '</span></li>';
     }
@@ -627,7 +638,7 @@ function roci_insights_404_cards( $sum, $with_domain = false ) {
 /**
  * roci_insights_overview_screen()
  *
- * Insights → Overview: each module's last 7 days, side by side.
+ * Insights → Overview: the modules side by side.
  */
 function roci_insights_overview_screen() {
     if ( ! current_user_can( roci_insights_capability() ) ) {
@@ -637,7 +648,7 @@ function roci_insights_overview_screen() {
     ?>
     <div class="wrap roci-ins">
         <h1><?php echo esc_html( roci_display_label( __( 'Insights', 'rocinante' ), 'insights' ) ); ?></h1>
-        <p><?php esc_html_e( 'The last 7 days at a glance.', 'rocinante' ); ?></p>
+        <p><?php esc_html_e( 'At a glance: visits for the last 7 days, and what needs a look.', 'rocinante' ); ?></p>
         <div class="roci-ins-grid">
             <?php if ( roci_insights_has( 'stats' ) ) : $s = roci_insights_stats_summary( 7 ); ?>
                 <section class="roci-ins-panel" aria-labelledby="roci-ins-ov-visitors">
@@ -646,16 +657,10 @@ function roci_insights_overview_screen() {
                     <p class="roci-ins-foot"><a href="<?php echo esc_url( admin_url( 'admin.php?page=roci-insights-visitors' ) ); ?>"><?php esc_html_e( 'Open Visitors', 'rocinante' ); ?></a></p>
                 </section>
             <?php endif; ?>
-            <?php if ( roci_insights_has( '404' ) ) : list( $from, $to ) = roci_insights_week(); $sum = roci_insights_404_summary( $from, $to ); $top = roci_insights_404_top( $from, $to, 3 ); ?>
+            <?php if ( roci_insights_has( '404' ) ) : ?>
                 <section class="roci-ins-panel" aria-labelledby="roci-ins-ov-404">
                     <h2 id="roci-ins-ov-404"><?php esc_html_e( 'Missing pages', 'rocinante' ); ?></h2>
-                    <?php echo roci_insights_404_cards( $sum ); // Escaped in the builder. ?>
-                    <?php if ( $top ) : ?>
-                        <?php echo roci_insights_top_list( $top ); // Escaped in the builder. ?>
-                    <?php else : ?>
-                        <p class="roci-ins-empty"><?php esc_html_e( 'No missing pages this week.', 'rocinante' ); ?></p>
-                    <?php endif; ?>
-                    <p class="roci-ins-foot"><a href="<?php echo esc_url( roci_insights_404_url() ); ?>"><?php esc_html_e( 'Open 404 log', 'rocinante' ); ?></a></p>
+                    <?php roci_insights_404_to_check( 3 ); ?>
                 </section>
             <?php endif; ?>
             <?php if ( roci_insights_has( 'indexnow' ) && function_exists( 'roci_indexnow_overview_panel' ) && current_user_can( 'manage_options' ) ) : ?>
@@ -736,7 +741,7 @@ function roci_insights_visitors_screen() {
  *
  * On wp_dashboard_setup, for the capability: "Visitors" (stats; the same id
  * as the widget it replaces, so its place on the dashboard is kept) and
- * "404s this week" (404 log).
+ * "Missing pages to check" (404 log; the id is 8.10.0's).
  */
 function roci_insights_dashboard() {
     if ( ! current_user_can( roci_insights_capability() ) ) {
@@ -746,7 +751,7 @@ function roci_insights_dashboard() {
         wp_add_dashboard_widget( 'roci_stats_widget', __( 'Visitors', 'rocinante' ), 'roci_insights_visitors_widget' );
     }
     if ( roci_insights_has( '404' ) ) {
-        wp_add_dashboard_widget( 'roci_404_widget', __( '404s this week', 'rocinante' ), 'roci_insights_404_widget' );
+        wp_add_dashboard_widget( 'roci_404_widget', __( 'Missing pages to check', 'rocinante' ), 'roci_insights_404_widget' );
     }
 }
 add_action( 'wp_dashboard_setup', 'roci_insights_dashboard' );
@@ -783,26 +788,41 @@ function roci_insights_visitors_widget() {
 }
 
 /**
+ * roci_insights_404_to_check()
+ *
+ * The body of the widget and of the Overview panel: how many addresses are
+ * left to check in the whole log, the first few, and a link to the log.
+ *
+ * @param int $limit
+ */
+function roci_insights_404_to_check( $limit ) {
+    $rows = roci_404_to_check();
+    $n    = count( $rows );
+    $real = count( array_filter( $rows, function ( $r ) {
+        return $r['links'] && 'found' === $r['links'][0]['state'];
+    } ) );
+
+    if ( ! $n ) {
+        echo '<p class="roci-ins-empty">' . esc_html__( 'Nothing to check.', 'rocinante' ) . '</p>';
+    } else {
+        echo '<div class="roci-ins-cards">' // Escaped in the builders.
+            . roci_insights_card( __( 'To check', 'rocinante' ), number_format_i18n( $n ) )
+            . roci_insights_card( __( 'Linked from your own pages', 'rocinante' ), number_format_i18n( $real ) )
+            . '</div>' . roci_insights_top_list( array_slice( $rows, 0, $limit ) );
+    }
+
+    echo '<p class="roci-ins-foot"><a href="' . esc_url( roci_insights_404_url() ) . '">' . esc_html__( 'Open Insights → 404 log', 'rocinante' ) . '</a></p>';
+}
+
+/**
  * roci_insights_404_widget()
  *
- * This week's misses: cards, the top 5 URLs, a link to the 404 log. Empty
- * state when nothing was logged.
+ * What is left to check: the count, the first 5, a link to the 404 log.
  */
 function roci_insights_404_widget() {
     roci_insights_styles();
 
-    list( $from, $to ) = roci_insights_week();
-    $sum = roci_insights_404_summary( $from, $to );
-    $top = roci_insights_404_top( $from, $to, 5 );
-    ?>
-    <div class="roci-ins">
-        <?php if ( 0 === $sum['hits'] ) : ?>
-            <p class="roci-ins-empty"><?php esc_html_e( 'No missing pages this week.', 'rocinante' ); ?></p>
-        <?php else : ?>
-            <?php echo roci_insights_404_cards( $sum ); // Escaped in the builder. ?>
-            <?php echo roci_insights_top_list( $top ); // Escaped in the builder. ?>
-        <?php endif; ?>
-        <p class="roci-ins-foot"><a href="<?php echo esc_url( roci_insights_404_url( array( 'date_from' => $from, 'date_to' => $to ) ) ); ?>"><?php esc_html_e( 'Open Insights → 404 log', 'rocinante' ); ?></a></p>
-    </div>
-    <?php
+    echo '<div class="roci-ins">';
+    roci_insights_404_to_check( 5 );
+    echo '</div>';
 }

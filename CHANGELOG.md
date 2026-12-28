@@ -4,6 +4,30 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.45.0] — 2026-12-28
+
+**FEAT: the 404 log can be cleared: every address ends in Redirect or Mark as okay.**
+
+**In plain English (2026-12-28):** Each missing page in the log can now be redirected or marked as okay, so the list only shows what still needs a look.
+
+**Child action:** None.
+
+MINOR. Two small tables of its own are created on the first visit to wp-admin; the log itself does not change.
+
+- **Four views:** To check (the default, now the whole log and not the last 7 days), Redirected, Okay and All, each with its count.
+- **Mark as okay,** on a row or in bulk, with undo. It covers the address with any query string and lasts until it is undone, also after the log has dropped the address. New hits still count.
+- **An okay address comes back** when a page of the site links to it, with the reason ("Linked from /about/"). A referrer alone is not believed, because bots fake them: once an hour the site reads the page and looks for the link.
+- **A page that cannot be read is never taken as "no link".** A bot check, an error, a timeout or any answer that does not prove it is that page is tried again after 1, 6 and 24 hours; then the address comes back with "Couldn't check /about/".
+- **Limits:** 10 pages an hour (`roci_404_log_pages_per_hour`), each page read once per address until it is edited, 500 checks waiting at most.
+- **"Always okay" rules** for addresses that contain, start with or end with a text. You see what a rule covers before saving it; one that covers a published page is refused. Suggested rules for phone links, .map files, /.well-known/, common scanner paths and archives hidden on purpose are off until turned on. Administrators only.
+- **A redirect takes the address out of To check;** deleting the redirect brings it back.
+- **The dashboard widget** is now "Missing pages to check". It, the Insights overview and a new number on the menu count only what is left to check.
+- **A referrer that is not a web address** is marked "not a real site".
+- **Delete** is offered under All only: a deleted address returns on its next hit.
+- **WP-CLI:** `wp roci 404-log status`, and `wp roci 404-log check /about/`, which says whether the site can read its own page.
+
+---
+
 ## [8.44.2] — 2026-12-28
 
 **FEAT: "Mark all as seen" where the mail problems are shown.**

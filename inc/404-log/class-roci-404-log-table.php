@@ -21,9 +21,15 @@
  * column and "Redirected to {target}" instead. Nothing is written to the log
  * table: delete the rule and the row reads as before.
  *
+ * 1.3.0 (8.45.0): four views (To check, Redirected, Okay, All), a Decision
+ * column with Redirect and Mark as okay, their bulk actions, why an address
+ * came back, and "not a real site" for a made-up referrer. No dates chosen
+ * now means the whole log. The rows and their states come from
+ * roci_404_rows(). Delete is offered under All only.
+ *
  * File:    inc/404-log/class-roci-404-log-table.php
- * Version: 1.2.1
- * Updated: 2026-12-10
+ * Version: 1.3.0
+ * Updated: 2026-12-28
  *
  * @package ElRocinante
  */
@@ -52,11 +58,13 @@ class Roci_404_Log_Table extends WP_List_Table {
     /**
      * The filters from the request, validated, with defaults.
      *
-     * @return array from, to (Y-m-d), kind ('' | '404' | 'suppressed'),
-     *               orderby ('hits' | 'last_seen'), order ('ASC' | 'DESC').
+     * @return array status ('check' | 'redirected' | 'okay' | 'all'), from, to
+     *               (Y-m-d, or '' for no limit), kind ('' | '404' |
+     *               'suppressed'), orderby ('hits' | 'last_seen'), order
+     *               ('ASC' | 'DESC').
      */
     public static function filters() {
-        $today = current_time( 'Y-m-d' );
+        $view  = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';               // phpcs:ignore WordPress.Security.NonceVerification
         $from  = isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
         $to    = isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : '';     // phpcs:ignore WordPress.Security.NonceVerification
         $kind  = isset( $_GET['kind'] ) ? sanitize_key( wp_unslash( $_GET['kind'] ) ) : '';                  // phpcs:ignore WordPress.Security.NonceVerification
@@ -67,14 +75,15 @@ class Roci_404_Log_Table extends WP_List_Table {
             return (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $d ) && checkdate( (int) substr( $d, 5, 2 ), (int) substr( $d, 8, 2 ), (int) substr( $d, 0, 4 ) );
         };
 
-        $to   = $valid( $to ) ? $to : $today;
-        $from = $valid( $from ) ? $from : gmdate( 'Y-m-d', strtotime( $today . ' -6 days' ) );
+        $to   = $valid( $to ) ? $to : '';
+        $from = $valid( $from ) ? $from : '';
 
-        if ( $from > $to ) {
+        if ( '' !== $to && $from > $to ) {
             list( $from, $to ) = array( $to, $from );
         }
 
         return array(
+            'status'  => in_array( $view, array( 'redirected', 'okay', 'all' ), true ) ? $view : 'check',
             'from'    => $from,
             'to'      => $to,
             'kind'    => in_array( $kind, array( '404', 'suppressed' ), true ) ? $kind : '',
@@ -84,41 +93,17 @@ class Roci_404_Log_Table extends WP_List_Table {
     }
 
     /**
-     * The WHERE clause for the filters, prepared.
+     * The views' names.
      *
-     * @param  array $f filters().
-     * @return string
+     * @return array<string, string>
      */
-    public static function where( $f ) {
-        global $wpdb;
-
-        $sql = $wpdb->prepare( 'WHERE day BETWEEN %s AND %s', $f['from'], $f['to'] );
-
-        if ( '' !== $f['kind'] ) {
-            $sql .= $wpdb->prepare( ' AND kind = %s', $f['kind'] );
-        }
-
-        return $sql;
-    }
-
-    /**
-     * The page's aggregate query (also shown by the verification harness).
-     *
-     * @param  array $f      filters().
-     * @param  int   $offset
-     * @return string
-     */
-    public static function items_sql( $f, $offset = 0 ) {
-        global $wpdb;
-
-        $table   = roci_404_log_table();
-        $orderby = 'last_seen' === $f['orderby'] ? 'last_seen' : 'hits';
-
-        return "SELECT url_hash, MAX(url) AS url, MAX(kind) AS kind, SUM(hits) AS hits, MIN(first_seen) AS first_seen, MAX(last_seen) AS last_seen
-            FROM {$table} " . self::where( $f ) . "
-            GROUP BY url_hash
-            ORDER BY {$orderby} {$f['order']}, url_hash ASC
-            LIMIT " . (int) self::PER_PAGE . ' OFFSET ' . (int) $offset;
+    public static function view_names() {
+        return array(
+            'check'      => __( 'To check', 'rocinante' ),
+            'redirected' => __( 'Redirected', 'rocinante' ),
+            'okay'       => __( 'Okay', 'rocinante' ),
+            'all'        => __( 'All', 'rocinante' ),
+        );
     }
 
     // ---- WP_List_Table ----------------------------------------------------------
@@ -132,6 +117,7 @@ class Roci_404_Log_Table extends WP_List_Table {
             'first_seen' => __( 'First seen', 'rocinante' ),
             'last_seen'  => __( 'Last seen', 'rocinante' ),
             'hits'       => __( 'Hits', 'rocinante' ),
+            'decision'   => __( 'Decision', 'rocinante' ),
         );
     }
 
@@ -147,24 +133,65 @@ class Roci_404_Log_Table extends WP_List_Table {
     }
 
     protected function get_bulk_actions() {
-        return array( 'delete' => __( 'Delete', 'rocinante' ) );
+        $view    = self::filters()['status'];
+        $actions = array();
+
+        if ( roci_404_state_ready() ) {
+            if ( in_array( $view, array( 'check', 'all' ), true ) ) {
+                $actions['okay'] = __( 'Mark as okay', 'rocinante' );
+            }
+            if ( in_array( $view, array( 'okay', 'all' ), true ) ) {
+                $actions['unokay'] = __( 'Move back to To check', 'rocinante' );
+            }
+        }
+        if ( 'all' === $view ) {
+            $actions['delete'] = __( 'Delete', 'rocinante' );
+        }
+
+        return $actions;
+    }
+
+    /**
+     * To check | Redirected | Okay | All, each with its count for the dates
+     * and kind chosen. 8.45.0.
+     */
+    protected function get_views() {
+        $f      = self::filters();
+        $counts = roci_404_counts( $f );
+        $args   = array_filter( array( 'date_from' => $f['from'], 'date_to' => $f['to'], 'kind' => $f['kind'] ), 'strlen' );
+        $views  = array();
+
+        foreach ( self::view_names() as $view => $name ) {
+            $views[ $view ] = '<a href="' . esc_url( roci_insights_404_url( array( 'status' => $view ) + $args ) ) . '"' . ( $view === $f['status'] ? ' class="current" aria-current="page"' : '' ) . '>'
+                . esc_html( $name ) . ' <span class="count">(' . esc_html( number_format_i18n( $counts[ $view ] ) ) . ')</span></a>';
+        }
+
+        return $views;
     }
 
     public function no_items() {
-        esc_html_e( 'No 404s for these dates.', 'rocinante' );
+        $f = self::filters();
+
+        if ( '' !== $f['from'] || '' !== $f['to'] || '' !== $f['kind'] ) {
+            esc_html_e( 'Nothing here for these filters.', 'rocinante' );
+        } elseif ( 'check' === $f['status'] ) {
+            esc_html_e( 'Nothing to check.', 'rocinante' );
+        } else {
+            esc_html_e( 'Nothing here yet.', 'rocinante' );
+        }
     }
 
     public function prepare_items() {
         global $wpdb;
 
-        $f      = self::filters();
-        $table  = roci_404_log_table();
-        $paged  = max( 1, $this->get_pagenum() );
-        $offset = ( $paged - 1 ) * self::PER_PAGE;
-
-        $total = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT url_hash) FROM {$table} " . self::where( $f ) ); // phpcs:ignore WordPress.DB
-        $rows  = $wpdb->get_results( self::items_sql( $f, $offset ), ARRAY_A ); // phpcs:ignore WordPress.DB
-        $rows  = is_array( $rows ) ? $rows : array();
+        $f     = self::filters();
+        $table = roci_404_log_table();
+        $rows  = array_values( array_filter( roci_404_rows( $f ), function ( $r ) use ( $f ) {
+            return 'all' === $f['status'] || $r['status'] === $f['status'];
+        } ) );
+        $total = count( $rows );
+        $paged = min( max( 1, $this->get_pagenum() ), max( 1, (int) ceil( $total / self::PER_PAGE ) ) ); // the last page may just have emptied
+        $rows  = array_slice( roci_404_sort( $rows, $f['orderby'], $f['order'] ), ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE );
 
         // The latest non-empty referrer per URL, for this page's rows only.
         if ( $rows ) {
@@ -172,8 +199,8 @@ class Roci_404_Log_Table extends WP_List_Table {
             $in     = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
             $refs   = $wpdb->get_results( // phpcs:ignore WordPress.DB
                 $wpdb->prepare(
-                    "SELECT url_hash, referrer FROM {$table} " . self::where( $f ) . " AND referrer <> '' AND url_hash IN ({$in}) ORDER BY last_seen ASC", // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders
-                    $hashes
+                    "SELECT url_hash, referrer FROM {$table} WHERE day BETWEEN %s AND %s AND referrer <> '' AND url_hash IN ({$in}) ORDER BY last_seen ASC", // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders
+                    array_merge( array( '' !== $f['from'] ? $f['from'] : '2000-01-01', '' !== $f['to'] ? $f['to'] : '2999-12-31' ), $hashes )
                 ),
                 ARRAY_A
             );
@@ -215,6 +242,7 @@ class Roci_404_Log_Table extends WP_List_Table {
         $in    = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
 
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE url_hash IN ({$in})", $hashes ) ); // phpcs:ignore WordPress.DB
+        roci_404_state_flush();
 
         return count( $hashes );
     }
@@ -233,55 +261,93 @@ class Roci_404_Log_Table extends WP_List_Table {
         $href = ( isset( $site['scheme'] ) ? $site['scheme'] : 'https' ) . '://' . ( isset( $site['host'] ) ? $site['host'] : '' ) . ( isset( $site['port'] ) ? ':' . $site['port'] : '' ) . $item['url'];
 
         // Truncated for the table; the full URL in title and in the new-tab note.
-        return '<a href="' . esc_url( $href ) . '" target="_blank" rel="noopener noreferrer" title="' . esc_attr( $item['url'] ) . '"><code class="roci-trunc">' . esc_html( roci_insights_truncate( $item['url'], 70 ) ) . '</code><span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'rocinante' ) . '</span></a>';
+        return self::why( $item ) . '<a href="' . esc_url( $href ) . '" target="_blank" rel="noopener noreferrer" title="' . esc_attr( $item['url'] ) . '"><code class="roci-trunc">' . esc_html( roci_insights_truncate( $item['url'], 70 ) ) . '</code><span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'rocinante' ) . '</span></a>';
     }
 
     /**
-     * The rule covering a row's URL (as the front-end handler would match
-     * it), or null. 8.17.0.
+     * Why a row matters, above its URL: the page that links to it, or the
+     * page that could not be checked. 8.45.0.
      *
      * @param  array $item
-     * @return array|null
+     * @return string
      */
-    protected static function redirect_for( $item ) {
-        $id = roci_redirect_match( $item['url'] );
+    protected static function why( $item ) {
+        if ( 'check' !== $item['status'] || ! $item['links'] ) {
+            return '';
+        }
 
-        return null === $id ? null : roci_redirects()[ $id ];
+        $first = $item['links'][0];
+        $more  = count( array_filter( $item['links'], function ( $l ) use ( $first ) {
+            return $l['state'] === $first['state'];
+        } ) ) - 1;
+
+        if ( 'found' === $first['state'] ) {
+            /* translators: %s: a page's address. */
+            $text = sprintf( __( 'Linked from %s', 'rocinante' ), $first['page_path'] );
+        } else {
+            /* translators: %s: a page's address. */
+            $text = sprintf( __( 'Couldn’t check %s', 'rocinante' ), $first['page_path'] );
+        }
+        if ( $more > 0 ) {
+            /* translators: %d: how many more pages. */
+            $text .= ' ' . sprintf( _n( 'and %d more page', 'and %d more pages', $more, 'rocinante' ), $more );
+        }
+
+        return '<span class="roci-404-why roci-404-why--' . esc_attr( $first['state'] ) . '"><strong>' . esc_html( $text ) . '</strong>'
+            . ( 'failed' === $first['state'] && '' !== $first['note'] ? ' (' . esc_html( $first['note'] ) . ')' : '' ) . '</span>';
+    }
+
+    /** 8.45.0: the row's actions are the buttons of the Decision column. */
+    protected function handle_row_actions( $item, $column_name, $primary ) {
+        return $column_name === $primary ? '<button type="button" class="toggle-row"><span class="screen-reader-text">' . esc_html__( 'Show more details', 'rocinante' ) . '</span></button>' : '';
     }
 
     /**
-     * 8.17.0: under the URL, "Create redirect" (the form above the table,
-     * manage_options only) — or, once a rule covers it, where it now goes.
+     * Redirect and Mark as okay, or the decision already made. 8.45.0.
      */
-    protected function handle_row_actions( $item, $column_name, $primary ) {
-        if ( $column_name !== $primary ) {
-            return '';
+    protected function column_decision( $item ) {
+        if ( 'redirected' === $item['status'] ) {
+            /* translators: %s: the redirect's target. */
+            return '<a href="' . esc_url( roci_redirects_screen_url() ) . '">' . esc_html( sprintf( __( 'Redirected to %s', 'rocinante' ), $item['target'] ) ) . '</a>';
         }
 
-        $rule = self::redirect_for( $item );
+        $back = remove_query_arg( array( 'redirect_hash', 'deleted', 'okayed', 'moved', 'kept', 'rule_type', 'rule_value', 'action', 'action2', 'url_hash', '_wpnonce', '_wp_http_referer' ) );
+        $act  = function ( $action ) use ( $item, $back ) {
+            return wp_nonce_url( add_query_arg( array( 'action' => $action, 'url_hash' => $item['url_hash'] ), $back ), 'roci_404_decide_' . $item['url_hash'] );
+        };
 
-        if ( $rule ) {
-            return $this->row_actions( array(
-                /* translators: %s: the redirect's target. */
-                'roci_redirected' => '<a href="' . esc_url( roci_redirects_screen_url() ) . '">' . esc_html( sprintf( __( 'Redirected to %s', 'rocinante' ), $rule['target'] ) ) . '</a>',
-            ), true );
+        if ( 'okay' === $item['status'] ) {
+            if ( ! $item['marked'] ) {
+                /* translators: %s: a rule, e.g. "contains /tel:". */
+                return '<a href="#roci-404-rules">' . esc_html( sprintf( __( 'Okay by rule: %s', 'rocinante' ), roci_404_rule_label( roci_404_rules()[ $item['rule'] ] ) ) ) . '</a>';
+            }
+
+            return '<a class="button button-small" href="' . esc_url( $act( 'unokay' ) ) . '">' . esc_html__( 'Move back to To check', 'rocinante' ) . self::about( $item ) . '</a>';
         }
 
-        if ( ! current_user_can( 'manage_options' ) ) {
-            return '';
+        $html = '';
+        if ( current_user_can( 'manage_options' ) ) {
+            $html .= '<a class="button button-small" href="' . esc_url( add_query_arg( 'redirect_hash', $item['url_hash'], $back ) . '#roci-create-redirect' ) . '">' . esc_html__( 'Redirect', 'rocinante' ) . self::about( $item ) . '</a> ';
+        }
+        if ( roci_404_state_ready() ) {
+            $html .= '<a class="button button-small" href="' . esc_url( $act( 'okay' ) ) . '">' . esc_html__( 'Mark as okay', 'rocinante' ) . self::about( $item ) . '</a>';
+        }
+        if ( roci_404_state_ready() && current_user_can( 'manage_options' ) ) {
+            $rule  = roci_404_rule_guess( $item['url'] );
+            $html .= '<br><a class="roci-404-like" href="' . esc_url( add_query_arg( array( 'rule_type' => $rule['type'], 'rule_value' => rawurlencode( $rule['value'] ) ), $back ) . '#roci-404-rules' ) . '">' . esc_html__( 'Always okay addresses like this', 'rocinante' ) . self::about( $item ) . '</a>';
         }
 
-        $url = add_query_arg( 'redirect_hash', $item['url_hash'], remove_query_arg( array( 'redirect_hash', 'deleted' ) ) ) . '#roci-create-redirect';
+        return $html;
+    }
 
-        return $this->row_actions( array(
-            /* translators: %s: the missing URL. */
-            'roci_redirect' => '<a href="' . esc_url( $url ) . '" aria-label="' . esc_attr( sprintf( __( 'Create a redirect for %s', 'rocinante' ), $item['url'] ) ) . '">' . esc_html__( 'Create redirect', 'rocinante' ) . '</a>',
-        ) );
+    /** Internal: ": /the-address" for screen readers, so no two buttons sound the same. */
+    protected static function about( $item ) {
+        return '<span class="screen-reader-text">: ' . esc_html( $item['url'] ) . '</span>';
     }
 
     protected function column_kind( $item ) {
         // 8.17.0: a URL a redirect now covers is marked, whatever its kind.
-        if ( self::redirect_for( $item ) ) {
+        if ( 'redirected' === $item['status'] ) {
             return '<span class="roci-badge roci-badge--redirected">' . esc_html__( 'Redirected', 'rocinante' ) . '</span>';
         }
 
@@ -293,6 +359,10 @@ class Roci_404_Log_Table extends WP_List_Table {
     protected function column_referrer( $item ) {
         if ( '' === $item['referrer'] ) {
             return '<span aria-hidden="true">—</span><span class="screen-reader-text">' . esc_html__( 'None', 'rocinante' ) . '</span>';
+        }
+
+        if ( ! roci_404_referrer_real( $item['referrer'] ) ) { // 8.45.0.
+            return '<span class="roci-trunc" title="' . esc_attr( $item['referrer'] ) . '">' . esc_html( roci_insights_truncate( $item['referrer'], 40 ) ) . '</span><br><span class="description">' . esc_html__( 'not a real site', 'rocinante' ) . '</span>';
         }
 
         $domain = roci_insights_domain( $item['referrer'] );
