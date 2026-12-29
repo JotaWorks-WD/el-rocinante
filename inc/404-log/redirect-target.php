@@ -16,8 +16,9 @@
  *   ok      it answers
  *   gone    404 or 410: refused
  *   loop    it leads back to the old address: refused
- *   moved   it redirects: the last address is offered instead
- *   unsure  no answer, an error code, a bot check: a warning, not a refusal
+ *   moved   it redirects: not saved, the last address is offered instead
+ *   unsure  no answer, an error code, a bot check: a warning, and only here can
+ *           the person save anyway
  *
  * ⚠ AN ANSWER WITH CODE 200 PROVES NOTHING: a host's bot check ("One moment,
  *   please…") can answer that way. So the request carries a signed code, valid
@@ -26,8 +27,12 @@
  *   that header is "unsure", whatever it says. The same code keeps the check
  *   out of the 404 log and out of the redirects' counts.
  *
+ * 1.0.1 (8.46.1): every save runs the check, also "save anyway", so an address
+ * that turns out not to exist is refused whatever is sent. A redirecting
+ * address can no longer be saved as typed.
+ *
  * File:    inc/404-log/redirect-target.php
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -615,9 +620,10 @@ function roci_redirect_without_code( $url ) {
  * @param  string $source As typed.
  * @param  string $target As typed.
  * @param  int    $type   301 | 302.
- * @param  string $accept 'moved' | 'unsure': the person saw that answer for
- *                        this pair of addresses and saves anyway. Ignored when
- *                        they did not (kept 15 minutes per user).
+ * @param  string $accept 'unsure': the person saw that answer for this pair of
+ *                        addresses and saves anyway. Ignored when they did not
+ *                        (kept 15 minutes per user), and when the check now
+ *                        gets an answer.
  * @return array array( 'status' => saved | refused | moved | unsure, 'message',
  *               'id' => the new rule, 'final' => the address offered or '' ).
  */
@@ -634,9 +640,10 @@ function roci_redirect_try( $source, $target, $type = 301, $accept = '' ) {
     $seen = 'roci_redirect_seen_' . get_current_user_id();
     $pair = md5( $rule['source'] . '|' . $rule['target'] );
 
-    if ( '' === $accept || get_transient( $seen ) !== $accept . '|' . $pair ) {
-        $check = roci_redirect_check_target( $rule['source'], $rule['target'] );
+    $check = roci_redirect_check_target( $rule['source'], $rule['target'] );
+    $known = 'unsure' === $check['state'] && 'unsure' === $accept && get_transient( $seen ) === 'unsure|' . $pair;
 
+    if ( 'ok' !== $check['state'] && ! $known ) {
         if ( 'gone' === $check['state'] ) {
             return $answer( 'refused', $check['final'] === $rule['target']
                 /* translators: %s: an address. */
@@ -648,9 +655,6 @@ function roci_redirect_try( $source, $target, $type = 301, $accept = '' ) {
             /* translators: 1: the new address, 2: the old address. */
             return $answer( 'refused', sprintf( __( '%1$s already sends visitors back to %2$s, so they would go round in circles. Choose another address.', 'rocinante' ), $rule['target'], $rule['source'] ) );
         }
-        if ( 'ok' !== $check['state'] ) {
-            set_transient( $seen, $check['state'] . '|' . $pair, 15 * MINUTE_IN_SECONDS );
-        }
         if ( 'moved' === $check['state'] ) {
             $offer = is_wp_error( roci_redirect_validate( $source, $check['final'], $type ) ) || preg_match( '#^/(wp-admin|wp-login\.php)#i', $check['final'] ) ? '' : $check['final'];
 
@@ -658,11 +662,12 @@ function roci_redirect_try( $source, $target, $type = 301, $accept = '' ) {
                 /* translators: 1: the address typed, 2: where it leads. */
                 ? sprintf( __( 'Not saved yet: %1$s sends visitors on to %2$s. Use that address, so they get there in one step.', 'rocinante' ), $rule['target'], $offer )
                 /* translators: 1: the address typed, 2: where it leads. */
-                : sprintf( __( 'Not saved yet: %1$s sends visitors on to %2$s, which a redirect here cannot point to.', 'rocinante' ), $rule['target'], $check['final'] ), '', $offer );
+                : sprintf( __( 'Not saved yet: %1$s sends visitors on to %2$s, which a redirect here cannot point to. Choose another address.', 'rocinante' ), $rule['target'], $check['final'] ), '', $offer );
         }
         if ( 'unsure' === $check['state'] ) {
+            set_transient( $seen, 'unsure|' . $pair, 15 * MINUTE_IN_SECONDS );
             /* translators: 1: an address, 2: the reason, e.g. "a bot check answered instead". */
-            $message = sprintf( __( 'Not saved yet: couldn’t check %1$s (%2$s). Open it yourself to be sure, then save it anyway.', 'rocinante' ), $rule['target'], $check['note'] );
+            $message = sprintf( __( 'Not saved yet: couldn’t check %1$s (%2$s). Open it yourself to be sure, then tick the box and save.', 'rocinante' ), $rule['target'], $check['note'] );
             if ( 0 === strpos( $rule['target'], '/' ) && null !== roci_404_own_page( roci_redirect_origin() . $rule['target'] ) ) {
                 $message .= ' ' . __( 'WordPress does have a published page there.', 'rocinante' );
             }

@@ -10,8 +10,9 @@
  *      ARIA combobox (arrows, Enter, Escape). Text that starts with "/" or
  *      "http" is an address and is not searched.
  *   2. THE PANEL. Redirect copies the <template> into a row under its own. A
- *      suggestion only fills in the field. Saving can come back with a choice:
- *      use the final address, or save this one anyway.
+ *      suggestion only fills in the field. Saving can come back with a button
+ *      for the final address, or, only when the address could not be checked,
+ *      with a box to tick before saving again.
  *   3. DELETE. Delete redirect asks in a dialog first.
  *
  * FOCUS AND WORDS: the panel takes the focus to the new address, Cancel and
@@ -19,7 +20,7 @@
  * its row. Results and answers are said in #roci-redirect-live.
  *
  * File:    dist/js/redirect-panel.js
- * Version: 1.0.0
+ * Version: 1.0.1
  * Updated: 2026-12-29
  */
 ( function () {
@@ -217,8 +218,9 @@
     function answer( data ) {
         var box = part( '.roci-redirect-ask' ),
             use = part( '[data-roci-do="use"]' ),
-            acc = part( '[data-roci-do="accept"]' );
+            acc = part( '#roci-rp-accept' );
 
+        acc.checked = false; // Each answer is accepted on its own.
         box.hidden = ! data;
         part( '#roci-rp-target' ).removeAttribute( 'aria-invalid' );
         if ( ! data ) {
@@ -229,17 +231,17 @@
         use.hidden = ! data.final;
         use.textContent = data.use || '';
         use.setAttribute( 'data-path', data.final || '' );
-        acc.hidden = data.status === 'refused';
-        acc.textContent = data.accept || '';
-        acc.setAttribute( 'data-accept', data.status );
+        acc.parentNode.hidden = data.status !== 'unsure';
         if ( data.status === 'refused' ) {
             part( '#roci-rp-target' ).setAttribute( 'aria-invalid', 'true' );
         }
         say( data.message );
     }
 
-    function save( accept ) {
-        var panel = open;
+    function save() {
+        var panel  = open,
+            box    = part( '#roci-rp-accept' ),
+            accept = box.checked && ! box.parentNode.hidden && ! part( '.roci-redirect-ask' ).hidden;
 
         if ( panel.busy ) {
             return;
@@ -266,7 +268,7 @@
             hash: panel.hash,
             target: part( '#roci-rp-target' ).value,
             type: part( '#roci-rp-type' ).value,
-            accept: accept || '',
+            accept: accept ? 'unsure' : '',
             rows: Array.prototype.map.call( document.querySelectorAll( 'input[name="url_hash[]"]' ), function ( box ) {
                 return box.value;
             } ).join( ',' )
@@ -408,13 +410,10 @@
             fill( part( '#roci-rp-target' ), button.getAttribute( 'data-path' ) );
         } else if ( what === 'use' ) {
             part( '#roci-rp-target' ).value = button.getAttribute( 'data-path' );
-            save( '' );
-            part( '[data-roci-do="save"]' ).focus();
-        } else if ( what === 'accept' ) {
-            save( button.getAttribute( 'data-accept' ) );
+            save();
             part( '[data-roci-do="save"]' ).focus();
         } else if ( what === 'save' ) {
-            save( '' );
+            save();
         }
     } );
 
@@ -427,7 +426,9 @@
             shut( true );
         } else if ( event.key === 'Enter' && event.target.matches( 'input' ) ) {
             event.preventDefault(); // The table's own form must not be sent.
-            save( '' );
+            if ( event.target.type !== 'checkbox' ) {
+                save();
+            }
         }
     } );
 

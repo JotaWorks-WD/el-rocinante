@@ -344,10 +344,18 @@ With `add_theme_support( 'roci-404-log' )`, **Insights → 404 log** lists the a
 Since **8.46.0**, **Redirect** opens on the row:
 
 - **New address:** choose a suggestion, type a title (every published page and post is searched), or type a path. Suggestions only fill in the field.
-- **The check:** before saving, the site asks for the new address. **404:** refused. **It redirects:** use the address it ends at, or keep yours. **It could not be checked** (no answer, an error, a bot check): open it yourself, then save anyway.
+- **The check:** before saving, the site asks for the new address. **404:** refused. **It redirects:** use the address it ends at. **It could not be checked** (no answer, an error, a bot check): open it yourself, then tick "I understand the new address couldn't be checked; save anyway" and save.
 - **Undo:** the Redirected view has **Delete redirect** on each row. The address returns to To check, unless an "Always okay" rule covers it.
 
 Every redirect is in **Insights → Redirects**, with its hits. `wp roci redirect add <old> <new>` runs the same guards, but does not check the new address.
+
+---
+
+## Refresh update check
+
+Since **8.46.1**, the El Rocinante block on the Dashboard has **Refresh update check** beside the parent's version. It presses Git Updater's own **Refresh Cache** (Settings → Git Updater) and comes back to the Dashboard. Git Updater then asks GitHub in the background, so reload the page after a few minutes; where the server runs WordPress's scheduled tasks, it waits for their next run.
+
+It shows only for people who can update themes, and only while Git Updater is active. On a multisite, use Git Updater's own screen.
 
 ---
 

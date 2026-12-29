@@ -19,9 +19,10 @@
  *   Redirects screen's own delete, with its nonce and capability.
  *
  * SAVING (8.46.0). Both forms and the panel go through roci_redirect_try():
- * the save guards, then a check of the new address. An answer that needs a
- * decision (it redirects, or it could not be checked) comes back with the
- * form filled in and a button for each choice.
+ * the save guards, then a check of the new address. An address that does not
+ * exist is refused. One that redirects comes back with a button for the final
+ * address. Only one that could not be checked comes back with a box to tick
+ * (roci_redirect_accept_label()); the usual button then saves it.
  *
  * Every action checks a nonce and manage_options: add (admin-post
  * roci_redirect_add) and the panel's three requests (admin-ajax
@@ -38,8 +39,10 @@
  * 1.2.0 (8.46.0): the panel, the suggestions, the check, Delete redirect. An
  * address with percent codes (/caf%C3%A9/) keeps them when it is posted.
  *
+ * 1.2.1 (8.46.1): the box replaces the "Save … anyway" button.
+ *
  * File:    inc/404-log/redirects-admin.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -276,12 +279,14 @@ function roci_redirect_form( $source = '', $url_hash = '', $input = array(), $su
                     </td>
                 </tr>
             </table>
+            <?php if ( $ask && 'unsure' === $ask['status'] ) : ?>
+                <div class="roci-redirect-ask">
+                    <label class="roci-redirect-accept"><input type="checkbox" name="roci_accept" value="unsure" autocomplete="off"> <span><?php echo esc_html( roci_redirect_accept_label() ); ?></span></label>
+                </div>
+            <?php endif; ?>
             <?php submit_button( $from_log ? __( 'Create redirect', 'rocinante' ) : __( 'Add redirect', 'rocinante' ), 'primary', 'submit', false ); ?>
             <?php if ( $ask && ! empty( $ask['final'] ) ) : ?>
                 <button type="submit" class="button" name="roci_use" value="<?php echo esc_attr( $ask['final'] ); ?>"><?php echo esc_html( roci_redirect_use_label( $ask['final'] ) ); ?></button>
-            <?php endif; ?>
-            <?php if ( $ask ) : ?>
-                <button type="submit" class="button" name="roci_accept" value="<?php echo esc_attr( $ask['status'] ); ?>"><?php echo esc_html( roci_redirect_accept_label( $target ) ); ?></button>
             <?php endif; ?>
             <?php if ( $from_log ) : ?>
                 <a class="button" href="<?php echo esc_url( remove_query_arg( array( 'redirect_hash', 'redirect_to' ) ) ); ?>"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></a>
@@ -307,14 +312,13 @@ function roci_redirect_use_label( $final ) {
 /**
  * roci_redirect_accept_label()
  *
- * Internal. The button that saves the address as typed.
+ * Internal. The box to tick before an address that could not be checked is
+ * saved. Never shown for any other answer.
  *
- * @param  string $target
  * @return string Plain text.
  */
-function roci_redirect_accept_label( $target ) {
-    /* translators: %s: an address. */
-    return sprintf( __( 'Save %s anyway', 'rocinante' ), $target );
+function roci_redirect_accept_label() {
+    return __( "I understand the new address couldn't be checked; save anyway", 'rocinante' );
 }
 
 /**
@@ -432,8 +436,8 @@ function roci_redirect_panel_template() {
             </div>
             <div class="roci-redirect-ask" hidden>
                 <p id="roci-rp-message"></p>
-                <button type="button" class="button" data-roci-do="use"></button>
-                <button type="button" class="button" data-roci-do="accept"></button>
+                <button type="button" class="button" data-roci-do="use" hidden></button>
+                <label class="roci-redirect-accept" hidden><input type="checkbox" id="roci-rp-accept" autocomplete="off"> <span><?php echo esc_html( roci_redirect_accept_label() ); ?></span></label>
             </div>
             <button type="button" class="button button-primary" data-roci-do="save"><?php esc_html_e( 'Create redirect', 'rocinante' ); ?></button>
             <button type="button" class="button" data-roci-do="cancel"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></button>
@@ -535,7 +539,7 @@ function roci_redirect_ajax_save() {
     // phpcs:enable
 
     $result = roci_redirect_try( $row['source'], $target, $type, $accept );
-    $out    = array( 'status' => $result['status'], 'message' => $result['message'], 'final' => $result['final'], 'use' => '' !== $result['final'] ? roci_redirect_use_label( $result['final'] ) : '', 'accept' => roci_redirect_accept_label( $target ) );
+    $out    = array( 'status' => $result['status'], 'message' => $result['message'], 'final' => $result['final'], 'use' => '' !== $result['final'] ? roci_redirect_use_label( $result['final'] ) : '' );
 
     if ( 'saved' === $result['status'] ) {
         require_once get_template_directory() . '/inc/404-log/class-roci-404-log-table.php';

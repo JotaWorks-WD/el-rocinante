@@ -4,6 +4,25 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.46.1] — 2026-12-29
+
+**FIX: a missing page can no longer be redirected to another missing page. FEAT: "Refresh update check" on the Dashboard.**
+
+**In plain English (2026-12-29):** A missing page can no longer be redirected to another missing page by mistake, and the theme's update check can be refreshed from the dashboard.
+
+**Child action:** None.
+
+PATCH.
+
+- **A new address that does not exist (404) is refused, with nothing to press.** The panel also showed "Save … anyway" and an empty button there: both were marked as hidden, but WordPress's own button style showed them again.
+- **"Save anyway" is now a box to tick,** "I understand the new address couldn't be checked; save anyway". It appears only when the check could not run (no answer, an error, a bot check), is never ticked beforehand, and does not save by itself.
+- **Every save runs the check,** also with the box ticked. An address that could not be checked at first and then answers 404 is refused.
+- **A new address that redirects** can only be replaced by the address it ends at. It can no longer be saved as typed.
+- **On phones and small tablets** the panel is as wide as the table, with the same space on both sides.
+- **Refresh update check** in the El Rocinante block on the Dashboard, beside the parent's version. It sends the same request as Git Updater's own "Refresh Cache" and comes back to the Dashboard; Git Updater does the work, in the background. Shown only to people who can update themes, while Git Updater is active. Not on a multisite.
+
+---
+
 ## [8.46.0] — 2026-12-29
 
 **FEAT: a redirect can be made on the row of the 404 log, with suggestions and a check of the new address.**

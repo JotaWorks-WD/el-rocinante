@@ -52,8 +52,13 @@
  *
  * 1.4.1 (8.46.0): the styles of the 404 log's Redirect panel.
  *
+ * 1.4.2 (8.46.1): what the panel hides is really hidden (core's .button sets a
+ * display, which beats the hidden attribute); the "save anyway" box is drawn.
+ * On phones the panel is as wide as the table (core makes the rows flex there)
+ * and has the same space on both sides.
+ *
  * File:    inc/insights/insights.php
- * Version: 1.4.1
+ * Version: 1.4.2
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -457,13 +462,13 @@ function roci_insights_styles() {
         .roci-ins .roci-404-delete{color:#b32d2e}
         .roci-ins code:target{outline:2px solid var(--roci-accent);outline-offset:3px}
         .roci-ins tr.roci-404-done>*{background:#edfaef}
-        .roci-ins tr.roci-redirect-row>td{display:table-cell;padding:0;background:#fff;box-shadow:inset 4px 0 0 var(--roci-accent)}
+        .roci-ins tr.roci-redirect-row>td{display:table-cell;flex:1 0 100%;box-sizing:border-box;min-width:0;padding:0;background:#fff;box-shadow:inset 4px 0 0 var(--roci-accent)}
         .roci-ins tr.roci-redirect-row>td::before{content:none}
-        .roci-redirect-panel{max-width:60em;padding:16px 16px 16px 20px}
+        .roci-redirect-panel{max-width:60em;padding:16px 20px}
         .roci-redirect-panel h2{margin:0 0 12px;font-size:16px;overflow-wrap:anywhere}
         .roci-redirect-field{margin:0 0 12px}
         .roci-redirect-field>label,.roci-redirect-suggest>p{display:block;margin:0 0 4px;font-size:13px;font-weight:600}
-        .roci-redirect-panel input[type=text],.roci-redirect-panel select{width:100%;max-width:560px}
+        .roci-redirect-panel input[type=text],.roci-redirect-panel select{width:100%;max-width:560px;margin:0}
         .roci-redirect-suggest{margin:0 0 12px}
         .roci-redirect-suggest ul{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
         .roci-redirect-suggest li{max-width:100%;margin:0}
@@ -479,6 +484,9 @@ function roci_insights_styles() {
         .roci-redirect-ask{margin:0 0 12px;padding:8px 12px;border-left:4px solid #dba617;background:#fcf9e8;overflow-wrap:anywhere}
         .roci-redirect-ask[data-status=refused]{border-color:#d63638;background:#fcf0f1}
         .roci-redirect-ask p{margin:0 0 8px}
+        .roci-ins .roci-redirect-panel [hidden]{display:none}
+        .roci-redirect-accept{display:flex;gap:8px;align-items:flex-start;width:fit-content;max-width:100%;padding:4px 0;font-size:13px;font-weight:600;line-height:1.5}
+        .roci-ins .roci-redirect-accept input[type=checkbox]{flex:none;margin:2px 0 0;border:2px solid #50575e;background-color:#fff}
         .roci-404-form{display:inline}
         .roci-404-add{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
         .roci-404-sample{margin:0 0 12px;overflow-wrap:anywhere}

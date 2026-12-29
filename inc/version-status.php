@@ -35,6 +35,15 @@
  * it, or a core change), a small "El Rocinante" widget shows the same block.
  * Users without manage_options get core's widget untouched.
  *
+ * "REFRESH UPDATE CHECK" (1.2.0, 8.46.1). Beside the parent's version, a form
+ * that sends what Git Updater's own "Refresh Cache" button sends: a POST to
+ * options.php?git_updater_refresh_transients=1 with gu_refresh_cache and a
+ * nonce for the action gu_refresh_cache. Git Updater does all of the work; this
+ * file only changes where it goes afterwards, and only when the request came
+ * from the Dashboard. Not shown without update_themes and manage_options (Git
+ * Updater asks for the second), on a multisite (its form differs there), or
+ * when that request is not in the active Git Updater's code.
+ *
  * MARKDOWN. roci_version_status_markdown(): escape everything first, then
  * convert headings, paragraphs, bold / italic, inline code, lists (one nested
  * level) and links (esc_url with http / https / mailto only, rel="noopener
@@ -48,8 +57,8 @@
  * 1.1.1 (8.36.1) — a light before each number in the Systems row.
  *
  * File:    inc/version-status.php
- * Version: 1.1.1
- * Updated: 2026-12-22
+ * Version: 1.2.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -357,6 +366,8 @@ function roci_version_status_styles() {
         . '.roci-vs__badge--ok{background:#edfaef;border-color:#00a32a;color:#005c12}'
         . '.roci-vs__badge--warn{background:#fcf9e8;border-color:#dba617;color:#614a00}'
         . roci_systems_light_css( '.roci-vs' )
+        . '.roci-vs__refresh{display:inline-block;margin:0 0 0 8px;vertical-align:middle}'
+        . '.roci-vs__note{margin:4px 0 0;color:#50575e}'
         . '.roci-vs__changes{margin:10px 0 0}'
         . '.roci-vs__changes>summary{cursor:pointer;color:var(--wp-admin-theme-color,#2271b1);font-weight:600}'
         . '.roci-vs__entry{margin:8px 0;padding:4px 0 4px 8px;border-left:4px solid #dba617}'
@@ -418,7 +429,7 @@ function roci_version_status_block( $wrapped = true ) {
     } else {
         $parent .= ' · ' . esc_html__( 'latest not checked yet', 'rocinante' );
     }
-    $html .= '<dt>' . esc_html__( 'Parent', 'rocinante' ) . '</dt><dd>' . $parent . '</dd>';
+    $html .= '<dt>' . esc_html__( 'Parent', 'rocinante' ) . '</dt><dd>' . $parent . roci_version_status_refresh_form() . '</dd>';
 
     // Child.
     if ( null === $s['child'] ) {
@@ -485,6 +496,100 @@ function roci_version_status_block( $wrapped = true ) {
 
     return $html . '</div>';
 }
+
+
+// ============================================================
+// "REFRESH UPDATE CHECK" — Git Updater's own request (8.46.1)
+// ============================================================
+
+/**
+ * roci_version_status_refresh_found()
+ *
+ * Internal. Whether Git Updater is active and its Settings class still handles
+ * the request the button sends: both names are looked up in its own file.
+ *
+ * @return bool
+ */
+function roci_version_status_refresh_found() {
+    if ( ! class_exists( 'Fragen\\Git_Updater\\Settings' ) ) {
+        return false;
+    }
+
+    $file = ( new ReflectionClass( 'Fragen\\Git_Updater\\Settings' ) )->getFileName();
+    $code = $file && is_readable( $file ) ? (string) file_get_contents( $file ) : '';
+
+    return false !== strpos( $code, "'gu_refresh_cache'" ) && false !== strpos( $code, "'git_updater_refresh_transients'" );
+}
+
+/**
+ * roci_version_status_refresh_form()
+ *
+ * Internal. The button, and after a refresh what to expect; '' when it cannot
+ * be used. The nonce field is written by hand: wp_nonce_field() adds an id that
+ * the Dashboard already has.
+ *
+ * @return string
+ */
+function roci_version_status_refresh_form() {
+    if ( is_multisite() || ! current_user_can( 'update_themes' ) || ! current_user_can( 'manage_options' ) || ! roci_version_status_refresh_found() ) {
+        return '';
+    }
+
+    $html = '<form class="roci-vs__refresh" method="post" action="' . esc_url( admin_url( 'options.php?git_updater_refresh_transients=1' ) ) . '">'
+        . '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( 'gu_refresh_cache' ) ) . '">'
+        . wp_referer_field( false )
+        . '<button type="submit" class="button button-small" name="gu_refresh_cache" value="Refresh Cache">' . esc_html__( 'Refresh update check', 'rocinante' ) . '</button></form>';
+
+    if ( isset( $_GET['roci_update_check'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- only shows a sentence.
+        $html .= '<p class="roci-vs__note" role="status">' . esc_html__( 'Git Updater is checking for updates in the background. Reload this page in a few minutes to see the result.', 'rocinante' ) . '</p>';
+    }
+
+    return $html;
+}
+
+/**
+ * roci_version_status_refresh_return()
+ *
+ * On wp_redirect: Git Updater ends a refresh on its own settings screen. When
+ * the request was sent from the Dashboard, go back there. Every other redirect
+ * is left as it is.
+ *
+ * @param  string $location
+ * @return string
+ */
+function roci_version_status_refresh_return( $location ) {
+    if ( ! isset( $_POST['gu_refresh_cache'], $_POST['_wpnonce'], $_POST['_wp_http_referer'] )
+        || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['_wpnonce'] ) ), 'gu_refresh_cache' ) ) {
+        return $location;
+    }
+
+    parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $to );
+    $from      = wp_parse_url( esc_url_raw( wp_unslash( $_POST['_wp_http_referer'] ) ), PHP_URL_PATH );
+    $dashboard = wp_parse_url( admin_url(), PHP_URL_PATH );
+
+    if ( ! isset( $to['page'], $to['refresh_transients'] ) || 'git-updater' !== $to['page'] || ! in_array( $from, array( $dashboard, $dashboard . 'index.php' ), true ) ) {
+        return $location;
+    }
+
+    return admin_url( 'index.php?roci_update_check=1' );
+}
+add_filter( 'wp_redirect', 'roci_version_status_refresh_return' );
+
+/**
+ * roci_version_status_removable_args()
+ *
+ * On removable_query_args: core takes the marker out of the address bar, so a
+ * reload no longer shows the sentence.
+ *
+ * @param  string[] $args
+ * @return string[]
+ */
+function roci_version_status_removable_args( $args ) {
+    $args[] = 'roci_update_check';
+
+    return $args;
+}
+add_filter( 'removable_query_args', 'roci_version_status_removable_args' );
 
 
 // ============================================================
