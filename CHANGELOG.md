@@ -4,6 +4,23 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.46.3] — 2026-12-29
+
+**FIX: hidden columns on the 404 log stay hidden, and the Dashboard and Site Health agree when an update is waiting.**
+
+**In plain English (2026-12-29):** Hidden columns on the 404 log stay hidden, and the dashboard and Site Health now agree when a theme update is waiting.
+
+**Child action:** None.
+
+PATCH.
+
+- **Columns unticked in Screen Options stay hidden** on Insights → 404 log: after a reload, on other pages, in every view and with the filters. WordPress saved the choice, but the list did not read it. Insights → Redirects had the same fault. The panel that opens on a row is as wide as the columns shown.
+- **One count.** While a parent update waited, the Dashboard counted one more "needs attention" than Site Health → Systems Check. Both already read the same rows, but Git Updater adds a waiting update only on some screens, and Site Health is not one of them. What it says elsewhere is now kept and used there.
+- **The Pre-flight Checklist row** says "Update available" with the version, on both.
+- **Latest version not checked yet,** for example right after "Refresh update check", is said as information and does not count as attention. The Dashboard could show "latest" at that moment.
+
+---
+
 ## [8.46.2] — 2026-12-29
 
 **FEAT: more rows per page, and one action for a whole view of the 404 log. FIX: pointing a redirect at another redirect offers the final address.**

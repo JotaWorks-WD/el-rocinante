@@ -56,8 +56,14 @@
  *
  * 1.1.1 (8.36.1) — a light before each number in the Systems row.
  *
+ * 1.2.1 (8.46.3) — ONE ANSWER ON EVERY SCREEN. Git Updater adds its updates to
+ * update_themes only on some screens: the Dashboard, not Site Health. What it
+ * says there is kept (site option roci_version_status_latest) and used on the
+ * screens where it is silent, so the Dashboard and Systems Check agree. Its
+ * "0.0.0", before the first check, reads "not checked yet".
+ *
  * File:    inc/version-status.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -93,28 +99,97 @@ function roci_version_status_changelog_repo_url() {
 }
 
 /**
+ * roci_version_status_latest()
+ *
+ * Internal. The parent's latest version in an update_themes transient:
+ * response[ template ] when an update is offered, else no_update[ template ].
+ *
+ * @param  mixed $t
+ * @return string '' = not known (Git Updater's "0.0.0" too).
+ */
+function roci_version_status_latest( $t ) {
+    $slug = get_template();
+
+    foreach ( array( 'response', 'no_update' ) as $list ) {
+        if ( is_object( $t ) && isset( $t->$list ) && is_array( $t->$list ) && isset( $t->{$list}[ $slug ] ) ) {
+            $entry  = (array) $t->{$list}[ $slug ];
+            $latest = isset( $entry['new_version'] ) ? (string) $entry['new_version'] : '';
+
+            return '0.0.0' === $latest ? '' : $latest;
+        }
+    }
+
+    return '';
+}
+
+/**
+ * roci_version_status_git_updater()
+ *
+ * Internal. Whether Git Updater adds its updates to update_themes in this
+ * request. It hooks the transient on the screens it chooses; its own object is
+ * looked for on that hook, so its list of screens is not copied here.
+ *
+ * @return bool|null null = Git Updater is not active.
+ */
+function roci_version_status_git_updater() {
+    global $wp_filter;
+
+    $class = 'Fragen\\Git_Updater\\Theme';
+    if ( ! class_exists( $class ) ) {
+        return null;
+    }
+
+    $hook = isset( $wp_filter['site_transient_update_themes'] ) ? $wp_filter['site_transient_update_themes'] : null;
+    foreach ( $hook instanceof WP_Hook ? $hook->callbacks : array() as $callbacks ) {
+        foreach ( $callbacks as $callback ) {
+            if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof $class ) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/**
+ * roci_version_status_keep()
+ *
+ * On site_transient_update_themes, after Git Updater (15): keeps the latest
+ * version it names, or '' while it does not know. Saved only when it changes.
+ *
+ * @param  mixed $t
+ * @return mixed $t, untouched.
+ */
+function roci_version_status_keep( $t ) {
+    if ( roci_version_status_git_updater() ) {
+        $latest = roci_version_status_latest( $t );
+        if ( get_site_option( 'roci_version_status_latest' ) !== $latest ) {
+            update_site_option( 'roci_version_status_latest', $latest );
+        }
+    }
+
+    return $t;
+}
+add_filter( 'site_transient_update_themes', 'roci_version_status_keep', 99 );
+
+/**
  * roci_version_status_parent()
  *
  * The parent's installed and latest versions, from core's update_themes site
- * transient (response[ template ] when an update is offered, else
- * no_update[ template ]). Reads only: no network call.
+ * transient, or what Git Updater last said there when it is silent on this
+ * screen. The one source for the Dashboard block and Systems Check. Reads only:
+ * no network call.
  *
  * @return array { installed, latest ('' = unknown), update (bool), checked (Unix, 0 = never) }
  */
 function roci_version_status_parent() {
     $installed = roci_catch_up_parent_version();
-    $slug      = get_template();
     $t         = get_site_transient( 'update_themes' );
-    $latest    = '';
+    $latest    = roci_version_status_latest( $t );
 
-    if ( is_object( $t ) ) {
-        foreach ( array( 'response', 'no_update' ) as $list ) {
-            if ( isset( $t->$list ) && is_array( $t->$list ) && isset( $t->{$list}[ $slug ] ) ) {
-                $entry  = (array) $t->{$list}[ $slug ];
-                $latest = isset( $entry['new_version'] ) ? (string) $entry['new_version'] : '';
-                break;
-            }
-        }
+    if ( false === roci_version_status_git_updater() ) {
+        $kept   = get_site_option( 'roci_version_status_latest' );
+        $latest = is_string( $kept ) ? $kept : $latest;
     }
 
     return array(

@@ -36,8 +36,10 @@
  * all N in this view" (select_all(), dist/js/log-select-all.js). Bulk actions
  * are sent as a POST: 200 ticked rows make too long an address.
  *
+ * 1.5.1 (8.46.3): the columns a user unticks in Screen Options stay hidden.
+ *
  * File:    inc/404-log/class-roci-404-log-table.php
- * Version: 1.5.0
+ * Version: 1.5.1
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -284,7 +286,7 @@ class Roci_404_Log_Table extends WP_List_Table {
 
         $this->items           = $rows;
         $this->total           = $total;
-        $this->_column_headers = array( $this->get_columns(), array(), $this->get_sortable_columns() );
+        $this->_column_headers = array( $this->get_columns(), get_hidden_columns( $this->screen ), $this->get_sortable_columns() );
         $this->set_pagination_args( array(
             'total_items' => $total,
             'per_page'    => $per,

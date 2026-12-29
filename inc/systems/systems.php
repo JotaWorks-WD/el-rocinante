@@ -53,9 +53,13 @@
  *
  * 1.5.1 (8.44.1) — its text covers bounces, blocks and spam complaints.
  *
+ * 1.5.2 (8.46.3) — the Pre-flight row names a waiting update the same way on every
+ * screen (roci_version_status_parent()), and says when the latest version is not
+ * known yet, which is not a fault.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.5.1
- * Updated: 2026-12-28
+ * Version: 1.5.2
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -178,10 +182,15 @@ function roci_systems_catch_up() {
     }
     if ( $parent['update'] ) {
         /* translators: %s: version number. */
-        $problems[] = sprintf( __( 'El Rocinante %s is available.', 'rocinante' ), $parent['latest'] );
+        $problems[] = sprintf( __( 'Update available, %s.', 'rocinante' ), $parent['latest'] );
     }
 
-    return roci_systems_result( $problems, roci_catch_up_summary( $status ) );
+    $row = roci_systems_result( $problems, roci_catch_up_summary( $status ) );
+    if ( '' === $parent['latest'] ) { // Information: nothing is wrong yet.
+        $row[1] .= ' ' . __( 'Latest version not checked yet.', 'rocinante' );
+    }
+
+    return $row;
 }
 
 /** (internal) */

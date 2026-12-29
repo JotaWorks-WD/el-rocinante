@@ -20,7 +20,7 @@
  * its row. Results and answers are said in #roci-redirect-live.
  *
  * File:    dist/js/redirect-panel.js
- * Version: 1.0.1
+ * Version: 1.0.2
  * Updated: 2026-12-29
  */
 ( function () {
@@ -334,7 +334,10 @@
             panel;
 
         shut( false );
-        cell.colSpan = above.children.length;
+        cell.colSpan = Array.prototype.filter.call( above.children, function ( one ) {
+            return ! one.classList.contains( 'hidden' ); // Unticked in Screen Options.
+        } ).length;
+        cell.className = 'colspanchange'; // Core keeps the number right when a column is ticked or unticked.
         cell.appendChild( template.content.cloneNode( true ) );
         row.className = 'roci-redirect-row no-items'; // no-items: core's phone layout for table rows skips it.
         row.appendChild( cell );

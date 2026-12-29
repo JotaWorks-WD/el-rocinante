@@ -348,6 +348,8 @@ Since **8.46.0**, **Redirect** opens on the row:
 - **The check:** before saving, the site asks for the new address. **404:** refused. **It redirects** (also when it is one of this site's own redirects, 8.46.2): use the address it ends at. **It could not be checked** (no answer, an error, a bot check): open it yourself, then tick "I understand the new address couldn't be checked; save anyway" and save.
 - **Undo:** the Redirected view has **Delete redirect** on each row. The address returns to To check, unless an "Always okay" rule covers it.
 
+**Columns:** untick the ones you don't need in Screen Options, for you only. They stay hidden since **8.46.3**, here and in Insights → Redirects.
+
 Many rows at once, since **8.46.2**:
 
 - **Rows per page:** Screen Options, at the top of the screen. 50 to start with, 200 at most, for you only.
@@ -405,6 +407,8 @@ Since **8.36.0**, one list shows which theme features are **ready**, which **nee
 - **Site Health → Info → Systems Check**, a row per feature, grouped by deck, with what is set up or missing;
 - the **Dashboard**, one line in the El Rocinante block that opens it;
 - `wp roci systems`, or `--format=json` for scripts (code keys and states).
+
+A parent update that is waiting shows in the **Pre-flight Checklist** row as "Update available" with the version. Since **8.46.3** the Dashboard and Site Health count it the same. "Latest version not checked yet" is information, not a fault: Site Health repeats what Git Updater last said on the Dashboard or another screen where it runs.
 
 A coloured dot stands beside each state word: green ready, amber needs attention, grey off. In a terminal the WP-CLI list is coloured too; into a pipe or a file it is plain.
 

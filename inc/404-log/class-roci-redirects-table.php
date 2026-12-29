@@ -14,8 +14,10 @@
  * 1.2.0 (8.46.0): the hits come from their own table; each old address has an
  * id (roci-redirect-{id}) that its row in the 404 log links to.
  *
+ * 1.2.1 (8.46.3): the columns a user unticks in Screen Options stay hidden.
+ *
  * File:    inc/404-log/class-roci-redirects-table.php
- * Version: 1.2.0
+ * Version: 1.2.1
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -74,7 +76,7 @@ class Roci_Redirects_Table extends WP_List_Table {
         } );
 
         $this->items           = $items;
-        $this->_column_headers = array( $this->get_columns(), array(), array() );
+        $this->_column_headers = array( $this->get_columns(), get_hidden_columns( $this->screen ), array() );
     }
 
     protected function column_cb( $item ) {
