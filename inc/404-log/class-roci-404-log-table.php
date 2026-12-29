@@ -27,9 +27,14 @@
  * now means the whole log. The rows and their states come from
  * roci_404_rows(). Delete is offered under All only.
  *
+ * 1.4.0 (8.46.0): Redirect opens a panel on the row (redirect-panel.js; the
+ * link still opens the form above the table without it). A redirected row
+ * links to its own redirect and has Delete redirect. The two cells that
+ * change, decision() and kind(), can be built outside the table.
+ *
  * File:    inc/404-log/class-roci-404-log-table.php
- * Version: 1.3.0
- * Updated: 2026-12-28
+ * Version: 1.4.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -58,18 +63,20 @@ class Roci_404_Log_Table extends WP_List_Table {
     /**
      * The filters from the request, validated, with defaults.
      *
+     * @param  array|null $in The screen's query args (8.46.0); null = $_GET.
      * @return array status ('check' | 'redirected' | 'okay' | 'all'), from, to
      *               (Y-m-d, or '' for no limit), kind ('' | '404' |
      *               'suppressed'), orderby ('hits' | 'last_seen'), order
      *               ('ASC' | 'DESC').
      */
-    public static function filters() {
-        $view  = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';               // phpcs:ignore WordPress.Security.NonceVerification
-        $from  = isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-        $to    = isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : '';     // phpcs:ignore WordPress.Security.NonceVerification
-        $kind  = isset( $_GET['kind'] ) ? sanitize_key( wp_unslash( $_GET['kind'] ) ) : '';                  // phpcs:ignore WordPress.Security.NonceVerification
-        $by    = isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : '';            // phpcs:ignore WordPress.Security.NonceVerification
-        $order = isset( $_GET['order'] ) ? strtoupper( sanitize_key( wp_unslash( $_GET['order'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+    public static function filters( $in = null ) {
+        $in    = null === $in ? $_GET : $in; // phpcs:ignore WordPress.Security.NonceVerification -- read only, each value validated below.
+        $view  = isset( $in['status'] ) ? sanitize_key( wp_unslash( $in['status'] ) ) : '';
+        $from  = isset( $in['date_from'] ) ? sanitize_text_field( wp_unslash( $in['date_from'] ) ) : '';
+        $to    = isset( $in['date_to'] ) ? sanitize_text_field( wp_unslash( $in['date_to'] ) ) : '';
+        $kind  = isset( $in['kind'] ) ? sanitize_key( wp_unslash( $in['kind'] ) ) : '';
+        $by    = isset( $in['orderby'] ) ? sanitize_key( wp_unslash( $in['orderby'] ) ) : '';
+        $order = isset( $in['order'] ) ? strtoupper( sanitize_key( wp_unslash( $in['order'] ) ) ) : '';
 
         $valid = function ( $d ) {
             return (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $d ) && checkdate( (int) substr( $d, 5, 2 ), (int) substr( $d, 8, 2 ), (int) substr( $d, 0, 4 ) );
@@ -306,12 +313,31 @@ class Roci_404_Log_Table extends WP_List_Table {
      * Redirect and Mark as okay, or the decision already made. 8.45.0.
      */
     protected function column_decision( $item ) {
+        return self::decision( $item );
+    }
+
+    /**
+     * The Decision cell. 8.46.0.
+     *
+     * @param  array       $item A row of roci_404_rows().
+     * @param  string|null $from The screen's URL; null = this request's.
+     * @return string
+     */
+    public static function decision( $item, $from = null ) {
+        $args = array( 'redirect_hash', 'redirect_to', 'delete_redirect', 'deleted', 'okayed', 'moved', 'kept', 'rule_type', 'rule_value', 'action', 'action2', 'url_hash', '_wpnonce', '_wp_http_referer' );
+        $back = null === $from ? remove_query_arg( $args ) : remove_query_arg( $args, $from );
+
         if ( 'redirected' === $item['status'] ) {
             /* translators: %s: the redirect's target. */
-            return '<a href="' . esc_url( roci_redirects_screen_url() ) . '">' . esc_html( sprintf( __( 'Redirected to %s', 'rocinante' ), $item['target'] ) ) . '</a>';
+            $html = '<a href="' . esc_url( roci_redirects_screen_url() . '#roci-redirect-' . $item['redirect'] ) . '">' . esc_html( sprintf( __( 'Redirected to %s', 'rocinante' ), $item['target'] ) ) . '</a>';
+            if ( current_user_can( 'manage_options' ) ) {
+                // The link asks on the page. The script asks in a dialog instead, then goes to data-roci-delete.
+                $html .= '<br><a class="roci-404-delete" href="' . esc_url( add_query_arg( 'delete_redirect', $item['redirect'], $back ) . '#roci-delete-redirect' ) . '" data-roci-delete="' . esc_url( roci_redirect_delete_url( $item['redirect'] ) ) . '" data-roci-ask="' . esc_attr( roci_redirect_delete_question( $item['redirect'] ) ) . '">' . esc_html__( 'Delete redirect', 'rocinante' ) . self::about( $item ) . '</a>';
+            }
+
+            return $html;
         }
 
-        $back = remove_query_arg( array( 'redirect_hash', 'deleted', 'okayed', 'moved', 'kept', 'rule_type', 'rule_value', 'action', 'action2', 'url_hash', '_wpnonce', '_wp_http_referer' ) );
         $act  = function ( $action ) use ( $item, $back ) {
             return wp_nonce_url( add_query_arg( array( 'action' => $action, 'url_hash' => $item['url_hash'] ), $back ), 'roci_404_decide_' . $item['url_hash'] );
         };
@@ -327,7 +353,7 @@ class Roci_404_Log_Table extends WP_List_Table {
 
         $html = '';
         if ( current_user_can( 'manage_options' ) ) {
-            $html .= '<a class="button button-small" href="' . esc_url( add_query_arg( 'redirect_hash', $item['url_hash'], $back ) . '#roci-create-redirect' ) . '">' . esc_html__( 'Redirect', 'rocinante' ) . self::about( $item ) . '</a> ';
+            $html .= '<a class="button button-small roci-404-redirect" data-roci-hash="' . esc_attr( $item['url_hash'] ) . '" href="' . esc_url( add_query_arg( 'redirect_hash', $item['url_hash'], $back ) . '#roci-create-redirect' ) . '">' . esc_html__( 'Redirect', 'rocinante' ) . self::about( $item ) . '</a> ';
         }
         if ( roci_404_state_ready() ) {
             $html .= '<a class="button button-small" href="' . esc_url( $act( 'okay' ) ) . '">' . esc_html__( 'Mark as okay', 'rocinante' ) . self::about( $item ) . '</a>';
@@ -346,6 +372,16 @@ class Roci_404_Log_Table extends WP_List_Table {
     }
 
     protected function column_kind( $item ) {
+        return self::kind( $item );
+    }
+
+    /**
+     * The Kind cell. 8.46.0.
+     *
+     * @param  array $item
+     * @return string
+     */
+    public static function kind( $item ) {
         // 8.17.0: a URL a redirect now covers is marked, whatever its kind.
         if ( 'redirected' === $item['status'] ) {
             return '<span class="roci-badge roci-badge--redirected">' . esc_html__( 'Redirected', 'rocinante' ) . '</span>';

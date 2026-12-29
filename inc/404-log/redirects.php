@@ -14,9 +14,9 @@
  *            on a host listed by roci_redirect_allowed_hosts (default none)
  *   type     301 (default) | 302
  *   created  time, user   who added it
- *   hits     last_hit     visitor hits (administrators are not counted, as in
- *                         the 404 log), last hit time
- * ). Sources compare case-insensitively and percent-decoded.
+ * ). The hits are not in it since 8.46.0 (inc/404-log/redirect-hits.php);
+ * hits / last_hit in an older rule are left over and no longer read. Only an
+ * add or a delete writes the list. Sources compare case-insensitively and percent-decoded.
  *
  * THE HANDLER, roci_redirect_handle(), on template_redirect PRIORITY 1:
  *   - after Maintenance mode (priority 0, which exits for visitors), so a
@@ -29,9 +29,10 @@
  * ignored. No regex or wildcards. The request's query is not passed on.
  * Same-site targets go through wp_safe_redirect(); an off-site target only
  * while its host is still allowed. No-cache headers, so a deleted rule stops
- * at once and every hit reaches PHP to be counted.
+ * at once and every hit reaches PHP to be counted. Administrators' hits and
+ * the site's own check of a new address are not counted.
  *
- * SAVE GUARDS (roci_redirect_add()): source ≠ target; one hop only (the
+ * SAVE GUARDS (roci_redirect_validate()): source ≠ target; one hop only (the
  * target may not be a source, the source may not be a target); the source may
  * not be "/", a WordPress URL (wp-admin, wp-login.php, wp-json) or a published
  * post / page's own address; one rule per source; off-site targets refused
@@ -50,9 +51,12 @@
  * rebuilding the index; an add or a delete tells the 404 log's states
  * (inc/404-log/decisions.php).
  *
+ * 1.3.0 (8.46.0): a hit no longer saves the list; roci_redirect_validate()
+ * holds the save guards, so they can run before the new address is checked.
+ *
  * File:    inc/404-log/redirects.php
- * Version: 1.2.0
- * Updated: 2026-12-28
+ * Version: 1.3.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -351,16 +355,17 @@ function roci_redirect_source_note( $source ) {
 }
 
 /**
- * roci_redirect_add()
+ * roci_redirect_validate()
  *
- * Adds a rule after the save guards.
+ * A rule as typed → its stored form, after the save guards (8.46.0; until
+ * then part of roci_redirect_add()). Saves nothing.
  *
  * @param  string $source As typed.
  * @param  string $target As typed.
  * @param  int    $type   301 | 302 (anything else → 301).
- * @return string|WP_Error The new rule's id.
+ * @return array|WP_Error id, path, query (the source's), source, target, type.
  */
-function roci_redirect_add( $source, $target, $type = 301 ) {
+function roci_redirect_validate( $source, $target, $type = 301 ) {
     $src = roci_redirect_normalize_source( $source );
     if ( is_wp_error( $src ) ) {
         return $src;
@@ -409,22 +414,48 @@ function roci_redirect_add( $source, $target, $type = 301 ) {
         return new WP_Error( 'roci_redirect_content', sprintf( __( 'That address is the published page or post "%s". A redirect would hide it. Unpublish it or change its address first.', 'rocinante' ), wp_strip_all_tags( get_the_title( $res['id'] ) ) ) );
     }
 
-    $id           = substr( md5( $key ), 0, 12 );
-    $rules[ $id ] = array(
-        'source'   => $src['source'],
-        'target'   => $tgt['target'],
-        'type'     => 302 === (int) $type ? 302 : 301,
-        'created'  => time(),
-        'user'     => get_current_user_id(),
-        'hits'     => 0,
-        'last_hit' => 0,
+    return array(
+        'id'     => substr( md5( $key ), 0, 12 ),
+        'path'   => $src['path'],
+        'query'  => $src['query'],
+        'source' => $src['source'],
+        'target' => $tgt['target'],
+        'type'   => 302 === (int) $type ? 302 : 301,
+    );
+}
+
+/**
+ * roci_redirect_add()
+ *
+ * Adds a rule after the save guards. The new address is not asked for here:
+ * roci_redirect_try() does that for the forms (8.46.0).
+ *
+ * @param  string $source As typed.
+ * @param  string $target As typed.
+ * @param  int    $type   301 | 302 (anything else → 301).
+ * @return string|WP_Error The new rule's id.
+ */
+function roci_redirect_add( $source, $target, $type = 301 ) {
+    $rule = roci_redirect_validate( $source, $target, $type );
+    if ( is_wp_error( $rule ) ) {
+        return $rule;
+    }
+
+    $rules                = roci_redirects();
+    $rules[ $rule['id'] ] = array(
+        'source'  => $rule['source'],
+        'target'  => $rule['target'],
+        'type'    => $rule['type'],
+        'created' => time(),
+        'user'    => get_current_user_id(),
     );
 
     roci_redirects_save( $rules );
-    roci_404_on_redirect( $src['path'], $src['query'] ); // 8.45.0.
+    roci_redirect_hits_forget( array( $rule['source'] ) ); // 8.46.0: a new rule starts from 0.
+    roci_404_on_redirect( $rule['path'], $rule['query'] ); // 8.45.0.
     roci_purge_page_cache( 'redirect' );
 
-    return $id;
+    return $rule['id'];
 }
 
 /**
@@ -438,10 +469,12 @@ function roci_redirect_add( $source, $target, $type = 301 ) {
 function roci_redirect_delete( $ids ) {
     $rules   = roci_redirects();
     $deleted = 0;
+    $sources = array();
 
     foreach ( (array) $ids as $id ) {
         $id = (string) $id;
         if ( isset( $rules[ $id ] ) ) {
+            $sources[] = $rules[ $id ]['source'];
             unset( $rules[ $id ] );
             $deleted++;
         }
@@ -449,6 +482,7 @@ function roci_redirect_delete( $ids ) {
 
     if ( $deleted ) {
         roci_redirects_save( $rules );
+        roci_redirect_hits_forget( $sources ); // 8.46.0.
         roci_404_state_flush(); // 8.45.0.
         roci_purge_page_cache( 'redirect' );
     }
@@ -568,10 +602,9 @@ function roci_redirect_handle() {
         return;
     }
 
-    if ( ! current_user_can( 'manage_options' ) ) {
-        $rules[ $id ]['hits']     = (int) $rule['hits'] + 1;
-        $rules[ $id ]['last_hit'] = time();
-        roci_redirects_save( $rules );
+    // 8.46.0: one statement on the hits' own table; the list is not written.
+    if ( ! current_user_can( 'manage_options' ) && ! roci_redirect_checking() ) {
+        roci_redirect_hit( $rule['source'] );
     }
 
     if ( ! headers_sent() ) {

@@ -4,6 +4,28 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.46.0] — 2026-12-29
+
+**FEAT: a redirect can be made on the row of the 404 log, with suggestions and a check of the new address.**
+
+**In plain English (2026-12-29):** Missing pages can now be redirected right from the 404 log, with suggested destinations and a check that the new address works.
+
+**Child action:** None.
+
+MINOR. One small table of its own is created on the first visit to wp-admin, or by the hourly check.
+
+- **Redirect opens on the row,** with the old address filled in. Without JavaScript the form above the table still works. Once saved, the row shows where it goes and leaves To check; the redirect is in the same list as Insights → Redirects.
+- **The new address is found by title** among all published pages, posts and public post types, no longer only the 300 changed last. It works with the keyboard and is announced to screen readers.
+- **Suggestions:** up to 3, the same address ending first, then similar addresses and titles. They are shown only when the first is a strong match, never for files or scanner addresses or for what an "Always okay" rule covers, and never applied by themselves.
+- **The new address is checked before saving.** One that does not exist (404) is refused. One that redirects offers the address it ends at. When the check cannot run (no answer, an error, a bot check), it warns, and the redirect can still be saved.
+- **Delete redirect** on a redirected row, which asks first. The address goes back to To check, unless a rule covers it. The row also links to its redirect.
+- **FIX:** a visit to a redirect saved the whole list of redirects again, so one added or deleted at that moment could be lost. Visits are now counted in a table of their own. The counts so far are brought over once.
+- **FIX:** an old or new address with percent codes (`/caf%C3%A9/`) lost them in the form.
+- **"Common scanner paths"** also covers config.js, runtime-config.js, asset-manifest.json, env.json and firebase-config.json. It stays off until turned on; a site that turned it on keeps what it has and is offered the new ones.
+- **WP-CLI:** `wp roci redirect add` runs the same save guards as before, without the check of the new address.
+
+---
+
 ## [8.45.0] — 2026-12-28
 
 **FEAT: the 404 log can be cleared: every address ends in Redirect or Mark as okay.**

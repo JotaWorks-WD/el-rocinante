@@ -50,9 +50,11 @@
  * Overview panel, all from roci_404_to_check(). Made-up referrers are left
  * out of "Top referrer".
  *
+ * 1.4.1 (8.46.0): the styles of the 404 log's Redirect panel.
+ *
  * File:    inc/insights/insights.php
- * Version: 1.4.0
- * Updated: 2026-12-28
+ * Version: 1.4.1
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -452,6 +454,31 @@ function roci_insights_styles() {
         .roci-404-like{font-size:12px}
         .roci-404-why{display:block;margin:0 0 4px;color:#50575e}
         .roci-404-why--found strong{color:#b32d2e}
+        .roci-ins .roci-404-delete{color:#b32d2e}
+        .roci-ins code:target{outline:2px solid var(--roci-accent);outline-offset:3px}
+        .roci-ins tr.roci-404-done>*{background:#edfaef}
+        .roci-ins tr.roci-redirect-row>td{display:table-cell;padding:0;background:#fff;box-shadow:inset 4px 0 0 var(--roci-accent)}
+        .roci-ins tr.roci-redirect-row>td::before{content:none}
+        .roci-redirect-panel{max-width:60em;padding:16px 16px 16px 20px}
+        .roci-redirect-panel h2{margin:0 0 12px;font-size:16px;overflow-wrap:anywhere}
+        .roci-redirect-field{margin:0 0 12px}
+        .roci-redirect-field>label,.roci-redirect-suggest>p{display:block;margin:0 0 4px;font-size:13px;font-weight:600}
+        .roci-redirect-panel input[type=text],.roci-redirect-panel select{width:100%;max-width:560px}
+        .roci-redirect-suggest{margin:0 0 12px}
+        .roci-redirect-suggest ul{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+        .roci-redirect-suggest li{max-width:100%;margin:0}
+        .roci-redirect-suggest .button{height:auto;padding:6px 10px;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere}
+        .roci-redirect-suggest .button span{display:block;font-size:12px}
+        .roci-redirect-combo{position:relative;max-width:560px}
+        .roci-redirect-combo input[type=text]{width:100%}
+        .roci-redirect-combo ul{position:absolute;z-index:20;top:100%;left:0;right:0;max-height:18em;overflow:auto;margin:2px 0 0;padding:0;list-style:none;background:#fff;border:1px solid #8c8f94;border-radius:4px;box-shadow:0 3px 8px rgba(0,0,0,.15)}
+        .roci-redirect-combo li{margin:0;padding:8px 12px;cursor:pointer;overflow-wrap:anywhere}
+        .roci-redirect-combo li span{display:block;color:#50575e;font-size:12px}
+        .roci-redirect-combo li[aria-selected=true]{background:var(--roci-accent);color:#fff}
+        .roci-redirect-combo li[aria-selected=true] span{color:inherit}
+        .roci-redirect-ask{margin:0 0 12px;padding:8px 12px;border-left:4px solid #dba617;background:#fcf9e8;overflow-wrap:anywhere}
+        .roci-redirect-ask[data-status=refused]{border-color:#d63638;background:#fcf0f1}
+        .roci-redirect-ask p{margin:0 0 8px}
         .roci-404-form{display:inline}
         .roci-404-add{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
         .roci-404-sample{margin:0 0 12px;overflow-wrap:anywhere}

@@ -337,6 +337,20 @@ Since **8.32.0**, a child theme that declares `add_theme_support( 'roci-form-eve
 
 ---
 
+## Missing pages and redirects
+
+With `add_theme_support( 'roci-404-log' )`, **Insights → 404 log** lists the addresses visitors asked for that do not exist. Each one ends in **Redirect** or **Mark as okay** (checked, and not a problem).
+
+Since **8.46.0**, **Redirect** opens on the row:
+
+- **New address:** choose a suggestion, type a title (every published page and post is searched), or type a path. Suggestions only fill in the field.
+- **The check:** before saving, the site asks for the new address. **404:** refused. **It redirects:** use the address it ends at, or keep yours. **It could not be checked** (no answer, an error, a bot check): open it yourself, then save anyway.
+- **Undo:** the Redirected view has **Delete redirect** on each row. The address returns to To check, unless an "Always okay" rule covers it.
+
+Every redirect is in **Insights → Redirects**, with its hits. `wp roci redirect add <old> <new>` runs the same guards, but does not check the new address.
+
+---
+
 ## Integrations overview
 
 Since **8.43.0**, Theme Settings → Integrations opens with every outside service in one table: **✓ Set**, **✗ Missing**, **! Check** (set, but wrong or incomplete) or **— Not used**, where it is set, and a link to the one place to change it. Passwords and secret keys stay in `wp-config.php`; the table names each constant and says whether it is set, never its value.

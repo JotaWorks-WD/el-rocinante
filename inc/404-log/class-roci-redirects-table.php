@@ -11,9 +11,12 @@
  * whose source WordPress resolves to a post with its permalink elsewhere
  * shows "WordPress resolves this to {permalink}." (v1.1.0).
  *
+ * 1.2.0 (8.46.0): the hits come from their own table; each old address has an
+ * id (roci-redirect-{id}) that its row in the 404 log links to.
+ *
  * File:    inc/404-log/class-roci-redirects-table.php
- * Version: 1.1.0
- * Updated: 2026-12-21
+ * Version: 1.2.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -60,8 +63,10 @@ class Roci_Redirects_Table extends WP_List_Table {
 
     public function prepare_items() {
         $items = array();
-        foreach ( roci_redirects() as $id => $rule ) {
-            $items[] = array_merge( $rule, array( 'id' => (string) $id ) );
+        $rules = roci_redirects();
+        $hits  = roci_redirect_hits( $rules );
+        foreach ( $rules as $id => $rule ) {
+            $items[] = array_merge( $rule, $hits[ $id ], array( 'id' => (string) $id ) );
         }
 
         usort( $items, function ( $a, $b ) {
@@ -77,7 +82,7 @@ class Roci_Redirects_Table extends WP_List_Table {
     }
 
     protected function column_source( $item ) {
-        $out = '<code>' . esc_html( $item['source'] ) . '</code>';
+        $out = '<code id="roci-redirect-' . esc_attr( $item['id'] ) . '">' . esc_html( $item['source'] ) . '</code>';
 
         $res = roci_redirect_source_resolution( $item['source'] );
 

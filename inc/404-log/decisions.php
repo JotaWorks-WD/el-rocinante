@@ -30,9 +30,12 @@
  * COUNTS. roci_404_to_check_count() keeps its answer for 10 minutes for the
  * menu badge (transient roci_404_to_check). It is only a copy.
  *
+ * 1.1.0 (8.46.0): a redirected row carries its redirect's id; five more
+ * scanner paths are suggested. A rule already turned on is not changed.
+ *
  * File:    inc/404-log/decisions.php
- * Version: 1.0.0
- * Updated: 2026-12-28
+ * Version: 1.1.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -524,7 +527,7 @@ function roci_404_suggested_rules() {
         'links'      => array( 'label' => __( 'Phone and email links read as pages (tel: and mailto:)', 'rocinante' ), 'rules' => array( $contains( '/tel:' ), $contains( '/mailto:' ) ) ),
         'maps'       => array( 'label' => __( 'Developer files (.map)', 'rocinante' ), 'rules' => array( $ends( '.map' ) ) ),
         'well-known' => array( 'label' => __( 'Automatic checks by browsers and services (/.well-known/)', 'rocinante' ), 'rules' => array( array( 'type' => 'starts', 'value' => '/.well-known/' ) ) ),
-        'scanners'   => array( 'label' => __( 'Common scanner paths (env.js, config.json, magento_version, login.aspx)', 'rocinante' ), 'rules' => array( $ends( '/env.js' ), $ends( '/config.json' ), $ends( '/magento_version' ), $ends( '/login.aspx' ) ) ),
+        'scanners'   => array( 'label' => __( 'Common scanner paths (env.js, env.json, config.js, config.json, runtime-config.js, asset-manifest.json, firebase-config.json, magento_version, login.aspx)', 'rocinante' ), 'rules' => array( $ends( '/env.js' ), $ends( '/config.json' ), $ends( '/magento_version' ), $ends( '/login.aspx' ), $ends( '/config.js' ), $ends( '/runtime-config.js' ), $ends( '/asset-manifest.json' ), $ends( '/env.json' ), $ends( '/firebase-config.json' ) ) ),
         'suppressed' => array( 'label' => __( 'Archives the theme hides on purpose (Suppressed)', 'rocinante' ), 'rules' => array( array( 'type' => 'suppressed', 'value' => '' ) ) ),
     ) );
 }
@@ -600,17 +603,18 @@ function roci_404_context() {
  * @param  string $kind '404' | 'suppressed'.
  * @param  array  $ctx  roci_404_context().
  * @return array status (check | redirected | okay), address, key, target,
- *               marked (bool), rule (id or ''), links (rows), back (bool: it
+ *               redirect (its id or ''), marked (bool), rule (id or ''), links (rows), back (bool: it
  *               was okay until a link brought it back).
  */
 function roci_404_classify( $url, $kind, $ctx ) {
     $a   = roci_404_address( $url );
-    $out = array( 'status' => 'check', 'address' => $a['address'], 'key' => $a['key'], 'target' => '', 'marked' => isset( $ctx['marks'][ $a['key'] ] ), 'rule' => '', 'links' => array(), 'back' => false );
+    $out = array( 'status' => 'check', 'address' => $a['address'], 'key' => $a['key'], 'target' => '', 'redirect' => '', 'marked' => isset( $ctx['marks'][ $a['key'] ] ), 'rule' => '', 'links' => array(), 'back' => false );
 
     $id = roci_redirect_match( $url, $ctx['redirects'], $ctx['redirect_keys'] );
     if ( null !== $id ) {
-        $out['status'] = 'redirected';
-        $out['target'] = (string) $ctx['redirects'][ $id ]['target'];
+        $out['status']   = 'redirected';
+        $out['redirect'] = $id;
+        $out['target']   = (string) $ctx['redirects'][ $id ]['target'];
 
         return $out;
     }

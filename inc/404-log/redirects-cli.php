@@ -21,9 +21,12 @@
  * --user flag the commands run as the first administrator (lowest ID), so
  * "created by" matches a save from the admin.
  *
+ * 1.2.0 (8.46.0): list reads the hits from their own table. add runs the save
+ * guards but, as before, does not ask whether the new address works.
+ *
  * File:    inc/404-log/redirects-cli.php
- * Version: 1.1.0
- * Updated: 2026-12-21
+ * Version: 1.2.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -95,15 +98,17 @@ function roci_redirect_cli_add( $args, $assoc_args ) {
 function roci_redirect_cli_list( $args, $assoc_args ) {
     $format = isset( $assoc_args['format'] ) ? $assoc_args['format'] : 'table';
     $rows   = array();
+    $rules  = roci_redirects();
+    $hits   = roci_redirect_hits( $rules );
 
-    foreach ( roci_redirects() as $id => $rule ) {
+    foreach ( $rules as $id => $rule ) {
         $rows[] = array(
             'id'       => (string) $id,
             'source'   => (string) $rule['source'],
             'target'   => (string) $rule['target'],
             'type'     => (int) $rule['type'],
-            'hits'     => (int) $rule['hits'],
-            'last_hit' => ! empty( $rule['last_hit'] ) ? wp_date( 'Y-m-d H:i:s', (int) $rule['last_hit'] ) : '',
+            'hits'     => $hits[ $id ]['hits'],
+            'last_hit' => $hits[ $id ]['last_hit'] ? wp_date( 'Y-m-d H:i:s', $hits[ $id ]['last_hit'] ) : '',
             'created'  => ! empty( $rule['created'] ) ? wp_date( 'Y-m-d H:i:s', (int) $rule['created'] ) : '',
         );
     }

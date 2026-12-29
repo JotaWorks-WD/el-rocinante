@@ -42,8 +42,8 @@
  * (server terminal (SSH), in the site's folder):
  *     wp cron event unschedule roci_404_log_prune
  *     wp cron event unschedule roci_404_log_check_links
- *     wp db query "DROP TABLE IF EXISTS $(wp db prefix)roci_404_log, $(wp db prefix)roci_404_okay, $(wp db prefix)roci_404_links"
- *     wp option delete roci_404_log_db_version roci_404_state_db_version roci_404_rules
+ *     wp db query "DROP TABLE IF EXISTS $(wp db prefix)roci_404_log, $(wp db prefix)roci_404_okay, $(wp db prefix)roci_404_links, $(wp db prefix)roci_redirect_hits"
+ *     wp option delete roci_404_log_db_version roci_404_state_db_version roci_404_rules roci_redirect_hits_db_version
  * An event left scheduled is harmless (no handler is hooked), just untidy.
  *
  * 1.1.1 (El Rocinante 8.12.2): roci_404_log_record() sends nocache_headers()
@@ -65,9 +65,14 @@
  * of this site link there) and, in the admin, decisions-admin.php; the logger
  * hands this site's own referrers to roci_404_link_seen().
  *
+ * 1.5.0 (8.46.0): Redirect opens on the row (redirects-admin.php,
+ * dist/js/redirect-panel.js), with suggestions and a check of the new address
+ * (redirect-target.php); the redirects' hits have a table of their own
+ * (redirect-hits.php). The site's own check of an address is not logged.
+ *
  * File:    inc/404-log/404-log.php
- * Version: 1.4.0
- * Updated: 2026-12-28
+ * Version: 1.5.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -80,6 +85,8 @@ define( 'ROCI_404_LOG_DB_VERSION', '1.0.0' );
 // Redirects (8.17.0, F2b): the store and the front-end handler always (with
 // the flag); the screens in the admin only.
 require_once get_template_directory() . '/inc/404-log/redirects.php';
+require_once get_template_directory() . '/inc/404-log/redirect-hits.php';   // 8.46.0.
+require_once get_template_directory() . '/inc/404-log/redirect-target.php'; // 8.46.0.
 require_once get_template_directory() . '/inc/404-log/decisions.php';  // 8.45.0.
 require_once get_template_directory() . '/inc/404-log/link-check.php'; // 8.45.0.
 if ( is_admin() ) {
@@ -218,7 +225,7 @@ function roci_404_log_should_record() {
     if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
         return false;
     }
-    if ( current_user_can( 'manage_options' ) ) {
+    if ( current_user_can( 'manage_options' ) || roci_redirect_checking() ) { // 8.46.0: or our own check of a new address.
         return false;
     }
 
@@ -364,7 +371,7 @@ function roci_404_log_load() {
  * @return string
  */
 function roci_404_log_back() {
-    return remove_query_arg( array( 'action', 'action2', 'url_hash', '_wpnonce', '_wp_http_referer', 'deleted', 'okayed', 'moved', 'kept', 'redirect_hash', 'rule_type', 'rule_value' ), wp_get_referer() ? wp_get_referer() : roci_insights_404_url() );
+    return remove_query_arg( array( 'action', 'action2', 'url_hash', '_wpnonce', '_wp_http_referer', 'deleted', 'okayed', 'moved', 'kept', 'redirect_hash', 'redirect_to', 'delete_redirect', 'rule_type', 'rule_value' ), wp_get_referer() ? wp_get_referer() : roci_insights_404_url() );
 }
 
 /**
@@ -403,6 +410,7 @@ function roci_404_log_screen() {
             <input type="hidden" name="status" value="<?php echo esc_attr( $f['status'] ); ?>">
             <?php $table->display(); ?>
         </form>
+        <?php roci_redirect_panel_template(); // 8.46.0: redirect-panel.js copies it into a row. ?>
         <?php roci_404_rules_panel(); // 8.45.0. ?>
         <h2><?php echo '' === $f['from'] && '' === $f['to'] ? esc_html__( 'The whole log', 'rocinante' ) : esc_html__( 'Summary for the dates chosen', 'rocinante' ); ?></h2>
         <?php echo roci_insights_404_cards( roci_insights_404_summary( '' !== $f['from'] ? $f['from'] : '2000-01-01', '' !== $f['to'] ? $f['to'] : current_time( 'Y-m-d' ) ), true ); // Escaped in the builder. ?>
