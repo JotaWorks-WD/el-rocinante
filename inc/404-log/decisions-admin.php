@@ -15,9 +15,14 @@
  * Marks check a nonce and roci_insights_capability(), like the log's Delete.
  * Rules need manage_options, like redirects.
  *
+ * 1.1.0 (8.46.2): a bulk action on the whole view (roci_all=1, "Select all N in
+ * this view"). roci_404_all_ask() keeps the view's rows as they are at that
+ * moment, roci_404_all_question() asks on a page of its own, with the number,
+ * and roci_404_all_do() does it to those rows and no others.
+ *
  * File:    inc/404-log/decisions-admin.php
- * Version: 1.0.0
- * Updated: 2026-12-28
+ * Version: 1.1.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -55,26 +60,41 @@ function roci_404_decide( $action ) {
         wp_die( esc_html__( 'You do not have permission to do that.', 'rocinante' ), 403 );
     }
 
-    $undo = 'roci_404_undo_' . get_current_user_id();
     $back = roci_404_log_back();
 
     if ( 'undo_okay' === $action ) {
+        $undo = 'roci_404_undo_' . get_current_user_id();
         $keys = get_transient( $undo );
         delete_transient( $undo );
         $back = roci_404_moved_back( is_array( $keys ) ? $keys : array(), $back );
     } else {
-        $addresses = roci_404_addresses_of( $hashes );
-        if ( 'okay' === $action ) {
-            $new = roci_404_mark_okay( $addresses );
-            set_transient( $undo, $new, HOUR_IN_SECONDS );
-            $back = add_query_arg( 'okayed', count( $new ), $back );
-        } else {
-            $back = roci_404_moved_back( array_keys( $addresses ), $back );
-        }
+        $back = roci_404_decided( $action, roci_404_addresses_of( $hashes ), $back );
     }
 
     wp_safe_redirect( $back );
     exit;
+}
+
+/**
+ * roci_404_decided()
+ *
+ * Internal. Marks addresses as okay (and remembers which, for Undo), or moves
+ * them back.
+ *
+ * @param  string                $action    okay | unokay.
+ * @param  array<string, string> $addresses address_key => address.
+ * @param  string                $back
+ * @return string The URL to go back to, with the numbers.
+ */
+function roci_404_decided( $action, $addresses, $back ) {
+    if ( 'okay' !== $action ) {
+        return roci_404_moved_back( array_keys( $addresses ), $back );
+    }
+
+    $new = roci_404_mark_okay( $addresses );
+    set_transient( 'roci_404_undo_' . get_current_user_id(), $new, HOUR_IN_SECONDS );
+
+    return add_query_arg( 'okayed', count( $new ), $back );
 }
 
 /**
@@ -84,13 +104,14 @@ function roci_404_decide( $action ) {
  * longer holds goes by its address key).
  *
  * @param  string[] $hashes
+ * @param  array    $f      The dates and kind they were chosen under (8.46.2).
  * @return array<string, string> address_key => address.
  */
-function roci_404_addresses_of( $hashes ) {
+function roci_404_addresses_of( $hashes, $f = array() ) {
     $want = array_flip( $hashes );
     $out  = array();
 
-    foreach ( roci_404_rows() as $row ) {
+    foreach ( roci_404_rows( $f ) as $row ) {
         if ( isset( $want[ $row['url_hash'] ] ) ) {
             $out[ $row['key'] ] = $row['address'];
         }
@@ -157,6 +178,194 @@ function roci_404_decision_notice() {
 
     echo '<div class="notice notice-success is-dismissible"><p>' . $html . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped above.
 }
+
+
+// ============================================================
+// THE WHOLE VIEW (8.46.2)
+// ============================================================
+
+/**
+ * roci_404_all_ask()
+ *
+ * Internal. A bulk action sent with roci_all=1: keeps the rows of the view on
+ * screen (transient roci_404_all_{user}, an hour), then goes to the question.
+ * Nothing is changed yet.
+ *
+ * @param string $do okay | unokay | delete.
+ */
+function roci_404_all_ask( $do ) {
+    check_admin_referer( 'bulk-roci_404_urls' );
+
+    if ( ! current_user_can( roci_insights_capability() ) ) {
+        wp_die( esc_html__( 'You do not have permission to do that.', 'rocinante' ), 403 );
+    }
+
+    $f    = Roci_404_Log_Table::filters();
+    $rows = isset( Roci_404_Log_Table::actions( $f['status'] )[ $do ] ) ? Roci_404_Log_Table::rows( $f ) : array();
+    $back = roci_404_log_back();
+
+    if ( 'delete' === $do ) { // An address that is only kept as marked has nothing in the log.
+        $rows = array_filter( $rows, function ( $r ) {
+            return '' !== $r['last_seen'];
+        } );
+    }
+
+    if ( $rows ) {
+        $id = substr( md5( uniqid( '', true ) ), 0, 12 );
+        set_transient( 'roci_404_all_' . get_current_user_id(), array(
+            'id'        => $id,
+            'do'        => $do,
+            'f'         => $f,
+            'addresses' => count( array_unique( wp_list_pluck( $rows, 'key' ) ) ),
+            'hashes'    => implode( '', wp_list_pluck( $rows, 'url_hash' ) ), // 32 characters each.
+        ), HOUR_IN_SECONDS );
+        $back = add_query_arg( 'confirm_all', $id, $back );
+    }
+
+    wp_safe_redirect( $back );
+    exit;
+}
+
+/**
+ * roci_404_all_asked()
+ *
+ * Internal. The question kept for this user, when it is the one named.
+ *
+ * @param  string $id
+ * @return array|null
+ */
+function roci_404_all_asked( $id ) {
+    $ask = get_transient( 'roci_404_all_' . get_current_user_id() );
+
+    return is_array( $ask ) && '' !== $id && $id === $ask['id'] ? $ask : null;
+}
+
+/**
+ * roci_404_all_question()
+ *
+ * On the screen, in place of the log (?confirm_all=): the question with the
+ * number of rows. A question that is over says so, above the log.
+ *
+ * @return bool Whether it was asked.
+ */
+function roci_404_all_question() {
+    if ( ! isset( $_GET['confirm_all'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- asks, changes nothing.
+        return false;
+    }
+
+    $ask = roci_404_all_asked( sanitize_key( wp_unslash( $_GET['confirm_all'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+    if ( null === $ask ) {
+        echo '<div class="notice notice-warning"><p>' . esc_html__( 'Nothing was changed: that question is no longer open. Select the rows again.', 'rocinante' ) . '</p></div>';
+        return false;
+    }
+
+    $n     = (int) ( strlen( $ask['hashes'] ) / 32 );
+    $f     = $ask['f'];
+    $all   = number_format_i18n( $n );
+    $back  = remove_query_arg( 'confirm_all' );
+    $names = Roci_404_Log_Table::view_names();
+    $texts = array(
+        'okay'   => array(
+            /* translators: %s: number of rows. */
+            sprintf( _n( 'Mark %s row as okay?', 'Mark all %s rows as okay?', $n, 'rocinante' ), $all ),
+            __( 'You can undo it right after.', 'rocinante' ),
+            __( 'Mark as okay', 'rocinante' ),
+        ),
+        'unokay' => array(
+            /* translators: %s: number of rows. */
+            sprintf( _n( 'Move %s row back to To check?', 'Move all %s rows back to To check?', $n, 'rocinante' ), $all ),
+            __( 'Addresses an “Always okay” rule covers stay okay.', 'rocinante' ),
+            __( 'Move back to To check', 'rocinante' ),
+        ),
+        'delete' => array(
+            /* translators: %s: number of rows. */
+            sprintf( _n( 'Delete %s row from the log?', 'Delete all %s rows from the log?', $n, 'rocinante' ), $all ),
+            __( 'This cannot be undone. Their hits on every day are deleted, whatever dates are chosen. A deleted address returns on its next hit.', 'rocinante' ),
+            __( 'Delete', 'rocinante' ),
+        ),
+    );
+    $view = array( $names[ $f['status'] ] );
+    if ( '' !== $f['from'] ) {
+        /* translators: %s: a date. */
+        $view[] = sprintf( __( 'from %s', 'rocinante' ), $f['from'] );
+    }
+    if ( '' !== $f['to'] ) {
+        /* translators: %s: a date. */
+        $view[] = sprintf( __( 'to %s', 'rocinante' ), $f['to'] );
+    }
+    if ( '' !== $f['kind'] ) {
+        $view[] = 'suppressed' === $f['kind'] ? __( 'Suppressed archive', 'rocinante' ) : __( '404', 'rocinante' );
+    }
+    ?>
+    <div class="wrap roci-ins">
+        <h1><?php echo esc_html( $texts[ $ask['do'] ][0] ); ?></h1>
+        <p><?php /* translators: %s: a view of the 404 log and its filters, e.g. "To check, from 2026-12-01". */ echo esc_html( sprintf( __( 'Every row of this view of the 404 log, on all its pages: %s.', 'rocinante' ), implode( ', ', $view ) ) ); ?>
+        <?php if ( 'delete' !== $ask['do'] && $ask['addresses'] < $n ) : ?>
+            <?php /* translators: %s: number of addresses. */ echo esc_html( sprintf( _n( 'That is %s address: the same address with another query string counts once.', 'That is %s addresses: the same address with another query string counts once.', $ask['addresses'], 'rocinante' ), number_format_i18n( $ask['addresses'] ) ) ); ?>
+        <?php endif; ?></p>
+        <p><?php echo esc_html( $texts[ $ask['do'] ][1] ); ?></p>
+        <form method="post" action="<?php echo esc_url( $back ); ?>">
+            <input type="hidden" name="action" value="all_do">
+            <input type="hidden" name="all_id" value="<?php echo esc_attr( $ask['id'] ); ?>">
+            <?php wp_nonce_field( 'roci_404_all_' . $ask['id'] ); ?>
+            <button type="submit" class="button button-primary"><?php echo esc_html( $texts[ $ask['do'] ][2] ); ?></button>
+            <a class="button" href="<?php echo esc_url( $back ); ?>"><?php esc_html_e( 'Cancel', 'rocinante' ); ?></a>
+        </form>
+    </div>
+    <?php
+
+    return true;
+}
+
+/**
+ * roci_404_all_do()
+ *
+ * Internal. The answer to roci_404_all_question(): the same nonce and
+ * capability checks as any bulk action, then the rows that were asked about.
+ */
+function roci_404_all_do() {
+    $id = isset( $_POST['all_id'] ) ? sanitize_key( wp_unslash( $_POST['all_id'] ) ) : '';
+    check_admin_referer( 'roci_404_all_' . $id );
+
+    if ( ! current_user_can( roci_insights_capability() ) ) {
+        wp_die( esc_html__( 'You do not have permission to do that.', 'rocinante' ), 403 );
+    }
+
+    $ask  = roci_404_all_asked( $id );
+    $back = roci_404_log_back();
+
+    if ( null === $ask ) {
+        $back = add_query_arg( 'confirm_all', 'over', $back );
+    } else {
+        delete_transient( 'roci_404_all_' . get_current_user_id() );
+        $hashes = str_split( $ask['hashes'], 32 );
+        if ( 'delete' === $ask['do'] ) {
+            $back = add_query_arg( 'deleted', ( new Roci_404_Log_Table() )->delete_hashes( $hashes ), $back );
+        } else {
+            $back = roci_404_decided( $ask['do'], roci_404_addresses_of( $hashes, $ask['f'] ), $back );
+        }
+    }
+
+    wp_safe_redirect( $back );
+    exit;
+}
+
+/**
+ * roci_404_select_all_script()
+ *
+ * On admin_enqueue_scripts: "Select all N in this view" on the 404 log.
+ */
+function roci_404_select_all_script() {
+    $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+
+    if ( 'roci-insights-404-log' !== $page || ! current_user_can( roci_insights_capability() ) ) {
+        return;
+    }
+
+    $file = '/dist/js/log-select-all.js';
+    wp_enqueue_script( 'roci-log-select-all', get_template_directory_uri() . $file, array( 'wp-a11y' ), filemtime( get_template_directory() . $file ), true );
+}
+add_action( 'admin_enqueue_scripts', 'roci_404_select_all_script' );
 
 
 // ============================================================

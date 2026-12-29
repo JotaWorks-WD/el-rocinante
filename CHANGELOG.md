@@ -4,6 +4,24 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.46.2] — 2026-12-29
+
+**FEAT: more rows per page, and one action for a whole view of the 404 log. FIX: pointing a redirect at another redirect offers the final address.**
+
+**In plain English (2026-12-29):** Lists like the 404 log can now show more rows per page and apply an action to every row at once, and pointing a redirect at another redirect offers the right final address.
+
+**Child action:** None.
+
+PATCH.
+
+- **Number of items per page** is in Screen Options on Insights → 404 log and Forms → Mail log: 50 to start with, 200 at most, kept for each user and each list. Changing it, and going to another page, keeps the view, the search and the filters.
+- **Select all in this view,** on the 404 log. Once every row on the page is ticked, a line offers every row of the view, on all its pages. The action then asks first, with the number, and takes exactly the rows that were in the view at that moment, filters included. Mark as okay can be undone as before. Without JavaScript, actions take the ticked rows only.
+- **Large views** are marked, moved back and deleted 200 rows at a time.
+- **Bulk actions on the 404 log are sent as a form,** no longer in the page's address, which became too long with many rows.
+- **A new address that this site itself redirects** was only refused. The message now names the address it ends at, with a button to use it, after checking that it works. A redirect still never points at another redirect.
+
+---
+
 ## [8.46.1] — 2026-12-29
 
 **FIX: a missing page can no longer be redirected to another missing page. FEAT: "Refresh update check" on the Dashboard.**

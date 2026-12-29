@@ -70,8 +70,11 @@
  * (redirect-target.php); the redirects' hits have a table of their own
  * (redirect-hits.php). The site's own check of an address is not logged.
  *
+ * 1.6.0 (8.46.2): Screen Options has "Number of items per page" (user option
+ * roci_404_log_per_page, 1 to 200); a bulk action can take the whole view.
+ *
  * File:    inc/404-log/404-log.php
- * Version: 1.5.0
+ * Version: 1.6.0
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -331,6 +334,22 @@ add_action( 'roci_404_log_prune', 'roci_404_log_prune' );
 // ============================================================
 
 /**
+ * roci_404_log_per_page_save()
+ *
+ * On set_screen_option_roci_404_log_per_page, which core runs before the
+ * screen loads: the number to keep for this user, 200 at most.
+ *
+ * @param  mixed  $keep   false = do not save.
+ * @param  string $option
+ * @param  mixed  $value  As typed.
+ * @return mixed
+ */
+function roci_404_log_per_page_save( $keep, $option, $value ) {
+    return (int) $value > 0 ? min( 200, (int) $value ) : $keep; // Roci_404_Log_Table::PER_PAGE_MAX, not loaded yet.
+}
+add_filter( 'set_screen_option_roci_404_log_per_page', 'roci_404_log_per_page_save', 10, 3 );
+
+/**
  * roci_404_log_load()
  *
  * On the screen's load hook (registered by roci_insights_menu()): loads the
@@ -343,11 +362,34 @@ function roci_404_log_load() {
 
     $table  = new Roci_404_Log_Table();
     $action = $table->current_action();
+    $posted = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'];
 
+    if ( 'all_do' === $action ) {
+        roci_404_all_do();
+    }
+    if ( ! empty( $_REQUEST['roci_all'] ) && in_array( $action, array( 'okay', 'unokay', 'delete' ), true ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- checked there.
+        roci_404_all_ask( $action );
+    }
     if ( in_array( $action, array( 'okay', 'unokay', 'undo_okay' ), true ) ) {
         roci_404_decide( $action );
     }
+    if ( ! $action && $posted ) {
+        // Enter in the page number or a date presses Apply, a POST, with no
+        // action chosen: show that page of that view.
+        $f = Roci_404_Log_Table::filters( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification -- changes nothing.
+        wp_safe_redirect( roci_insights_404_url( array_filter( array(
+            'status'    => $f['status'],
+            'date_from' => $f['from'],
+            'date_to'   => $f['to'],
+            'kind'      => $f['kind'],
+            'orderby'   => $f['orderby'],
+            'order'     => strtolower( $f['order'] ),
+            'paged'     => isset( $_POST['paged'] ) ? absint( $_POST['paged'] ) : 0, // phpcs:ignore WordPress.Security.NonceVerification
+        ) ) ) );
+        exit;
+    }
     if ( 'delete' !== $action ) {
+        add_screen_option( 'per_page', array( 'default' => Roci_404_Log_Table::PER_PAGE, 'option' => 'roci_404_log_per_page' ) );
         return;
     }
 
@@ -366,12 +408,20 @@ function roci_404_log_load() {
 /**
  * roci_404_log_back()
  *
- * Internal. The screen an action came from, without the action.
+ * Internal. The screen an action came from, without the action. A bulk action
+ * is posted to the screen's own address, which core does not accept as a
+ * referrer (8.46.2).
  *
  * @return string
  */
 function roci_404_log_back() {
-    return remove_query_arg( array( 'action', 'action2', 'url_hash', '_wpnonce', '_wp_http_referer', 'deleted', 'okayed', 'moved', 'kept', 'redirect_hash', 'redirect_to', 'delete_redirect', 'rule_type', 'rule_value' ), wp_get_referer() ? wp_get_referer() : roci_insights_404_url() );
+    $from = wp_get_referer();
+
+    if ( ! $from && isset( $_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI'], $_GET['page'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] && 'roci-insights-404-log' === $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification
+        $from = wp_unslash( $_SERVER['REQUEST_URI'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- for wp_safe_redirect().
+    }
+
+    return remove_query_arg( array( 'action', 'action2', 'url_hash', 'roci_all', 'confirm_all', '_wpnonce', '_wp_http_referer', 'deleted', 'okayed', 'moved', 'kept', 'redirect_hash', 'redirect_to', 'delete_redirect', 'rule_type', 'rule_value' ), $from ? $from : roci_insights_404_url() );
 }
 
 /**
@@ -386,6 +436,10 @@ function roci_404_log_screen() {
         return;
     }
     roci_insights_styles();
+
+    if ( roci_404_all_question() ) { // 8.46.2: before a bulk action on the whole view.
+        return;
+    }
 
     $table = new Roci_404_Log_Table();
     $table->prepare_items();
@@ -408,6 +462,9 @@ function roci_404_log_screen() {
         <form method="get">
             <input type="hidden" name="page" value="roci-insights-404-log">
             <input type="hidden" name="status" value="<?php echo esc_attr( $f['status'] ); ?>">
+            <input type="hidden" name="orderby" value="<?php echo esc_attr( $f['orderby'] ); ?>">
+            <input type="hidden" name="order" value="<?php echo esc_attr( strtolower( $f['order'] ) ); ?>">
+            <?php $table->select_all(); // 8.46.2. ?>
             <?php $table->display(); ?>
         </form>
         <?php roci_redirect_panel_template(); // 8.46.0: redirect-panel.js copies it into a row. ?>

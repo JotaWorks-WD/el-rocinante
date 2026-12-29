@@ -33,8 +33,11 @@
  * 1.1.0 (8.46.0): a redirected row carries its redirect's id; five more
  * scanner paths are suggested. A rule already turned on is not changed.
  *
+ * 1.1.1 (8.46.2): marks are written and removed 200 at a time, so a whole view
+ * can be marked at once.
+ *
  * File:    inc/404-log/decisions.php
- * Version: 1.1.0
+ * Version: 1.1.1
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -47,6 +50,9 @@ const ROCI_404_STATE_DB_VERSION = '1.0.0';
 
 /** The most log URLs read at once, the latest first. */
 const ROCI_404_ROWS_MAX = 20000;
+
+/** The most rows one statement writes or removes. */
+const ROCI_404_BATCH = 200;
 
 
 // ============================================================
@@ -232,28 +238,48 @@ function roci_404_mark_okay( $addresses ) {
         return array();
     }
 
-    $marks = roci_404_marks();
+    $table = roci_404_okay_table();
     $links = roci_404_links_table();
+    $marks = roci_404_marks();
+    $user  = get_current_user_id();
+    $now   = time();
     $new   = array();
 
-    foreach ( $addresses as $key => $address ) {
-        if ( isset( $marks[ $key ] ) ) {
-            $ok = true;
-        } else {
-            $ok = $wpdb->insert( roci_404_okay_table(), array( 'address_key' => $key, 'address' => substr( (string) $address, 0, 2000 ), 'set_at' => time(), 'user_id' => get_current_user_id() ) ); // phpcs:ignore WordPress.DB
+    foreach ( array_chunk( $addresses, ROCI_404_BATCH, true ) as $some ) {
+        $add  = array_diff_key( $some, $marks );
+        $done = array_intersect_key( $some, $marks );
+
+        $values = array();
+        foreach ( $add as $key => $address ) {
+            $values[] = $wpdb->prepare( '(%s, %s, %d, %d)', $key, substr( (string) $address, 0, 2000 ), $now, $user );
         }
-        if ( ! $ok ) {
+        if ( $values && $wpdb->query( "INSERT INTO {$table} (address_key, address, set_at, user_id) VALUES " . implode( ', ', $values ) ) ) { // phpcs:ignore WordPress.DB
+            $done += $add;
+            $new  += $add;
+        } else {
+            // One of them was refused (marked by someone else just now): each on its own.
+            foreach ( $add as $key => $address ) {
+                if ( $wpdb->insert( $table, array( 'address_key' => $key, 'address' => substr( (string) $address, 0, 2000 ), 'set_at' => $now, 'user_id' => $user ) ) ) { // phpcs:ignore WordPress.DB
+                    $done[ $key ] = $address;
+                    $new[ $key ]  = $address;
+                }
+            }
+        }
+        if ( ! $done ) {
             continue;
         }
-        $accepted = $wpdb->query( $wpdb->prepare( "UPDATE {$links} SET accepted = 1, due = 0 WHERE address_key = %s AND accepted = 0 AND state IN ('found', 'failed')", $key ) ); // phpcs:ignore WordPress.DB
-        if ( ! isset( $marks[ $key ] ) || $accepted ) {
-            $new[] = (string) $key;
+
+        $where = $wpdb->prepare( 'address_key IN (' . implode( ',', array_fill( 0, count( $done ), '%s' ) ) . ") AND accepted = 0 AND state IN ('found', 'failed')", array_map( 'strval', array_keys( $done ) ) ); // phpcs:ignore WordPress.DB
+        $again = $wpdb->get_col( "SELECT DISTINCT address_key FROM {$links} WHERE {$where}" ); // phpcs:ignore WordPress.DB
+        if ( $again ) {
+            $wpdb->query( "UPDATE {$links} SET accepted = 1, due = 0 WHERE {$where}" ); // phpcs:ignore WordPress.DB
+            $new += array_intersect_key( $done, array_flip( $again ) );
         }
     }
 
     roci_404_state_flush();
 
-    return $new;
+    return array_map( 'strval', array_keys( $new ) );
 }
 
 /**
@@ -271,10 +297,13 @@ function roci_404_unmark( $keys ) {
         return 0;
     }
 
-    $n = 0;
-    foreach ( (array) $keys as $key ) {
-        $n += (int) $wpdb->delete( roci_404_okay_table(), array( 'address_key' => (string) $key ) ); // phpcs:ignore WordPress.DB
-        $wpdb->update( roci_404_links_table(), array( 'accepted' => 0 ), array( 'address_key' => (string) $key ) ); // phpcs:ignore WordPress.DB
+    $okay  = roci_404_okay_table();
+    $links = roci_404_links_table();
+    $n     = 0;
+    foreach ( array_chunk( array_map( 'strval', (array) $keys ), ROCI_404_BATCH ) as $some ) {
+        $in = $wpdb->prepare( implode( ',', array_fill( 0, count( $some ), '%s' ) ), $some ); // phpcs:ignore WordPress.DB
+        $n += (int) $wpdb->query( "DELETE FROM {$okay} WHERE address_key IN ({$in})" ); // phpcs:ignore WordPress.DB
+        $wpdb->query( "UPDATE {$links} SET accepted = 0 WHERE address_key IN ({$in})" ); // phpcs:ignore WordPress.DB
     }
 
     roci_404_state_flush();

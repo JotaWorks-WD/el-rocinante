@@ -54,8 +54,11 @@
  * 1.3.0 (8.46.0): a hit no longer saves the list; roci_redirect_validate()
  * holds the save guards, so they can run before the new address is checked.
  *
+ * 1.3.1 (8.46.2): a new address that is itself redirected here is refused with
+ * the address it ends at (roci_redirect_end()).
+ *
  * File:    inc/404-log/redirects.php
- * Version: 1.3.0
+ * Version: 1.3.1
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -399,7 +402,12 @@ function roci_redirect_validate( $source, $target, $type = 301 ) {
             return new WP_Error( 'roci_redirect_exists', sprintf( __( 'This address already redirects to %s. Delete that redirect first.', 'rocinante' ), $rule['target'] ) );
         }
         if ( $tgt['local'] && $rule_key === $tgt['key'] ) {
-            return new WP_Error( 'roci_redirect_chain', __( 'The new address is itself redirected. Point to its final address instead (one hop only).', 'rocinante' ) );
+            $end = roci_redirect_end( $tgt['target'], $rules );
+
+            return new WP_Error( 'roci_redirect_chain', '' !== $end
+                /* translators: 1: the address typed, 2: where it is redirected to. */
+                ? sprintf( __( '%1$s is itself redirected to %2$s. Point to %2$s instead (one hop only).', 'rocinante' ), $tgt['target'], $end )
+                : __( 'The new address is itself redirected. Point to its final address instead (one hop only).', 'rocinante' ), array( 'target' => $tgt['target'], 'final' => $end ) );
         }
 
         $rule_tgt = roci_redirect_normalize_target( $rule['target'] );
@@ -422,6 +430,33 @@ function roci_redirect_validate( $source, $target, $type = 301 ) {
         'target' => $tgt['target'],
         'type'   => 302 === (int) $type ? 302 : 301,
     );
+}
+
+/**
+ * roci_redirect_end()
+ *
+ * Internal (8.46.2). Where this list sends an address in the end. The list has
+ * no chains of its own; older or hand-made ones are followed, 10 steps at most.
+ * A fragment (#form) stays when the end has none.
+ *
+ * @param  string $target Stored form.
+ * @param  array  $rules
+ * @return string Stored form; '' when it goes round in circles.
+ */
+function roci_redirect_end( $target, $rules ) {
+    $keys = roci_redirect_keys( $rules );
+    $mark = strpos( $target, '#' );
+    $end  = $target;
+
+    for ( $i = 0; $i < 10; $i++ ) {
+        $id = 0 === strpos( $end, '/' ) ? roci_redirect_match( $end, $rules, $keys ) : null;
+        if ( null === $id ) {
+            return $end . ( false !== $mark && false === strpos( $end, '#' ) ? substr( $target, $mark ) : '' );
+        }
+        $end = (string) $rules[ $id ]['target'];
+    }
+
+    return '';
 }
 
 /**

@@ -101,6 +101,7 @@ Since **8.44.0**, every email the site sends is listed in **Forms → Mail log**
 - On the server: `wp roci mail-log`, e.g. `wp roci mail-log --result=problem --since="7 days ago"` (also `--type`, `--search`, `--format=json`); totals in `wp roci mail-status`.
 - While an SMTP plugin sends the mail, the log may not be complete. The screen says so.
 - WordPress's Export and Erase Personal Data tools cover it.
+- **Rows per page** (8.46.2): Screen Options, at the top of the screen. 50 to start with, 200 at most, for you only.
 
 ### Switching from an SMTP plugin (Post SMTP, WP Mail SMTP, FluentSMTP)
 
@@ -344,8 +345,13 @@ With `add_theme_support( 'roci-404-log' )`, **Insights → 404 log** lists the a
 Since **8.46.0**, **Redirect** opens on the row:
 
 - **New address:** choose a suggestion, type a title (every published page and post is searched), or type a path. Suggestions only fill in the field.
-- **The check:** before saving, the site asks for the new address. **404:** refused. **It redirects:** use the address it ends at. **It could not be checked** (no answer, an error, a bot check): open it yourself, then tick "I understand the new address couldn't be checked; save anyway" and save.
+- **The check:** before saving, the site asks for the new address. **404:** refused. **It redirects** (also when it is one of this site's own redirects, 8.46.2): use the address it ends at. **It could not be checked** (no answer, an error, a bot check): open it yourself, then tick "I understand the new address couldn't be checked; save anyway" and save.
 - **Undo:** the Redirected view has **Delete redirect** on each row. The address returns to To check, unless an "Always okay" rule covers it.
+
+Many rows at once, since **8.46.2**:
+
+- **Rows per page:** Screen Options, at the top of the screen. 50 to start with, 200 at most, for you only.
+- **The whole view:** tick the box in the table's header, choose **Select all … in this view**, then the action and Apply. It asks first, with the number, and takes only the rows of that view and its filters. **Mark as okay** can be undone right after; **Delete** (All view) cannot.
 
 Every redirect is in **Insights → Redirects**, with its hits. `wp roci redirect add <old> <new>` runs the same guards, but does not check the new address.
 

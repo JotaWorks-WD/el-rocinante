@@ -57,8 +57,10 @@
  * On phones the panel is as wide as the table (core makes the rows flex there)
  * and has the same space on both sides.
  *
+ * 1.4.3 (8.46.2): the "Select all N in this view" line.
+ *
  * File:    inc/insights/insights.php
- * Version: 1.4.2
+ * Version: 1.4.3
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -487,6 +489,9 @@ function roci_insights_styles() {
         .roci-ins .roci-redirect-panel [hidden]{display:none}
         .roci-redirect-accept{display:flex;gap:8px;align-items:flex-start;width:fit-content;max-width:100%;padding:4px 0;font-size:13px;font-weight:600;line-height:1.5}
         .roci-ins .roci-redirect-accept input[type=checkbox]{flex:none;margin:2px 0 0;border:2px solid #50575e;background-color:#fff}
+        .roci-404-all{clear:both;margin:0 0 8px;padding:10px 12px;border:1px solid #c3c4c7;background:#fff;font-size:13px;text-align:center}
+        .roci-ins .roci-404-all .button-link{min-height:24px;margin-left:4px;font-size:13px;font-weight:600}
+        .roci-ins .roci-404-all[hidden],.roci-ins .roci-404-all [hidden]{display:none}
         .roci-404-form{display:inline}
         .roci-404-add{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
         .roci-404-sample{margin:0 0 12px;overflow-wrap:anywhere}

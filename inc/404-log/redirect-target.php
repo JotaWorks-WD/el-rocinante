@@ -31,8 +31,11 @@
  * that turns out not to exist is refused whatever is sent. A redirecting
  * address can no longer be saved as typed.
  *
+ * 1.0.2 (8.46.2): a new address that this site's own list redirects is "moved"
+ * too: its last address is checked and offered.
+ *
  * File:    inc/404-log/redirect-target.php
- * Version: 1.0.1
+ * Version: 1.0.2
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -632,15 +635,29 @@ function roci_redirect_try( $source, $target, $type = 301, $accept = '' ) {
         return array( 'status' => $status, 'message' => $message, 'id' => $id, 'final' => $final );
     };
 
-    $rule = roci_redirect_validate( $source, $target, $type );
+    $rule  = roci_redirect_validate( $source, $target, $type );
+    $check = null;
     if ( is_wp_error( $rule ) ) {
-        return $answer( 'refused', $rule->get_error_message() );
+        // 8.46.2: redirected by this list. The guards then run for the address
+        // it ends at, and the answer below offers that one.
+        $chain = 'roci_redirect_chain' === $rule->get_error_code() ? $rule->get_error_data() : null;
+        $end   = is_array( $chain ) && '' !== $chain['final'] ? roci_redirect_validate( $source, $chain['final'], $type ) : $rule;
+        if ( is_wp_error( $end ) ) {
+            /* translators: 1: the new address, 2: the old address. */
+            return $answer( 'refused', 'roci_redirect_same' === $end->get_error_code() && $end !== $rule ? sprintf( __( '%1$s already sends visitors back to %2$s, so they would go round in circles. Choose another address.', 'rocinante' ), $chain['target'], $chain['final'] ) : $end->get_error_message() );
+        }
+
+        $check = roci_redirect_check_target( $end['source'], $end['target'] );
+        $rule  = array_merge( $end, array( 'target' => $chain['target'] ) );
+        if ( in_array( $check['state'], array( 'ok', 'unsure' ), true ) ) { // When unsure, the box comes once it is chosen.
+            $check = array( 'state' => 'moved', 'final' => $end['target'], 'note' => '' );
+        }
     }
 
     $seen = 'roci_redirect_seen_' . get_current_user_id();
     $pair = md5( $rule['source'] . '|' . $rule['target'] );
 
-    $check = roci_redirect_check_target( $rule['source'], $rule['target'] );
+    $check = null !== $check ? $check : roci_redirect_check_target( $rule['source'], $rule['target'] );
     $known = 'unsure' === $check['state'] && 'unsure' === $accept && get_transient( $seen ) === 'unsure|' . $pair;
 
     if ( 'ok' !== $check['state'] && ! $known ) {

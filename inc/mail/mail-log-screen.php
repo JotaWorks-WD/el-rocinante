@@ -9,10 +9,12 @@
  *
  * 1.1.0 (8.44.1) — a submission says when the visitor's address may be wrong.
  * 1.2.0 (8.44.2) — how many problems are not seen yet, and Mark all as seen.
+ * 1.3.0 (8.46.2) — Screen Options has "Number of items per page" (user option
+ * roci_mail_log_per_page, 1 to 200).
  *
  * File:    inc/mail/mail-log-screen.php
- * Version: 1.2.0
- * Updated: 2026-12-28
+ * Version: 1.3.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -41,10 +43,27 @@ function roci_mail_log_menu() {
 }
 add_action( 'admin_menu', 'roci_mail_log_menu', 20 );
 
-/** Before the screen: the list table's class. */
+/** Before the screen: the list table's class, and its rows per page in Screen Options. */
 function roci_mail_log_screen_load() {
     require_once get_template_directory() . '/inc/mail/class-roci-mail-log-table.php';
+    add_screen_option( 'per_page', array( 'default' => Roci_Mail_Log_Table::PER_PAGE, 'option' => 'roci_mail_log_per_page' ) );
 }
+
+/**
+ * roci_mail_log_per_page_save()
+ *
+ * On set_screen_option_roci_mail_log_per_page, which core runs before the
+ * screen loads: the number to keep for this user, 200 at most.
+ *
+ * @param  mixed  $keep   false = do not save.
+ * @param  string $option
+ * @param  mixed  $value  As typed.
+ * @return mixed
+ */
+function roci_mail_log_per_page_save( $keep, $option, $value ) {
+    return (int) $value > 0 ? min( 200, (int) $value ) : $keep; // Roci_Mail_Log_Table::PER_PAGE_MAX, not loaded yet.
+}
+add_filter( 'set_screen_option_roci_mail_log_per_page', 'roci_mail_log_per_page_save', 10, 3 );
 
 /**
  * roci_mail_log_result_html()
@@ -98,7 +117,7 @@ function roci_mail_log_screen() {
         wp_die( esc_html__( 'You are not allowed to do that.', 'rocinante' ), 403 );
     }
 
-    roci_mail_log_screen_load();
+    require_once get_template_directory() . '/inc/mail/class-roci-mail-log-table.php';
 
     $plugin = roci_mail_active_smtp_plugin();
     $f      = Roci_Mail_Log_Table::filters();

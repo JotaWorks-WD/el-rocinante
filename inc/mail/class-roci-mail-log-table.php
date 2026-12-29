@@ -3,15 +3,16 @@
  * Mail log — the admin list table
  *
  * Loaded only on the Mail log screen (inc/mail/mail-log-screen.php). One row
- * per recipient, newest first, 50 a page. Filters: type, result, from / to
+ * per recipient, newest first. Filters: type, result, from / to
  * (site time), a submission (?submission=, from its own screen), and a search
  * by address or subject. Read only: no bulk or row actions.
  *
  * 1.1.0 (8.44.2) — a problem not marked as seen says so.
+ * 1.2.0 (8.46.2) — rows per page from Screen Options (50, at most 200).
  *
  * File:    inc/mail/class-roci-mail-log-table.php
- * Version: 1.1.0
- * Updated: 2026-12-28
+ * Version: 1.2.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -24,8 +25,9 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
 
 class Roci_Mail_Log_Table extends WP_List_Table {
 
-    /** Rows per page. */
-    const PER_PAGE = 50;
+    /** Rows per page: to start with, and at most. The user's own number is in Screen Options. */
+    const PER_PAGE     = 50;
+    const PER_PAGE_MAX = 200;
 
     public function __construct() {
         parent::__construct( array(
@@ -104,13 +106,16 @@ class Roci_Mail_Log_Table extends WP_List_Table {
     }
 
     public function prepare_items() {
-        $f = self::filters();
+        $f     = self::filters();
+        $per   = min( self::PER_PAGE_MAX, $this->get_items_per_page( 'roci_mail_log_per_page', self::PER_PAGE ) );
+        $total = roci_mail_log_count( $f );
+        $paged = min( max( 1, $this->get_pagenum() ), max( 1, (int) ceil( $total / $per ) ) ); // more rows a page can mean fewer pages
 
-        $this->items           = roci_mail_log_rows( $f, self::PER_PAGE, ( max( 1, $this->get_pagenum() ) - 1 ) * self::PER_PAGE );
+        $this->items           = roci_mail_log_rows( $f, $per, ( $paged - 1 ) * $per );
         $this->_column_headers = array( $this->get_columns(), array(), array(), 'subject' );
         $this->set_pagination_args( array(
-            'total_items' => roci_mail_log_count( $f ),
-            'per_page'    => self::PER_PAGE,
+            'total_items' => $total,
+            'per_page'    => $per,
         ) );
     }
 

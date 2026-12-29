@@ -32,8 +32,12 @@
  * links to its own redirect and has Delete redirect. The two cells that
  * change, decision() and kind(), can be built outside the table.
  *
+ * 1.5.0 (8.46.2): rows per page from Screen Options (50, at most 200); "Select
+ * all N in this view" (select_all(), dist/js/log-select-all.js). Bulk actions
+ * are sent as a POST: 200 ticked rows make too long an address.
+ *
  * File:    inc/404-log/class-roci-404-log-table.php
- * Version: 1.4.0
+ * Version: 1.5.0
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -47,8 +51,12 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
 
 class Roci_404_Log_Table extends WP_List_Table {
 
-    /** Rows per page. */
-    const PER_PAGE = 50;
+    /** Rows per page: to start with, and at most. The user's own number is in Screen Options. */
+    const PER_PAGE     = 50;
+    const PER_PAGE_MAX = 200;
+
+    /** Rows in the whole view, on every page. */
+    protected $total = 0;
 
     public function __construct() {
         parent::__construct( array(
@@ -140,7 +148,16 @@ class Roci_404_Log_Table extends WP_List_Table {
     }
 
     protected function get_bulk_actions() {
-        $view    = self::filters()['status'];
+        return self::actions( self::filters()['status'] );
+    }
+
+    /**
+     * The bulk actions of a view. 8.46.2.
+     *
+     * @param  string $view
+     * @return array<string, string>
+     */
+    public static function actions( $view ) {
         $actions = array();
 
         if ( roci_404_state_ready() ) {
@@ -156,6 +173,40 @@ class Roci_404_Log_Table extends WP_List_Table {
         }
 
         return $actions;
+    }
+
+    /**
+     * Core's menu and Apply button; the button sends the form as a POST, while
+     * the filters and the page number stay a GET. 8.46.2.
+     */
+    protected function bulk_actions( $which = '' ) {
+        ob_start();
+        parent::bulk_actions( $which );
+        echo preg_replace( '/<(input|button)(?=[^>]*\btype="submit")/', '<$1 formmethod="post"', (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput -- core's markup.
+    }
+
+    /**
+     * The line above the table once every row on the page is ticked, when the
+     * view has more pages. Hidden until the script shows it. 8.46.2.
+     */
+    public function select_all() {
+        $here = count( $this->items );
+
+        if ( $this->total <= $here || ! $this->get_bulk_actions() ) {
+            return;
+        }
+        ?>
+        <div class="roci-404-all" id="roci-404-all" hidden>
+            <input type="hidden" name="roci_all" value="1" disabled>
+            <?php /* translators: %s: number of rows. */ ?>
+            <span data-roci-all="page"><?php echo esc_html( sprintf( _n( 'The %s row on this page is selected.', 'All %s on this page are selected.', $here, 'rocinante' ), number_format_i18n( $here ) ) ); ?></span>
+            <?php /* translators: %s: number of rows. */ ?>
+            <button type="button" class="button-link" data-roci-all="pick"><?php echo esc_html( sprintf( __( 'Select all %s in this view', 'rocinante' ), number_format_i18n( $this->total ) ) ); ?></button>
+            <?php /* translators: %s: number of rows. */ ?>
+            <span data-roci-all="view" hidden><?php echo esc_html( sprintf( __( 'All %s in this view are selected.', 'rocinante' ), number_format_i18n( $this->total ) ) ); ?></span>
+            <button type="button" class="button-link" data-roci-all="clear" hidden><?php esc_html_e( 'Clear the selection', 'rocinante' ); ?></button>
+        </div>
+        <?php
     }
 
     /**
@@ -188,17 +239,28 @@ class Roci_404_Log_Table extends WP_List_Table {
         }
     }
 
+    /**
+     * Every row of a view, on all its pages. 8.46.2.
+     *
+     * @param  array $f filters().
+     * @return array[]
+     */
+    public static function rows( $f ) {
+        return array_values( array_filter( roci_404_rows( $f ), function ( $r ) use ( $f ) {
+            return 'all' === $f['status'] || $r['status'] === $f['status'];
+        } ) );
+    }
+
     public function prepare_items() {
         global $wpdb;
 
         $f     = self::filters();
         $table = roci_404_log_table();
-        $rows  = array_values( array_filter( roci_404_rows( $f ), function ( $r ) use ( $f ) {
-            return 'all' === $f['status'] || $r['status'] === $f['status'];
-        } ) );
+        $rows  = self::rows( $f );
         $total = count( $rows );
-        $paged = min( max( 1, $this->get_pagenum() ), max( 1, (int) ceil( $total / self::PER_PAGE ) ) ); // the last page may just have emptied
-        $rows  = array_slice( roci_404_sort( $rows, $f['orderby'], $f['order'] ), ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE );
+        $per   = min( self::PER_PAGE_MAX, $this->get_items_per_page( 'roci_404_log_per_page', self::PER_PAGE ) );
+        $paged = min( max( 1, $this->get_pagenum() ), max( 1, (int) ceil( $total / $per ) ) ); // the last page may just have emptied
+        $rows  = array_slice( roci_404_sort( $rows, $f['orderby'], $f['order'] ), ( $paged - 1 ) * $per, $per );
 
         // The latest non-empty referrer per URL, for this page's rows only.
         if ( $rows ) {
@@ -221,15 +283,16 @@ class Roci_404_Log_Table extends WP_List_Table {
         }
 
         $this->items           = $rows;
+        $this->total           = $total;
         $this->_column_headers = array( $this->get_columns(), array(), $this->get_sortable_columns() );
         $this->set_pagination_args( array(
             'total_items' => $total,
-            'per_page'    => self::PER_PAGE,
+            'per_page'    => $per,
         ) );
     }
 
     /**
-     * Deletes every row of the given URLs.
+     * Deletes every row of the given URLs, 200 URLs at a time.
      *
      * @param  array $hashes url_hash values from the form.
      * @return int           URLs deleted.
@@ -246,9 +309,10 @@ class Roci_404_Log_Table extends WP_List_Table {
         }
 
         $table = roci_404_log_table();
-        $in    = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
-
-        $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE url_hash IN ({$in})", $hashes ) ); // phpcs:ignore WordPress.DB
+        foreach ( array_chunk( $hashes, ROCI_404_BATCH ) as $some ) {
+            $in = implode( ',', array_fill( 0, count( $some ), '%s' ) );
+            $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE url_hash IN ({$in})", $some ) ); // phpcs:ignore WordPress.DB
+        }
         roci_404_state_flush();
 
         return count( $hashes );
