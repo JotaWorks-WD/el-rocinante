@@ -405,10 +405,15 @@ Also `url` (for "Set up") and `status`, a callable that returns `array( state, t
 Since **8.36.0**, one list shows which theme features are **ready**, which **need attention**, and which are **off**:
 
 - **Site Health → Info → Systems Check**, a row per feature, grouped by deck, with what is set up or missing;
-- the **Dashboard**, one line in the El Rocinante block that opens it;
+- the **Dashboard**, one line in the El Rocinante block; the line and **Open Systems Check →** under it open the list;
 - `wp roci systems`, or `--format=json` for scripts (code keys and states).
 
 A parent update that is waiting shows in the **Pre-flight Checklist** row as "Update available" with the version. Since **8.46.3** the Dashboard and Site Health count it the same. "Latest version not checked yet" is information, not a fault: Site Health repeats what Git Updater last said on the Dashboard or another screen where it runs.
+
+Since **8.46.4** the Dashboard block, Site Health and `wp roci catch-up` say in the same words whether the child theme needs changes:
+
+- **✓ No child changes needed. 4 newer parent releases since Tested 8.46.0** (green): nothing to do.
+- **3 child changes to do (8.27.0, 8.30.0, 8.32.0)** (amber): those releases ask for a change in the child theme. "View changes" on the Dashboard shows which.
 
 A coloured dot stands beside each state word: green ready, amber needs attention, grey off. In a terminal the WP-CLI list is coloured too; into a pipe or a file it is plain.
 

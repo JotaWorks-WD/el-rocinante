@@ -57,8 +57,10 @@
  * screen (roci_version_status_parent()), and says when the latest version is not
  * known yet, which is not a fault.
  *
+ * 1.5.3 (8.46.4) — the Pre-flight row's words are the Dashboard's and WP-CLI's.
+ *
  * File:    inc/systems/systems.php
- * Version: 1.5.2
+ * Version: 1.5.3
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -169,6 +171,7 @@ function roci_systems_catch_up() {
     require_once get_template_directory() . '/inc/version-status.php'; // Admin-only otherwise.
 
     $status   = roci_catch_up_status();
+    $summary  = roci_catch_up_summary( $status ) . '.';
     $parent   = roci_version_status_parent();
     $missing  = roci_requirements_missing();
     $problems = array();
@@ -177,15 +180,15 @@ function roci_systems_catch_up() {
         /* translators: %s: plugin names. */
         $problems[] = sprintf( __( 'Missing: %s.', 'rocinante' ), implode( ', ', $missing ) );
     }
-    if ( ! $status['up_to_date'] && ( ! $status['recorded'] || $status['pending'] ) ) {
-        $problems[] = roci_catch_up_summary( $status );
+    if ( ! roci_catch_up_ready( $status ) ) {
+        $problems[] = $summary;
     }
     if ( $parent['update'] ) {
         /* translators: %s: version number. */
         $problems[] = sprintf( __( 'Update available, %s.', 'rocinante' ), $parent['latest'] );
     }
 
-    $row = roci_systems_result( $problems, roci_catch_up_summary( $status ) );
+    $row = roci_systems_result( $problems, $summary );
     if ( '' === $parent['latest'] ) { // Information: nothing is wrong yet.
         $row[1] .= ' ' . __( 'Latest version not checked yet.', 'rocinante' );
     }

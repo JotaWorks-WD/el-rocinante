@@ -4,6 +4,24 @@ All notable changes to the El Rocinante parent theme are recorded here. Entries 
 
 ---
 
+## [8.46.4] — 2026-12-29
+
+**FEAT: the catch-up status says whether the child theme needs changes, and one link opens Systems Check.**
+
+**In plain English (2026-12-29):** The dashboard now says plainly whether the child theme needs any changes, with one link to the full Systems Check.
+
+**Child action:** None.
+
+PATCH.
+
+- **Nothing to do** reads "✓ No child changes needed. 4 newer parent releases since Tested 8.46.0", in green. It used to read "4 releases behind · 0 with child actions", in amber.
+- **Something to do** reads "3 child changes to do (8.27.0, 8.30.0, 8.32.0)", in amber: the releases that ask for a change, oldest first, five at most and then "…". "View changes" lists the newer releases, as before.
+- **The same words everywhere:** the Dashboard block, Site Health (the catch-up test and the Pre-flight Checklist row) and `wp roci catch-up`, from `roci_catch_up_summary()`. The JSON keeps its keys; its `summary` has the new words. In Site Health → Info → El Rocinante, "Releases behind" is now "Newer parent releases" and "Actions pending" is "Child changes to do". What is counted did not change.
+- **One link, "Open Systems Check →",** on its own line under the feature counts, opens that section of Site Health → Info. The link beside Status is gone; the counts still link to the same place.
+- `roci_catch_up_ready()` is the one test for "nothing to do".
+
+---
+
 ## [8.46.3] — 2026-12-29
 
 **FIX: hidden columns on the 404 log stay hidden, and the Dashboard and Site Health agree when an update is waiting.**

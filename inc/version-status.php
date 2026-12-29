@@ -9,8 +9,9 @@
  *           site transient (no network call); "Update available → x.y.z"
  *           linking to update-core.php when newer.
  *   Child   name, version, El Rocinante Tested (or "not recorded").
- *   Status  "Caught up" (green) or "N releases behind · M with child actions"
- *           (amber), from roci_catch_up_status(), linking to Site Health → Info.
+ *   Status  whether the child needs changes: "✓ No child changes needed. …"
+ *           (green) or "N child changes to do (…)" (amber), in the words of
+ *           roci_catch_up_summary() (1.2.2).
  *
  * and, only when something is behind, a native <details> "View changes":
  *   - parent behind latest: the remote CHANGELOG entries after the installed
@@ -62,8 +63,11 @@
  * screens where it is silent, so the Dashboard and Systems Check agree. Its
  * "0.0.0", before the first check, reads "not checked yet".
  *
+ * 1.2.2 (8.46.4) — the Status words above, and one link, "Open Systems Check →",
+ * under the feature counts instead of the one beside Status.
+ *
  * File:    inc/version-status.php
- * Version: 1.2.1
+ * Version: 1.2.2
  * Updated: 2026-12-29
  *
  * @package ElRocinante
@@ -437,7 +441,7 @@ function roci_version_status_styles() {
         . '.roci-vs__rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0}'
         . '.roci-vs__rows dt{font-weight:600;color:#1d2327}'
         . '.roci-vs__rows dd{margin:0;overflow-wrap:anywhere}'
-        . '.roci-vs__badge{display:inline-block;padding:0 8px;border:1px solid;border-radius:999px;font-weight:600;line-height:1.7}'
+        . '.roci-vs__badge{display:inline-block;padding:0 8px;border:1px solid;border-radius:12px;font-weight:600;line-height:1.7}'
         . '.roci-vs__badge--ok{background:#edfaef;border-color:#00a32a;color:#005c12}'
         . '.roci-vs__badge--warn{background:#fcf9e8;border-color:#dba617;color:#614a00}'
         . roci_systems_light_css( '.roci-vs' )
@@ -457,21 +461,6 @@ function roci_version_status_styles() {
         . '.roci-vs__md ol{list-style:decimal}'
         . '.roci-vs summary:focus-visible,.roci-vs a:focus-visible{outline:2px solid var(--wp-admin-theme-color,#2271b1);outline-offset:2px;box-shadow:none}'
         . '</style>';
-}
-
-/**
- * roci_version_status_versions_text()
- *
- * Internal. "8.1.0, 8.2.0, 8.2.1" (oldest first), at most five, then "…".
- *
- * @param  string[] $versions Newest first.
- * @return string
- */
-function roci_version_status_versions_text( $versions ) {
-    $versions = array_reverse( $versions );
-    $text     = implode( ', ', array_slice( $versions, 0, 5 ) );
-
-    return count( $versions ) > 5 ? $text . ', …' : $text;
 }
 
 /**
@@ -516,25 +505,14 @@ function roci_version_status_block( $wrapped = true ) {
     $html .= '<dt>' . esc_html__( 'Child', 'rocinante' ) . '</dt><dd>' . $child . '</dd>';
 
     // Status.
-    if ( $s['up_to_date'] ) {
-        $status = '<span class="roci-vs__badge roci-vs__badge--ok">' . esc_html__( 'Caught up', 'rocinante' ) . '</span>';
-    } else {
-        /* translators: %d: number of releases. */
-        $text = sprintf( _n( '%d release behind', '%d releases behind', $s['behind'], 'rocinante' ), $s['behind'] )
-            /* translators: %d: number of releases with a child action. */
-            . ' · ' . sprintf( _n( '%d with child actions', '%d with child actions', $s['pending'], 'rocinante' ), $s['pending'] );
-        if ( ! $s['recorded'] ) {
-            $text = __( 'Not recorded', 'rocinante' ) . ' · ' . $text;
-        }
-        $status = '<span class="roci-vs__badge roci-vs__badge--warn">' . esc_html( $text ) . '</span>';
-    }
-    $status .= ' <a href="' . esc_url( admin_url( 'site-health.php?tab=debug' ) ) . '">' . esc_html__( 'Site Health → Info', 'rocinante' ) . '</a>';
-    $html   .= '<dt>' . esc_html__( 'Status', 'rocinante' ) . '</dt><dd>' . $status . '</dd>';
+    $html .= '<dt>' . esc_html__( 'Status', 'rocinante' ) . '</dt><dd><span class="roci-vs__badge roci-vs__badge--' . ( roci_catch_up_ready( $s ) ? 'ok' : 'warn' ) . '">' . esc_html( roci_catch_up_summary( $s ) ) . '</span></dd>';
 
     // Systems (8.36.0).
     $plain = '' === roci_display_names()['systems']['ship'];
-    $html .= '<dt>' . ( $plain ? esc_html__( 'Features', 'rocinante' ) : esc_html__( 'Systems', 'rocinante' ) ) . '</dt><dd><a href="' . esc_url( roci_systems_url() ) . '">' . roci_systems_summary( roci_systems(), true ) . '</a></dd>';
-    $html   .= '</dl>';
+    $html .= '<dt>' . ( $plain ? esc_html__( 'Features', 'rocinante' ) : esc_html__( 'Systems', 'rocinante' ) ) . '</dt><dd><a href="' . esc_url( roci_systems_url() ) . '">' . roci_systems_summary( roci_systems(), true ) . '</a>'
+        /* translators: %s: "Systems Check", or its plain name. */
+        . '<br><a href="' . esc_url( roci_systems_url() ) . '">' . esc_html( sprintf( __( 'Open %s →', 'rocinante' ), roci_display_name( 'systems' ) ) ) . '</a></dd>';
+    $html .= '</dl>';
 
     // View changes: the parent's update (remote, on open).
     if ( $p['update'] ) {
@@ -558,7 +536,7 @@ function roci_version_status_block( $wrapped = true ) {
         $cap      = 20;
 
         /* translators: 1: number of releases, 2: the versions. */
-        $summary = sprintf( _n( '%1$d release behind: %2$s', '%1$d releases behind: %2$s', count( $versions ), 'rocinante' ), count( $versions ), roci_version_status_versions_text( $versions ) );
+        $summary = sprintf( _n( '%1$d newer release: %2$s', '%1$d newer releases: %2$s', count( $versions ), 'rocinante' ), count( $versions ), roci_catch_up_versions_text( $s['releases'] ) );
 
         $html .= '<details class="roci-vs__changes"><summary>' . esc_html__( 'View changes:', 'rocinante' ) . ' ' . esc_html( $summary ) . '</summary>'
             . roci_version_status_entries_html( array_slice( $entries, 0, $cap ) );

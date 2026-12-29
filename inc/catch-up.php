@@ -35,9 +35,13 @@
  * UP TO DATE: a parent-only site (no child theme), or a child whose header is
  * the parent's version or later.
  *
+ * THE WORDS (1.2.0, 8.46.4): roci_catch_up_summary() says whether the child
+ * needs changes, not how far it is behind, and roci_catch_up_ready() whether
+ * that is fine. Every screen and WP-CLI use these two.
+ *
  * File:    inc/catch-up.php
- * Version: 1.1.0
- * Updated: 2026-12-19
+ * Version: 1.2.0
+ * Updated: 2026-12-29
  *
  * @package ElRocinante
  */
@@ -279,7 +283,33 @@ function roci_catch_up_status() {
 }
 
 /**
- * One line of plain text summing up a status.
+ * Whether the child needs nothing: up to date, or only behind releases without
+ * a child action. A header that is not recorded is not fine: nobody knows.
+ *
+ * @param  array $status From roci_catch_up_status().
+ * @return bool
+ */
+function roci_catch_up_ready( $status ) {
+    return $status['up_to_date'] || ( $status['recorded'] && 0 === $status['pending'] );
+}
+
+/**
+ * "8.45.0, 8.46.0": oldest first, at most five, then "…".
+ *
+ * @param  array[] $releases Newest first, as in a status.
+ * @return string
+ */
+function roci_catch_up_versions_text( $releases ) {
+    $versions = array_reverse( array_column( $releases, 'version' ) );
+
+    return implode( ', ', array_slice( $versions, 0, 5 ) ) . ( count( $versions ) > 5 ? '…' : '' );
+}
+
+/**
+ * One line of plain text summing up a status: whether the child needs changes.
+ *
+ * The one wording for the Dashboard block, Site Health (the test and the
+ * Pre-flight Checklist row) and wp roci catch-up.
  *
  * @param  array $status From roci_catch_up_status().
  * @return string
@@ -287,33 +317,40 @@ function roci_catch_up_status() {
 function roci_catch_up_summary( $status ) {
     if ( null === $status['child'] ) {
         /* translators: %s: parent version. */
-        return sprintf( __( 'No child theme is active, so there is nothing to catch up (El Rocinante %s).', 'rocinante' ), $status['parent_version'] );
+        return sprintf( __( 'No child theme is active, so there is nothing to catch up (El Rocinante %s)', 'rocinante' ), $status['parent_version'] );
     }
-
-    $child = sprintf( '%s %s', $status['child'], $status['child_version'] );
 
     if ( $status['up_to_date'] ) {
-        /* translators: 1: child theme name and version, 2: parent version. */
-        return sprintf( __( '%1$s is caught up with El Rocinante %2$s.', 'rocinante' ), $child, $status['parent_version'] );
+        /* translators: %s: parent version. */
+        return sprintf( __( '✓ No child changes needed. Caught up with El Rocinante %s', 'rocinante' ), $status['parent_version'] );
     }
 
-    /* translators: %d: number of releases. */
-    $behind = sprintf( _n( '%d release', '%d releases', $status['behind'], 'rocinante' ), $status['behind'] );
-    /* translators: %d: number of releases with a child action. */
-    $pending = sprintf( _n( '%d with a child action', '%d with a child action', $status['pending'], 'rocinante' ), $status['pending'] );
+    $to_do = '';
+    if ( $status['pending'] ) {
+        $actions = array_filter( $status['releases'], function ( $r ) {
+            return ! $r['none'];
+        } );
+
+        /* translators: 1: number of changes, 2: the releases that ask for them. */
+        $to_do = sprintf( _n( '%1$d child change to do (%2$s)', '%1$d child changes to do (%2$s)', $status['pending'], 'rocinante' ), $status['pending'], roci_catch_up_versions_text( $actions ) );
+    }
 
     if ( ! $status['recorded'] ) {
         $note = '' === $status['tested_raw']
-            ? __( 'has no El Rocinante Tested header', 'rocinante' )
+            ? __( 'The child theme has no El Rocinante Tested header.', 'rocinante' )
             /* translators: %s: the header value as written. */
-            : sprintf( __( 'has an invalid El Rocinante Tested header ("%s")', 'rocinante' ), $status['tested_raw'] );
+            : sprintf( __( 'The child theme\'s El Rocinante Tested header is not a version ("%s").', 'rocinante' ), $status['tested_raw'] );
 
-        /* translators: 1: child theme name and version, 2: "has no … header", 3: "N releases", 4: floor version, 5: "N with a child action", 6: parent version. */
-        return sprintf( __( '%1$s %2$s, so every release is listed: %3$s since %4$s, %5$s (El Rocinante %6$s).', 'rocinante' ), $child, $note, $behind, roci_catch_up_floor(), $pending, $status['parent_version'] );
+        /* translators: 1: number of releases, 2: a version. */
+        return $note . ' ' . ( '' !== $to_do ? $to_do : sprintf( _n( '%1$d parent release since %2$s, no child changes in it', '%1$d parent releases since %2$s, no child changes in them', $status['behind'], 'rocinante' ), $status['behind'], roci_catch_up_floor() ) );
     }
 
-    /* translators: 1: child theme name and version, 2: tested version, 3: parent version, 4: "N releases", 5: "N with a child action". */
-    return sprintf( __( '%1$s was caught up to El Rocinante %2$s; the parent is at %3$s: %4$s behind, %5$s.', 'rocinante' ), $child, $status['tested'], $status['parent_version'], $behind, $pending );
+    if ( '' !== $to_do ) {
+        return $to_do;
+    }
+
+    /* translators: 1: number of releases, 2: the version in the child's El Rocinante Tested header. */
+    return sprintf( _n( '✓ No child changes needed. %1$d newer parent release since Tested %2$s', '✓ No child changes needed. %1$d newer parent releases since Tested %2$s', $status['behind'], 'rocinante' ), $status['behind'], $status['tested'] );
 }
 
 
@@ -329,7 +366,7 @@ function roci_catch_up_summary( $status ) {
  */
 function roci_catch_up_site_status_tests( $tests ) {
     $tests['direct']['roci_catch_up'] = array(
-        'label' => __( 'Child theme is caught up with El Rocinante', 'rocinante' ),
+        'label' => __( 'No child theme changes needed for El Rocinante', 'rocinante' ),
         'test'  => 'roci_catch_up_site_health_test',
     );
     return $tests;
@@ -346,15 +383,15 @@ add_filter( 'site_status_tests', 'roci_catch_up_site_status_tests' );
  */
 function roci_catch_up_site_health_test() {
     $status = roci_catch_up_status();
-    $good   = $status['up_to_date'] || ( $status['recorded'] && 0 === $status['pending'] );
+    $good   = roci_catch_up_ready( $status );
 
     if ( $good ) {
-        $label = __( 'Child theme is caught up with El Rocinante', 'rocinante' );
+        $label = __( 'No child theme changes needed for El Rocinante', 'rocinante' );
     } elseif ( ! $status['recorded'] ) {
         $label = __( 'Child theme has not recorded which El Rocinante version it was caught up to', 'rocinante' );
     } else {
         /* translators: %d: number of pending child actions. */
-        $label = sprintf( _n( 'Child theme is behind El Rocinante, with %d action pending', 'Child theme is behind El Rocinante, with %d actions pending', $status['pending'], 'rocinante' ), $status['pending'] );
+        $label = sprintf( _n( '%d child theme change to do for El Rocinante', '%d child theme changes to do for El Rocinante', $status['pending'], 'rocinante' ), $status['pending'] );
     }
 
     $description = '<p>' . esc_html( roci_catch_up_summary( $status ) ) . '</p>';
@@ -437,11 +474,11 @@ function roci_catch_up_debug_information( $info ) {
                 'debug' => $status['recorded'] ? $status['tested'] : 'not recorded',
             ),
             'behind'         => array(
-                'label' => __( 'Releases behind', 'rocinante' ),
+                'label' => __( 'Newer parent releases', 'rocinante' ),
                 'value' => (string) $status['behind'],
             ),
             'pending'        => array(
-                'label' => __( 'Actions pending', 'rocinante' ),
+                'label' => __( 'Child changes to do', 'rocinante' ),
                 'value' => (string) $status['pending'],
             ),
         ),
@@ -497,7 +534,7 @@ function roci_catch_up_cli( $args, $assoc_args ) {
     if ( $rows ) {
         WP_CLI\Utils\format_items( 'table', $rows, array( 'version', 'date', 'child_action' ) );
     } elseif ( ! $status['up_to_date'] ) {
-        WP_CLI::log( __( 'No release in the list has a child action. Use --all to see them.', 'rocinante' ) );
+        WP_CLI::log( __( 'Use --all to list the newer releases.', 'rocinante' ) );
     }
 }
 
@@ -506,7 +543,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
         'roci catch-up',
         'roci_catch_up_cli',
         array(
-            'shortdesc' => 'How far the child theme is behind El Rocinante, and what to do.',
+            'shortdesc' => 'Whether the child theme needs changes for newer El Rocinante releases, and which.',
             'synopsis'  => array(
                 array(
                     'type'        => 'flag',
